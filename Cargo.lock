@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "caro-lab"
-version = "0.14.36"
+version = "0.14.37"
 dependencies = [
  "caro-core",
  "caro-engine",
@@ -505,6 +505,7 @@ version = "0.14.5"
 dependencies = [
  "caro-core",
  "fs2",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

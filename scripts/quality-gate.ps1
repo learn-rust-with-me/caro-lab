@@ -64,11 +64,12 @@ try {
     if (-not $Baseline) { $clippy += @('--','-D','warnings') }
     Invoke-GateStep -Name 'clippy' -CargoArgs $clippy
     if ($Extended) {
+        Invoke-GateStep -Name 'synthetic-storage-stress' -CargoArgs @('test','--locked','-p','caro-selfplay','--release','synthetic_storage_1000','--','--ignored','--nocapture')
         Invoke-GateStep -Name 'parallel-regression' -CargoArgs @('test','--locked','-p','caro-selfplay','--release','parallel_matches_sequential','--','--ignored')
         Invoke-GateStep -Name 'engine-benchmark' -CargoArgs @('run','--locked','--quiet','-p','caro-engine','--example','benchmark','--release') -Csv
         Invoke-GateStep -Name 'selfplay-benchmark' -CargoArgs @('run','--locked','--quiet','-p','caro-selfplay','--example','benchmark','--release','--','2') -Csv
     } else {
-        foreach ($name in @('parallel-regression','engine-benchmark','selfplay-benchmark')) { Write-Step $name 'SKIPPED' '-' }
+        foreach ($name in @('synthetic-storage-stress','parallel-regression','engine-benchmark','selfplay-benchmark')) { Write-Step $name 'SKIPPED' '-' }
     }
     $status = if ($Baseline) { 'BASELINE_ONLY' } else { 'AUTOMATED_PASS' }
     $gateExit = 0

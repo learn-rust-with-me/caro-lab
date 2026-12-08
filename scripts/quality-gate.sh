@@ -55,10 +55,11 @@ step test required cargo test --locked --workspace --all-targets
 if ((baseline)); then step clippy required cargo clippy --locked --workspace --all-targets
 else step clippy required cargo clippy --locked --workspace --all-targets -- -D warnings; fi
 if ((extended)); then
+  step synthetic-storage-stress required cargo test --locked -p caro-selfplay --release synthetic_storage_1000 -- --ignored --nocapture
   step parallel-regression required cargo test --locked -p caro-selfplay --release parallel_matches_sequential -- --ignored
   csv_step engine-benchmark cargo run --locked --quiet -p caro-engine --example benchmark --release
   csv_step selfplay-benchmark cargo run --locked --quiet -p caro-selfplay --example benchmark --release -- 2
 else
-  printf 'parallel-regression\tSKIPPED\t-\nengine-benchmark\tSKIPPED\t-\nselfplay-benchmark\tSKIPPED\t-\n' >> "$report/steps.tsv"
+  printf 'synthetic-storage-stress\tSKIPPED\t-\nparallel-regression\tSKIPPED\t-\nengine-benchmark\tSKIPPED\t-\nselfplay-benchmark\tSKIPPED\t-\n' >> "$report/steps.tsv"
 fi
 if ((baseline)); then status=BASELINE_ONLY; else status=AUTOMATED_PASS; fi

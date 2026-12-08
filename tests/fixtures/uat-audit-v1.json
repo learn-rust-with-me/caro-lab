@@ -1,0 +1,43 @@
+{
+  "cross_validation": {
+    "extra_moves": 0,
+    "mismatched_history": 0,
+    "mismatched_moves": 0,
+    "missing_history": 0,
+    "missing_matches": 0,
+    "missing_moves": 0
+  },
+  "diagnostic_limit": 50,
+  "diagnostics": [],
+  "history": {
+    "duplicate": 0,
+    "invalid": 0,
+    "valid": 3
+  },
+  "matches": {
+    "duplicate": 0,
+    "invalid": 0,
+    "valid": 1
+  },
+  "moves": {
+    "duplicate": 0,
+    "invalid": 0,
+    "valid": 9
+  },
+  "recovery": {
+    "active_batch": false,
+    "active_prefix_moves": 0,
+    "active_run": null,
+    "invalid_journal": 0,
+    "journal_mismatch": 0,
+    "legacy_pending": false,
+    "pending_commits": 0,
+    "pending_projection": 0,
+    "store_errors": 0,
+    "store_present": true,
+    "unresolved_moves": 0
+  },
+  "schema_version": 1,
+  "status": "consistent",
+  "training_ready": true
+}
