@@ -76,11 +76,14 @@ def identity(args):
 
 
 def build_digest(path, target):
-    parts = path.read_text(encoding="utf-8").split()
+    # GNU sha256sum emits either two spaces (text mode) or space + "*"
+    # (binary mode, notably Git Bash on Windows). Accept exactly one record.
+    report = path.read_text(encoding="utf-8")
+    match = re.fullmatch(r"([0-9a-f]{64}) [ *]([^\r\n]+)\n?", report)
+    require(match is not None, "Invalid build checksum")
     name = TARGETS[target]
-    require(len(parts) == 2 and HASH.fullmatch(parts[0]), "Invalid build checksum")
-    require(parts[1] == f"target/release/{name}", "Wrong build checksum filename")
-    return parts[0]
+    require(match[2] == f"target/release/{name}", "Wrong build checksum filename")
+    return match[1]
 
 
 def smoke(binary, info):
@@ -218,6 +221,26 @@ class VerificationTests(unittest.TestCase):
             (args.out / "extra").write_text("unexpected")
             with self.assertRaises(ValueError):
                 verify(args)
+
+    def test_checksum_text_and_binary_modes(self):
+        for target, name in TARGETS.items():
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
+                args = self.fixture(Path(temp), target)
+                sha = digest(args.out / name)
+                for marker in (" ", "*"):
+                    for newline in ("\n", "\r\n"):
+                        args.build_checksum.write_bytes(
+                            f"{sha} {marker}target/release/{name}{newline}".encode("ascii"))
+                        self.assertEqual(verify(args)["status"], "verified")
+                for invalid in (
+                    f"{sha} ?target/release/{name}\n",
+                    f"{sha} **target/release/{name}\n",
+                    f"{sha} *../target/release/{name}\n",
+                    f"{sha} *target/release/{name}\n{sha} *target/release/{name}\n",
+                ):
+                    args.build_checksum.write_bytes(invalid.encode("ascii"))
+                    with self.assertRaises(ValueError):
+                        verify(args)
 
     def test_wrong_report_and_architecture(self):
         with tempfile.TemporaryDirectory() as temp:
