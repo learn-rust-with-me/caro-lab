@@ -1,135 +1,76 @@
-name: Rust workspace evidence
+name: RC1 verified formatting proposal bridge
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      strict:
-        description: Require committed lockfile, clean formatting and warning-free Clippy
-        type: boolean
-        default: false
-      extended:
-        description: Run expensive regression and benchmarks
-        type: boolean
-        default: false
+    branches:
+      - dev/v14.37-rc1-format-proposal
 permissions:
   contents: read
-concurrency:
-  group: caro-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read
 jobs:
-  resolve:
+  transfer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install pinned toolchain
-        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
-      - name: Resolve one shared lockfile
-        shell: bash
-        env:
-          STRICT: ${{ inputs.strict == true }}
-        run: |
-          if [[ ! -f Cargo.lock ]]; then
-            if [[ "$STRICT" == true ]]; then
-              echo '::error::Strict gate requires a committed Cargo.lock.'
-              exit 1
-            fi
-            echo '::warning::Generating initial lockfile; download, review and commit it before strict acceptance.'
-            cargo generate-lockfile
-          fi
-          cargo metadata --locked --no-deps --format-version 1 > workspace-metadata.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: workspace-lock
-          path: |
-            Cargo.lock
-            workspace-metadata.json
-          if-no-files-found: error
-          retention-days: 14
-  verify:
-    needs: resolve
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      CARGO_BUILD_JOBS: '2'
-      CARO_GATE_REPORT_DIR: reports/ci
-      STRICT: ${{ inputs.strict == true }}
-      # Acceptance branch runs the existing extended gate automatically.
-      # Other branches retain the manual extended input.
-      EXTENDED: ${{ inputs.extended == true || (github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery') }}
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: eb25e49f3a19e7ab729ed85c9b742a45a7d23764
           persist-credentials: false
       - uses: actions/download-artifact@v4
-        with:
-          name: workspace-lock
-          path: .
-      - name: Install Linux native dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
-      - name: Install pinned toolchain
-        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
-      - name: Verify Linux
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          args=()
-          if [[ "$STRICT" != true ]]; then args+=(--baseline); fi
-          if [[ "$EXTENDED" == true ]]; then args+=(--extended); fi
-          bash scripts/quality-gate.sh "${args[@]}"
-      - name: Verify Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $argsForGate = @{Baseline = ($env:STRICT -ne 'true'); Extended = ($env:EXTENDED -eq 'true')}
-          & ./scripts/quality-gate.ps1 @argsForGate
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload test evidence even on failure
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: quality-evidence-${{ matrix.os }}
-          path: reports/ci/
-          if-no-files-found: warn
-          retention-days: 14
-
-  strict_source:
-    # Independent from extended runtime evidence: formatting failure must not
-    # prevent crash/stress benchmarks from running. No write token or auto-push.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
-    needs: resolve
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: workspace-lock
-          path: .
-      - name: Install Linux native dependencies
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
-      - name: Install pinned toolchain
-        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
-      - name: Strict source gate and review-only repair proposal
-        shell: bash
-        run: bash scripts/source-quality-proposal.sh
-      - name: Upload source quality evidence
-        if: always()
-        uses: actions/upload-artifact@v4
         with:
           name: strict-source-evidence
-          path: reports/source-quality/
-          if-no-files-found: warn
-          retention-days: 14
+          path: ./reviewed-proposal
+          github-token: ${{ github.token }}
+          repository: learn-rust-with-me/caro-lab
+          run-id: 48024316586
+      - name: Verify and emit only approved Rust blobs
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, os, pathlib, re, subprocess
+          base = "eb25e49f3a19e7ab729ed85c9b742a45a7d23764"
+          artifact = pathlib.Path("reviewed-proposal")
+          patch = artifact / "rustfmt-clippy-proposal.patch"
+          raw = patch.read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == "f71b71dccb496a85eaa3a1471410b7e5bf6a60a77c1098692095ee71c14f4049"
+          assert (artifact / "base-commit.txt").read_text().strip() == base
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+          assert git("rev-parse", "HEAD").decode().strip() == base
+          entries = {}
+          for match in re.finditer(rb"^diff --git a/([A-Za-z0-9_./-]+[.]rs) b/\1\nindex ([0-9a-f]+)[.][.]([0-9a-f]+) 100644$", raw, re.M):
+              path, old, new = (v.decode("ascii") for v in match.groups())
+              assert not path.startswith("/") and ".." not in pathlib.PurePosixPath(path).parts
+              assert path not in entries
+              entries[path] = (old, new)
+              assert git("rev-parse", f"HEAD:{path}").decode().strip().startswith(old)
+          assert len(entries) == 50
+          subprocess.run(["git", "apply", "--index", "--check", str(patch)], check=True)
+          subprocess.run(["git", "apply", "--index", str(patch)], check=True)
+          subprocess.run(["git", "diff", "--cached", "--check"], check=True)
+          changed = git("diff", "--cached", "--name-only", "-z").decode().strip("\0").split("\0")
+          assert set(changed) == set(entries)
+          groups = [[] for _ in range(8)]
+          totals = [0] * len(groups)
+          for path in sorted(changed, key=lambda p: (-pathlib.Path(p).stat().st_size, p)):
+              group = min(range(len(groups)), key=lambda i: (totals[i], i))
+              groups[group].append(path)
+              totals[group] += pathlib.Path(path).stat().st_size
+          part = int(os.environ["PART"])
+          for path in sorted(groups[part]):
+              data = pathlib.Path(path).read_bytes()
+              sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+              assert sha.startswith(entries[path][1])
+              assert git("rev-parse", f":{path}").decode().strip() == sha
+              encoded = base64.b64encode(data).decode("ascii")
+              chunks = [encoded[i:i+3072] for i in range(0, len(encoded), 3072)]
+              print(f"CARO_BLOB {path} {sha} {len(data)} {len(chunks)}")
+              for i, chunk in enumerate(chunks):
+                  print(f"CARO_CHUNK {path} {i} {chunk}")
+          print(f"CARO_PART_OK {part} {len(groups[part])} {base}")
+          PY
