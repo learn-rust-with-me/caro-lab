@@ -51,3 +51,6 @@ Ten original vector badges inspired by common game review notation; see `crates/
 
 ## V12 Advanced Game Review
 See [V12 review documentation](docs/V12-REVIEW.md). Open History > Deep review.
+
+## V13 UI refinement
+See [V13 UI notes](docs/V13-UI.md). Existing history can be copied from the previous project data directory.

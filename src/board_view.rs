@@ -16,12 +16,12 @@ impl canvas::Program<Msg> for BoardView {
         for p in 0..N*N {
             let x=26.+(p%N) as f32*c; let y=26.+(p/N) as f32*c;
             let bg=if self.win.contains(&p){Color::from_rgb8(24,93,70)}else if self.danger.contains(&p){Color::from_rgb8(125,45,54)}else if hover==Some(p)&&self.legal.contains(&p){Color::from_rgb8(65,96,112)}else if self.light{Color::from_rgb8(235,241,247)}else{Color::from_rgb8(24,38,54)};
-            let rect=Path::rectangle(Point::new(x+1.,y+1.),Size::new(c-2.,c-2.)); f.fill(&rect,bg);
+            let rect=Path::rectangle(Point::new(x+1.5,y+1.5),Size::new(c-3.,c-3.)); f.fill(&rect,bg);
             let accent=self.last==Some(p)||self.hint==Some(p);
-            f.stroke(&rect,Stroke::default().with_color(if accent{Color::from_rgb8(251,191,36)}else{Color::from_rgb8(75,94,115)}).with_width(if accent{2.}else{0.7}));
+            if accent { f.stroke(&rect,Stroke::default().with_color(Color::from_rgb8(251,191,36)).with_width(2.)); }
             let center=Point::new(x+c/2.,y+c/2.); let d=c*0.26;
-            let color=if self.b[p]==1{Color::from_rgb8(13,148,136)}else{Color::from_rgb8(225,75,108)};
-            let stroke=Stroke::default().with_color(color).with_width((c*0.085).max(1.5));
+            let color=if self.b[p]==1{if self.light{Color::from_rgb8(13,148,136)}else{Color::from_rgb8(45,212,191)}}else{if self.light{Color::from_rgb8(190,24,65)}else{Color::from_rgb8(251,113,133)}};
+            let stroke=Stroke::default().with_color(color).with_width((c*0.095).max(1.5));
             match self.b[p]{1=>{f.stroke(&Path::line(Point::new(center.x-d,center.y-d),Point::new(center.x+d,center.y+d)),stroke);f.stroke(&Path::line(Point::new(center.x+d,center.y-d),Point::new(center.x-d,center.y+d)),stroke);},2=>f.stroke(&Path::circle(center,d),stroke),_=>{if self.hint==Some(p){f.fill(&Path::circle(center,c*0.09),Color::from_rgb8(251,191,36));}}}
         }
         vec![f.into_geometry()]
