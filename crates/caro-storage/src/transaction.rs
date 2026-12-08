@@ -180,16 +180,24 @@ impl HistoryStore {
         validate(v)?;
         let day = date(v)?;
         project_file(&self.root.join("history").join(format!("{day}.jsonl")), v, true)?;
+        #[cfg(test)]
+        crate::test_process::hit("history-after-jsonl");
         // Watched matches share one durable commit. Batch logs have a separate
         // write-ahead journal and are replayed by the batch coordinator.
         if v["mode"] == "BotvBot" && v["batch_run"].is_null() {
             project_file(&self.root.join("selfplay").join(day).join("matches.jsonl"), v, false)?;
+            #[cfg(test)]
+            crate::test_process::hit("history-after-watch");
         }
         self.db.execute("UPDATE history_commits SET projected=1 WHERE id=?1", [id(v)?]).map_err(sql)?;
+        #[cfg(test)]
+        crate::test_process::hit("history-after-ack");
         Ok(())
     }
     pub fn commit(&self, v: &Value) -> io::Result<()> {
         self.stage(v)?;
+        #[cfg(test)]
+        crate::test_process::hit("history-after-stage");
         let projected: bool = self.db.query_row(
             "SELECT projected FROM history_commits WHERE id=?1", [id(v)?], |r| r.get(0)
         ).map_err(sql)?;
@@ -346,5 +354,38 @@ mod tests {
         }
         assert!(!d.join("history/2026-12-09.jsonl").exists());
         fs::remove_dir_all(d).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod quota_tests{
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn sqlite_full_retains_prior_commit_and_allows_retry(){
+        let t=crate::test_process::Temp::new();
+        let root=t.0.join("data");
+        let _lock=crate::lock_project(&root).unwrap();
+        let s=HistoryStore::open(&root).unwrap();
+        let mut v=json!({"date":"2026-12-08","match_id":"first","schema_version":1,"rule":"Free",
+            "winner":1,"reason":"board","moves":[0,30,1,32,2,34,3,36,4]});
+        s.commit(&v).unwrap();
+        let pages:i64=s.db.query_row("PRAGMA page_count",[],|r|r.get(0)).unwrap();
+        let quota:i64=s.db.query_row(&format!("PRAGMA max_page_count={pages}"),[],|r|r.get(0)).unwrap();
+        assert_eq!(quota,pages);
+        v["match_id"]=json!("second");
+        v["fixture_padding"]=json!("x".repeat(512*1024));
+        let e=s.commit(&v).expect_err("SQLite quota must reject growth");
+        let err=e.get_ref().and_then(|e|e.downcast_ref::<rusqlite::Error>());
+        assert!(matches!(err,Some(rusqlite::Error::SqliteFailure(e,_)) if e.code==rusqlite::ErrorCode::DiskFull),"{e:?}");
+        let status=s.integrity().unwrap();
+        assert_eq!((status.committed,status.pending),(1,0));
+        assert_eq!(crate::load(&root.join("history")).len(),1);
+        let raised:i64=s.db.query_row(&format!("PRAGMA max_page_count={}",pages+1024),[],|r|r.get(0)).unwrap();
+        assert!(raised>pages);
+        s.commit(&v).unwrap();
+        s.recover().unwrap();
+        assert_eq!(s.integrity().unwrap().committed,2);
+        assert_eq!(crate::load(&root.join("history")).len(),2);
     }
 }

@@ -78,7 +78,10 @@ impl Checkpoint {
     pub(crate) fn append(&self, ply: usize, pos: usize, elapsed_ms: u64) -> io::Result<()> {
         crate::storage::append_jsonl(&self.path, &json!({
             "kind":"ply","ply":ply,"pos":pos,"elapsed_ms":elapsed_ms
-        }))
+        }))?;
+        #[cfg(test)]
+        crate::test_process::hit("worker-after-checkpoint");
+        Ok(())
     }
 
     /// The durable batch journal is authoritative. A checkpoint may contain

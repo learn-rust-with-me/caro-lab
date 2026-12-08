@@ -3,6 +3,11 @@ pub mod history_index;
 pub mod disk_index;
 pub mod dataset_audit;
 mod data_transfer;
+#[cfg(test)]
+#[path = "../../../tests/support/process_crash.rs"]
+mod test_process;
+#[cfg(test)]
+mod crash_tests;
 pub mod backup;
 pub mod dataset_export;
 use caro_core::{self as engine,N};

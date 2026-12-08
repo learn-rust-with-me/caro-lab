@@ -79,6 +79,8 @@ impl OutputDir {
     }
     pub(crate) fn finish(&self)->io::Result<()> {
         sync_dir(&self.path)?;
+        #[cfg(test)]
+        crate::test_process::hit("transfer-before-publish");
         fs::remove_file(self.path.join(INCOMPLETE))?;
         sync_dir(&self.path)?;
         if let Some(parent)=self.path.parent(){sync_dir(parent)?;}

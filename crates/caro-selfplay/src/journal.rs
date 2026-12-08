@@ -41,7 +41,16 @@ impl Journal{
     Ok(Self{header,path})
  }
  pub fn events(&self)->io::Result<impl Iterator<Item=io::Result<Value>>>{Ok(records(&self.path)?.skip(1))}
- pub fn push(&self,event:&Value)->io::Result<()>{crate::storage::append_jsonl(&self.path,event)}
+ pub fn push(&self,event:&Value)->io::Result<()>{
+    crate::storage::append_jsonl(&self.path,event)?;
+    #[cfg(test)]
+    match event["kind"].as_str(){
+        Some("move")=>crate::test_process::hit("batch-after-move-journal"),
+        Some("match")=>crate::test_process::hit("batch-after-match-journal"),
+        _=>{},
+    }
+    Ok(())
+ }
  pub fn finish(self)->io::Result<()>{let run=self.header["run"].as_str().ok_or_else(||invalid("Missing run ID"))?;if !run.chars().all(|c|c.is_ascii_digit()||c=='-'){return Err(invalid("Invalid run ID"))}fs::rename(&self.path,self.path.with_file_name(format!("selfplay-{run}.jsonl")))}
 }
 /// Global, idempotent projection of batch journal events into daily JSONL.
@@ -121,6 +130,8 @@ impl Projection {
                 if v["date"].as_str()!=Some(day) { return Err(invalid("Match date differs from journal")); }
                 self.write(day,kind,"matches.jsonl",v,&key)?;
                 if v["reason"] == "board" { self.history.commit(v)?; }
+                #[cfg(test)]
+                crate::test_process::hit("batch-after-match-projection");
                 Ok(())
             }
             _ => Err(invalid("Unknown journal event")),

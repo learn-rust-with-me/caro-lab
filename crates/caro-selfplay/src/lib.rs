@@ -1,6 +1,11 @@
 pub mod resources;
 mod parallel;
 mod worker_checkpoint;
+#[cfg(test)]
+#[path = "../../../tests/support/process_crash.rs"]
+mod test_process;
+#[cfg(test)]
+mod crash_tests;
 pub use parallel::{workers, worker_limit};
 use caro_engine::{Rule,N};
 use serde_json::json;
