@@ -65,3 +65,72 @@ mod tests {
     #[cfg(any(windows,target_os="linux"))]
     #[test] fn os_sample() { assert!(sample().is_some_and(|m| m.rss > 0 && m.available > 0)); }
 }
+
+/// CPU utilization normalized to total logical CPU capacity, sampled at most once per second.
+#[derive(Debug, Clone, Copy)]
+pub struct CpuUsage { pub process_percent: f64, pub system_percent: f64 }
+#[derive(Clone, Copy)]
+struct CpuTicks { total: u64, idle: u64, process: u64 }
+fn cpu_delta(a: CpuTicks, b: CpuTicks) -> Option<CpuUsage> {
+    let total = b.total.checked_sub(a.total)?;
+    let idle = b.idle.checked_sub(a.idle)?;
+    let process = b.process.checked_sub(a.process)?;
+    if total == 0 || idle > total { return None; }
+    Some(CpuUsage { process_percent: (100.0 * process as f64 / total as f64).clamp(0., 100.), system_percent: 100.0 * (total-idle) as f64 / total as f64 })
+}
+#[cfg(target_os="linux")]
+fn cpu_ticks() -> Option<CpuTicks> {
+    let stat = std::fs::read_to_string("/proc/stat").ok()?;
+    let mut fields = stat.lines().next()?.split_whitespace();
+    if fields.next()? != "cpu" { return None; }
+    let v: Vec<u64> = fields.take(8).map(str::parse).collect::<Result<_,_>>().ok()?;
+    if v.len() < 5 { return None; }
+    let total = v.iter().try_fold(0u64, |a,b| a.checked_add(*b))?;
+    let p = std::fs::read_to_string("/proc/self/stat").ok()?;
+    // comm may contain spaces and parentheses; the last ')' ends it.
+    let fields: Vec<&str> = p.rsplit_once(')')?.1.split_whitespace().collect();
+    let user: u64 = fields.get(11)?.parse().ok()?;
+    let kernel: u64 = fields.get(12)?.parse().ok()?;
+    Some(CpuTicks { total, idle: v[3].checked_add(v[4])?, process: user.checked_add(kernel)? })
+}
+#[cfg(windows)]
+fn cpu_ticks() -> Option<CpuTicks> {
+    use std::ffi::c_void;
+    #[repr(C)] struct FileTime { low: u32, high: u32 }
+    impl FileTime { fn ticks(&self) -> u64 { ((self.high as u64)<<32) | self.low as u64 } }
+    #[link(name="kernel32")]
+    extern "system" {
+        fn GetSystemTimes(idle:*mut FileTime,kernel:*mut FileTime,user:*mut FileTime)->i32;
+        fn GetProcessTimes(process:*mut c_void,creation:*mut FileTime,exit:*mut FileTime,kernel:*mut FileTime,user:*mut FileTime)->i32;
+        fn GetCurrentProcess()->*mut c_void;
+    }
+    unsafe {
+        let mut idle:FileTime=std::mem::zeroed(); let mut k:FileTime=std::mem::zeroed(); let mut u:FileTime=std::mem::zeroed();
+        let mut creation:FileTime=std::mem::zeroed(); let mut exit:FileTime=std::mem::zeroed(); let mut pk:FileTime=std::mem::zeroed(); let mut pu:FileTime=std::mem::zeroed();
+        if GetSystemTimes(&mut idle,&mut k,&mut u)==0 || GetProcessTimes(GetCurrentProcess(),&mut creation,&mut exit,&mut pk,&mut pu)==0 {return None;}
+        Some(CpuTicks{total:k.ticks().checked_add(u.ticks())?,idle:idle.ticks(),process:pk.ticks().checked_add(pu.ticks())?})
+    }
+}
+#[cfg(not(any(windows,target_os="linux")))]
+fn cpu_ticks()->Option<CpuTicks>{None}
+pub fn cpu_sample() -> Option<CpuUsage> {
+    use std::sync::{Mutex,OnceLock};
+    type State = (Instant, Option<CpuTicks>, Option<CpuUsage>);
+    static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+    let mut state = STATE.get_or_init(||Mutex::new((Instant::now(),cpu_ticks(),None))).lock().ok()?;
+    if state.0.elapsed() >= Duration::from_secs(1) {
+        let next=cpu_ticks();
+        state.2=state.1.zip(next).and_then(|(a,b)|cpu_delta(a,b));
+        state.1=next; state.0=Instant::now();
+    }
+    state.2
+}
+#[cfg(test)] mod cpu_tests {
+    use super::*;
+    #[test] fn normalized_delta() {
+        let a=CpuTicks{total:100,idle:50,process:10};
+        let b=CpuTicks{total:200,idle:80,process:30};
+        let x=cpu_delta(a,b).unwrap(); assert_eq!(x.process_percent,20.);assert_eq!(x.system_percent,70.);
+        assert!(cpu_delta(b,a).is_none());assert!(cpu_delta(a,a).is_none());
+    }
+}

@@ -14,6 +14,15 @@ impl Plan{
  pub fn new(seed:u64,index:u64,r:Rule,nc:bool)->Self{let pair=index/2;let slot=(pair%8) as usize;let book_id=(slot+(mix(seed)%8)as usize)%8;let transform_id=(mix(seed^pair)%8)as usize;let shift=if nc{(1,0)}else{((mix(seed^pair^11)%5) as i32-2,(mix(seed^pair^19)%5) as i32-2)};let mut b=[0;N*N];let mut opening=vec![];for (i,(x,y)) in BOOK[book_id].iter().copied().enumerate(){let (x,y)=transform(x+shift.0,y+shift.1,transform_id);let p=((7+y)as usize)*N+(7+x)as usize;let s=(i%2+1)as u8;if !engine::legal_for(&b,p,s,r,nc){break}b[p]=s;opening.push(p);}let a=(pair%3)as usize;let c=(a+1+(pair/3%2)as usize)%3;let (x,o)=if index%2==0{(PROFILES[a],PROFILES[c])}else{(PROFILES[c],PROFILES[a])};Self{seed:mix(seed^pair),opening,x,o,book_id,transform:transform_id}}
  pub fn choose(&self,b:Board,s:u8,r:Rule,nc:bool,ply:usize)->Option<usize>{self.choose_controlled(b,s,r,nc,ply,None)}
  pub fn choose_controlled(&self,b:Board,s:u8,r:Rule,nc:bool,ply:usize,control:Option<&engine::SearchControl<'_>>)->Option<usize>{if control.is_some_and(|c|c.stopped()){return None}if let Some(&p)=self.opening.get(ply){if engine::legal_for(&b,p,s,r,nc){return Some(p)}}let profile=if s==1{self.x}else{self.o};engine::choose_controlled(b,s,3,r,nc,profile,mix(self.seed^ply as u64),control)}
+ pub fn from_metadata(v:&serde_json::Value)->Option<Self>{
+  if v["engine_version"].as_str()? != env!("CARGO_PKG_VERSION") || v["book_version"].as_str()? != "experimental-v1" {return None;}
+  let profile=|key:&str,weights:&str| {let p=PROFILES.iter().copied().find(|p|Some(p.name)==v[key].as_str())?; if v[weights]!=serde_json::json!([p.attack,p.defense]){return None}Some(p)};
+  let opening:Vec<usize>=serde_json::from_value(v["opening"].clone()).ok()?;
+  if opening.len()>3 || opening.iter().any(|&p|p>=N*N){return None;}
+  let book_id=usize::try_from(v["book_id"].as_u64()?).ok()?; let transform=usize::try_from(v["transform"].as_u64()?).ok()?;
+  if book_id>=8 || transform>=8{return None;}
+  Some(Self{seed:v["seed"].as_u64()?,opening,x:profile("x_profile","x_weights")?,o:profile("o_profile","o_weights")?,book_id,transform})
+ }
  pub fn metadata(&self)->serde_json::Value{serde_json::json!({"seed":self.seed,"book_version":"experimental-v1","book_id":self.book_id,"transform":self.transform,"opening":self.opening,"x_profile":self.x.name,"o_profile":self.o.name,"x_weights":[self.x.attack,self.x.defense],"o_weights":[self.o.attack,self.o.defense],"engine_version":env!("CARGO_PKG_VERSION")})}
 }
 // Canonical move sequence under the eight board symmetries (exact sequence, not position equivalence).

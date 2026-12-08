@@ -112,3 +112,10 @@ pub use transaction::{commit_history,recover_history};
   std::fs::remove_dir_all(d).unwrap();
  }
 }
+
+/// Authoritative lookup for session recovery; never relies on the paginated GUI cache.
+pub fn history_contains(dir:&Path, id:&str)->io::Result<bool>{
+    let mut found=false;
+    visit_valid_indexed(dir, |_|Ok(true), |v| {if v["match_id"].as_str()==Some(id){found=true;} Ok(())})?;
+    Ok(found)
+}
