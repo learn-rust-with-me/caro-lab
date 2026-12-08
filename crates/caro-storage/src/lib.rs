@@ -1,4 +1,6 @@
 //! Daily JSONL history validation. Invalid records stay on disk for recovery.
+pub mod history_index;
+pub mod disk_index;
 use caro_core::{self as engine,N};
 use serde_json::Value;
 use std::{io::{self,BufRead,BufReader,Read,Seek,SeekFrom,Write},path::Path};
@@ -16,28 +18,46 @@ pub fn valid_record(v:&Value)->bool {
     match v["reason"].as_str(){Some("board")=>if won!=0{winner==won}else{winner==0&&moves.len()==N*N},Some("timeout")=>won==0&&winner!=0,Some("cancelled"|"no_legal_move")=>false,_=>v.get("schema_version").is_none()&&(won==0||won==winner)}
 }
 
-pub fn load(dir:&Path)->Vec<Value>{
-    let mut files:Vec<_>=std::fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e|e.path()).filter(|p|p.extension().and_then(|e|e.to_str())==Some("jsonl")).collect();files.sort();
-    let mut out=Vec::new();let mut seen=std::collections::HashSet::new();
+pub fn visit_valid(dir:&Path, visit:impl FnMut(Value)->io::Result<()>)->io::Result<()> {
+    let mut seen=std::collections::HashSet::new();
+    visit_valid_indexed(dir, |id| Ok(seen.insert(id.to_owned())), visit)
+}
+
+/// Caller supplies the deduplication backend.
+pub fn visit_valid_indexed(dir:&Path, mut unique:impl FnMut(&str)->io::Result<bool>, mut visit:impl FnMut(Value)->io::Result<()>)->io::Result<()> {
+    let entries=match std::fs::read_dir(dir) {
+        Ok(entries)=>entries,
+        Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(()),
+        Err(e)=>return Err(e),
+    };
+    let mut files=Vec::new();
+    for entry in entries {
+        let path=entry?.path();
+        if path.extension().and_then(|e|e.to_str())==Some("jsonl") {files.push(path);}
+    }
+    files.sort();
     for p in files {
-        match std::fs::File::open(&p) {
-            Ok(file) => for (i,line) in BufReader::new(file).split(b'\n').enumerate() {
-                let Ok(line)=line else { eprintln!("History read error: {}",p.display()); break; };
-                if line.iter().all(|b|b.is_ascii_whitespace()) {continue;}
-                match serde_json::from_slice::<Value>(&line) {
-                    Ok(v) if valid_record(&v) => {
-                        if let Some(id)=v["match_id"].as_str().filter(|s|!s.is_empty()) {
-                            if !seen.insert(id.to_owned()) {eprintln!("Duplicate match ID: {}:{}",p.display(),i+1);continue;}
-                        }
-                        out.push(v);
-                    },
-                    _=>eprintln!("Invalid history record preserved: {}:{}",p.display(),i+1),
-                }
-            },
-            Err(e)=>eprintln!("History read {}: {e}",p.display()),
+        let file=std::fs::File::open(&p)?;
+        for (i,line) in BufReader::new(file).split(b'\n').enumerate() {
+            let line=line?;
+            if line.iter().all(|b|b.is_ascii_whitespace()) {continue;}
+            match serde_json::from_slice::<Value>(&line) {
+                Ok(v) if valid_record(&v) => {
+                    if let Some(id)=v["match_id"].as_str().filter(|s|!s.is_empty()) {
+                        if !unique(id)? {eprintln!("Duplicate match ID: {}:{}",p.display(),i+1);continue;}
+                    }
+                    visit(v)?;
+                },
+                _=>eprintln!("Invalid history record preserved: {}:{}",p.display(),i+1),
+            }
         }
     }
-    out
+    Ok(())
+}
+pub fn load(dir:&Path)->Vec<Value>{
+ let mut out=Vec::new();
+ if let Err(e)=visit_valid(dir, |v| {out.push(v);Ok(())}) {eprintln!("History scan: {e}");}
+ out
 }
 /// Exclusive project-wide lock. Keep the returned file open for the process lifetime.
 /// Never delete the lock file: another process could be holding its inode.
@@ -75,4 +95,20 @@ fn valid()->Value{json!({"schema_version":1,"rule":"Free","winner":1,"reason":"b
  use std::sync::atomic::{AtomicU64,Ordering};
  static SEQ:AtomicU64=AtomicU64::new(0);
  format!("caro-storage-{}-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos(),SEQ.fetch_add(1,Ordering::Relaxed))
+}
+
+mod transaction;
+pub use transaction::{commit_history,recover_history};
+
+#[cfg(test)] mod visitor_tests {
+ use super::*;
+ #[test] fn visitor_can_stop_scan() {
+  let d=std::env::temp_dir().join(test_id());
+  let p=d.join("2026-12-08.jsonl");
+  for id in ["a","b"] {append(&p,&serde_json::json!({"schema_version":1,"rule":"Free","winner":1,"reason":"board","moves":[0,30,1,32,2,34,3,36,4],"match_id":id})).unwrap();}
+  let mut count=0;
+  let result=visit_valid(&d, |_| {count+=1;Err(io::Error::new(io::ErrorKind::Interrupted,"stop"))});
+  assert_eq!(count,1);assert_eq!(result.unwrap_err().kind(),io::ErrorKind::Interrupted);
+  std::fs::remove_dir_all(d).unwrap();
+ }
 }

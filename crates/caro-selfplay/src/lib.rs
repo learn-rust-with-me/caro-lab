@@ -1,12 +1,18 @@
+pub mod resources;
 mod parallel;
-pub use parallel::workers;
+pub use parallel::{workers, worker_limit};
 use caro_engine::{Rule,N};
 use serde_json::json;
 use std::sync::{atomic::{AtomicBool,Ordering,AtomicU64}};
 pub fn id()->String{static SEQ:AtomicU64=AtomicU64::new(0);format!("{}-{}-{}",chrono::Local::now().timestamp_nanos_opt().unwrap_or_default(),std::process::id(),SEQ.fetch_add(1,Ordering::Relaxed))}
 /// Caller must hold the project data lock for the entire batch.
 pub fn run_batch(root:&std::path::Path,count:u32,r:Rule,nc:bool,cancel:&AtomicBool,progress:&Progress,resume:bool)->std::io::Result<bool>{
+ run_batch_with_workers(root,count,r,nc,cancel,progress,resume,workers())
+}
+pub fn run_batch_with_workers(root:&std::path::Path,count:u32,r:Rule,nc:bool,cancel:&AtomicBool,progress:&Progress,resume:bool,requested:usize)->std::io::Result<bool>{
  use crate::journal::{Journal,Projection};
+ let mut memory=resources::Guard::new();
+ memory.check()?;
  let journal=Journal::open(root,count,r,nc,resume)?;
  let invalid=||std::io::Error::new(std::io::ErrorKind::InvalidData,"Invalid batch journal");
  let count=journal.header["count"].as_u64().ok_or_else(invalid)? as u32;
@@ -19,34 +25,39 @@ pub fn run_batch(root:&std::path::Path,count:u32,r:Rule,nc:bool,cancel:&AtomicBo
  progress.completed.store(0,Ordering::Relaxed);
  progress.current.store(0,Ordering::Relaxed);
  progress.ply.store(0,Ordering::Relaxed);
- let mut projection=Projection::new(root);
- let mut seen:std::collections::HashSet<String>=storage::load(&root.join("history")).iter().filter(|v|v["mode"]=="BotvBot"&&v["batch_run"].as_str()!=Some(run.as_str())).filter_map(|v|v["canonical_key"].as_str().map(str::to_owned)).collect();
+ let mut projection=Projection::new(root)?;
+ let seen=storage::disk_index::DiskIndex::open(&root.join("checkpoints/canonical-scratch.sqlite"))?;
+ storage::visit_valid_indexed(&root.join("history"), |id| seen.insert("match-id",id), |v| { memory.check()?; if cancel.load(Ordering::Relaxed) { return Err(std::io::Error::new(std::io::ErrorKind::Interrupted,"Self-play cancelled during history scan")); } if v["mode"]=="BotvBot" && v["batch_run"].as_str()!=Some(run.as_str()) { if let Some(k)=v["canonical_key"].as_str(){seen.insert("canonical",k)?;} } Ok(()) })?;
+ seen.flush()?;
  let mut index=0u32;let mut moves=Vec::new();let mut b=[0;N*N];let mut winner=0u8;
  for event in journal.events()? {
+  memory.check()?; if cancel.load(Ordering::Relaxed){return Ok(false)}
   let e=event?;
   let v=&e["record"];if index>=count||v["match_id"].as_str()!=Some(format!("{run}-{index}").as_str()){return Err(invalid())}
   match e["kind"].as_str(){
    Some("move")=>{let side=(moves.len()%2+1)as u8;let p=v["pos"].as_u64().filter(|&p|p<(N*N)as u64).ok_or_else(invalid)? as usize;if winner!=0||v["ply"].as_u64()!=Some(moves.len()as u64+1)||v["side"].as_u64()!=Some(side as u64)||!engine::legal_for(&b,p,side,r,nc){return Err(invalid())}b[p]=side;moves.push(p);if engine::win(&b,p,side,r){winner=side;}},
-   Some("match")=>{if v["moves"]!=json!(moves)||v["winner"]!=json!(winner)||v["batch_index"]!=json!(index){return Err(invalid())}if v["reason"]=="board"&&!crate::storage::valid_record(v){return Err(invalid())}if v["reason"]!="board"&&v["reason"]!="no_legal_move"{return Err(invalid())}if v["reason"]=="no_legal_move"&&(winner!=0|| (0..N*N).any(|p|engine::legal_for(&b,p,(moves.len()%2+1)as u8,r,nc))){return Err(invalid())}if let Some(k)=v["canonical_key"].as_str(){seen.insert(k.into());}if v["duplicate"]==true{progress.duplicates.fetch_add(1,Ordering::Relaxed);}index+=1;moves.clear();b=[0;N*N];winner=0;},_=>return Err(invalid())}
+   Some("match")=>{if v["moves"]!=json!(moves)||v["winner"]!=json!(winner)||v["batch_index"]!=json!(index){return Err(invalid())}if v["reason"]=="board"&&!crate::storage::valid_record(v){return Err(invalid())}if v["reason"]!="board"&&v["reason"]!="no_legal_move"{return Err(invalid())}if v["reason"]=="no_legal_move"&&(winner!=0|| (0..N*N).any(|p|engine::legal_for(&b,p,(moves.len()%2+1)as u8,r,nc))){return Err(invalid())}if let Some(k)=v["canonical_key"].as_str(){seen.insert("canonical",k)?;}if v["duplicate"]==true{progress.duplicates.fetch_add(1,Ordering::Relaxed);}index+=1;moves.clear();b=[0;N*N];winner=0;},_=>return Err(invalid())}
   projection.apply(&e)?;
+
  }
  progress.recovered.store(index,Ordering::Relaxed);
  progress.completed.store(index,Ordering::Relaxed);
- let workers=parallel::workers();
- let pool=if workers>1 {Some(parallel::Pool::new(seed,workers,r,nc)?)} else {None};
- let mut ready=std::collections::VecDeque::new();
+ let workers=requested.clamp(1,worker_limit());
+ let mut pool=if workers>1 {Some(parallel::Pool::new(seed,workers,r,nc)?)} else {None};
  while index<count {
+  memory.check()?;
   if cancel.load(Ordering::Relaxed){return Ok(false)}
   let match_id=format!("{run}-{index}");let plan=crate::diversity::Plan::new(seed,index as u64,r,nc);
   progress.current.store(index+1,Ordering::Relaxed);progress.ply.store(moves.len() as u32,Ordering::Relaxed);
-  // Resume a partially committed game sequentially. Fresh games may be computed in bounded waves.
-  if workers>1 && moves.is_empty() && ready.is_empty() {
-   ready.extend(pool.as_ref().expect("pool configured").wave(index,workers.min((count-index) as usize),cancel)?);
+  // Resume a partially committed game sequentially; schedule fresh games in order.
+  let precomputed=if moves.is_empty(){if let Some(pool)=pool.as_mut(){
+   let game=pool.take(index,count,cancel)?;
    if cancel.load(Ordering::Relaxed){return Ok(false)}
-  }
-  let precomputed=ready.pop_front().flatten();
+   Some(game.ok_or_else(invalid)?)
+  }else{None}}else{None};
   let mut reason="board";
   while winner==0&&moves.len()<N*N {
+   memory.check()?;
    if cancel.load(Ordering::Relaxed){return Ok(false)}
    let ply=moves.len();let side=(ply%2+1)as u8;let start=std::time::Instant::now();
    let chosen=match &precomputed {Some(game)=>game.moves.get(ply).copied(),None=>plan.choose_controlled(b,side,r,nc,ply,Some(&engine::SearchControl{cancel,deadline:None})).map(|p|(p,start.elapsed().as_millis() as u64))};
@@ -58,7 +69,7 @@ pub fn run_batch(root:&std::path::Path,count:u32,r:Rule,nc:bool,cancel:&AtomicBo
    let event=json!({"kind":"move","date":date,"record":{"match_id":match_id,"batch_run":run,"mode":"batch","ply":ply+1,"side":side,"pos":p,"coord":crate::coord(p),"elapsed_ms":elapsed_ms,"level":3,"rule":format!("{r:?}"),"no_center":nc,"plan":plan.metadata(),"source":if ply<plan.opening.len(){"book"}else{"search"}}});
    journal.push(&event)?;projection.apply(&event)?;b[p]=side;moves.push(p);progress.ply.store(moves.len()as u32,Ordering::Relaxed);if engine::win(&b,p,side,r){winner=side;}
   }
-  let key=format!("{r:?}:{nc}:{}",crate::diversity::canonical(&moves));let duplicate=reason=="board"&&!seen.insert(key.clone());let date=chrono::Local::now().format("%Y-%m-%d").to_string();
+  let key=format!("{r:?}:{nc}:{}",crate::diversity::canonical(&moves));let duplicate=reason=="board"&&!seen.insert("canonical",&key)?;let date=chrono::Local::now().format("%Y-%m-%d").to_string();
   let event=json!({"kind":"match","date":date,"record":{"schema_version":1,"match_id":match_id,"batch_run":run,"date":date,"mode":"BotvBot","level":3,"rule":format!("{r:?}"),"no_center":nc,"winner":winner,"reason":reason,"moves":moves,"plan":plan.metadata(),"batch_seed":seed,"batch_index":index,"canonical_key":key,"duplicate":duplicate}});
   journal.push(&event)?;projection.apply(&event)?;if duplicate{progress.duplicates.fetch_add(1,Ordering::Relaxed);}index+=1;progress.completed.store(index,Ordering::Relaxed);moves.clear();b=[0;N*N];winner=0;
  }

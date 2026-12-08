@@ -1,0 +1,8 @@
+# 0.14.17 - Stabilization candidate
+Base: V14.16 ZIP. Not a completed V14 release.
+
+Implemented (source only): worker selection in Self-play screen (1 to min(8, available parallelism)); persisted worker preference with backward-compatible serde defaults; explicit worker count API without modifying process environment; displayed worker configuration for active batch; settings write retry with five-second cooldown; staged offline backup and restore to a new directory; Linux quality gate; backup regression test.
+
+Backup: close desktop; run `cargo run -p caro-storage --example backup -- ../caro-backup`. Restore to a NEW directory: `cargo run -p caro-storage --example backup -- --restore ../caro-backup ../caro-restored`. Inspect restored data before manually replacing the project's data directory with desktop closed and a separate backup retained. Do not run concurrent writers against either source or destination. The staging directory is renamed on successful copy; no directory fsync, concurrent destination creation guarantee, or full validation of restored content. An abrupt shutdown may leave a staging directory. No automatic live-data replacement.
+
+Remaining: compile/test/GUI/benchmark execution; recursive Renju and full Swap2; continuous scheduling and per-worker checkpoints; process CPU/RAM caps and monitoring; full dataset validation; SQLite and atomic cross-file transactions; watched self-play recovery and restore UI; advanced UI components, DPI/accessibility; controller refactor, logging and dependency/security audit. API credential remains environment-only. Engine algorithm and checkpoint version unchanged. No Rust toolchain found here. No performance claim.

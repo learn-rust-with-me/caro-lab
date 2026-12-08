@@ -1,6 +1,6 @@
 //! Append-only self-play write-ahead journal. One active batch per project.
 use serde_json::{json, Value};
-use std::{collections::HashSet, fs, io::{self,BufRead,BufReader}, path::{Path,PathBuf}};
+use std::{fs, io::{self,BufRead,BufReader}, path::{Path,PathBuf}};
 use crate::engine::Rule;
 fn invalid(s:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,s)}
 fn active(root:&Path)->PathBuf{root.join("checkpoints/selfplay-active.jsonl")}
@@ -45,19 +45,23 @@ impl Journal{
  pub fn finish(self)->io::Result<()>{let run=self.header["run"].as_str().ok_or_else(||invalid("Missing run ID"))?;if !run.chars().all(|c|c.is_ascii_digit()||c=='-'){return Err(invalid("Invalid run ID"))}fs::rename(&self.path,self.path.with_file_name(format!("selfplay-{run}.jsonl")))}
 }
 /// Idempotent projection of journal events into daily JSONL files.
-pub struct Projection{root:PathBuf,seen:std::collections::HashMap<PathBuf,HashSet<String>>}
+pub struct Projection{root:PathBuf,seen:caro_storage::disk_index::DiskIndex, loaded:std::collections::HashSet<PathBuf>}
 impl Projection{
- pub fn new(root:&Path)->Self{Self{root:root.into(),seen:Default::default()}}
+ pub fn new(root:&Path)->io::Result<Self>{Ok(Self{root:root.into(),seen:caro_storage::disk_index::DiskIndex::open(&root.join("checkpoints/projection-scratch.sqlite"))?,loaded:Default::default()})}
  fn write(&mut self,path:PathBuf,v:&Value,key:String,history:bool)->io::Result<()>{
-   if !self.seen.contains_key(&path){let mut keys=HashSet::new();match fs::File::open(&path){Ok(f)=>{for line in BufReader::new(f).split(b'\n'){let line=line?;if let Ok(v)=serde_json::from_slice::<Value>(&line){if let Some(k)=event_key(&v){keys.insert(k);}}}},Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)}self.seen.insert(path.clone(),keys);}
-   let keys=self.seen.get_mut(&path).unwrap();if !keys.contains(&key){if history{crate::storage::append(&path,v)?}else{crate::storage::append_jsonl(&path,v)?}keys.insert(key);}Ok(())
+   let scope=path.to_str().ok_or_else(||invalid("Non-UTF8 projection path"))?;
+   if !self.loaded.contains(&path){
+     match fs::File::open(&path){Ok(f)=>{for line in BufReader::new(f).split(b'\n'){let line=line?;if let Ok(v)=serde_json::from_slice::<Value>(&line){if let Some(k)=event_key(&v){self.seen.insert(scope,&k)?;}}}},Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)}
+     self.loaded.insert(path.clone());
+   }
+   if !self.seen.contains(scope,&key)?{if history{crate::storage::append(&path,v)?}else{crate::storage::append_jsonl(&path,v)?}self.seen.insert(scope,&key)?;}else{fs::OpenOptions::new().write(true).open(&path)?.sync_data()?;}Ok(())
  }
  pub fn apply(&mut self,e:&Value)->io::Result<()>{let v=&e["record"];let date=e["date"].as_str().filter(|s|chrono::NaiveDate::parse_from_str(s,"%Y-%m-%d").is_ok()).ok_or_else(||invalid("Invalid journal date"))?;let key=event_key(v).ok_or_else(||invalid("Missing event key"))?;
  match e["kind"].as_str(){Some("move")=>self.write(self.root.join("selfplay").join(date).join("moves.jsonl"),v,key,false),Some("match")=>{self.write(self.root.join("selfplay").join(date).join("matches.jsonl"),v,key.clone(),false)?;if v["reason"]=="board"{self.write(self.root.join("history").join(format!("{date}.jsonl")),v,key,true)?}Ok(())},_=>Err(invalid("Unknown journal event"))}
  }
 }
 fn event_key(v:&Value)->Option<String>{let id=v["match_id"].as_str()?;Some(format!("{}:{}",id,v["ply"].as_u64().map(|x|x.to_string()).unwrap_or_else(||"match".into())))}
-#[cfg(test)]mod tests{use super::*;#[test]fn projection_is_idempotent(){let root=std::env::temp_dir().join(crate::id());let e=json!({"kind":"move","date":"2026-12-08","record":{"match_id":"a","ply":1}});Projection::new(&root).apply(&e).unwrap();Projection::new(&root).apply(&e).unwrap();assert_eq!(records(&root.join("selfplay/2026-12-08/moves.jsonl")).unwrap().count(),1);fs::remove_dir_all(root).unwrap();}}
+#[cfg(test)]mod tests{use super::*;#[test]fn projection_is_idempotent(){let root=std::env::temp_dir().join(crate::id());let e=json!({"kind":"move","date":"2026-12-08","record":{"match_id":"a","ply":1}});Projection::new(&root).unwrap().apply(&e).unwrap();Projection::new(&root).unwrap().apply(&e).unwrap();assert_eq!(records(&root.join("selfplay/2026-12-08/moves.jsonl")).unwrap().count(),1);fs::remove_dir_all(root).unwrap();}}
 
 #[cfg(test)]
 mod recovery_tests {

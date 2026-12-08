@@ -96,3 +96,42 @@ Persistent bounded self-play worker pool; see [status](docs/V14-10-STATUS.md).
 
 ## V14 consolidation candidate (0.14.16)
 See [status and remaining acceptance work](docs/V14-16-STATUS.md). This is an unverified candidate, not a completed release. Search cancellation, self-play throughput display and an offline backup command have been added. Run `cargo run -p caro-storage --example backup -- ../caro-backup` from the project root with the desktop closed.
+
+## V14.17 stabilization candidate
+See `docs/V14-17-STATUS.md`. Select worker count in Self-play before starting a batch. Previous preferences without a worker count remain readable. Run `bash scripts/quality-gate.sh` on Linux or `powershell -ExecutionPolicy Bypass -File scripts/quality-gate.ps1` on Windows. Backup and offline restore commands are in the status document. This candidate still requires acceptance testing.
+
+## V14.18
+See docs/V14-18-STATUS.md for changes and compatibility limits.
+
+## V14.19
+Bounded continuous self-play scheduling and history replay durability. See [status](docs/V14-19-STATUS.md). Not a verified final release.
+
+## V14.20 - 8 GiB RAM profile
+Default 1, maximum 2 self-play workers. Cooperative memory-pressure stop at 2 GiB process working set/RSS or below 1.5 GiB available system RAM. Checkpoint retained where already created. Windows/Linux monitoring; no hard memory quota. See [status](docs/V14-20-STATUS.md).
+
+## V14.21 - disk-backed self-play indexes
+SQLite scratch indexes replace batch canonical keys, history scan match IDs and projection keys. JSONL is authoritative; indexes are rebuilt each batch/resume. Bundled SQLite requires a C compiler during build. No GUI history pagination changes. See docs/V14-21-STATUS.md.
+
+## V14.22 low-memory tools
+
+Close the desktop app before running the history catalog:
+
+```sh
+cargo run -p caro-storage --example history_page --release -- data
+cargo run -p caro-storage --example history_page --release -- data 123
+cargo run -p caro-selfplay --example benchmark --release -- 2
+```
+
+Replace 123 with the previous next_cursor; use only against unchanged history. GUI history remains in-memory. See docs/V14-22-STATUS.md for limitations.
+
+## V14.23 bounded GUI history
+History and Analytics refresh the disposable SQLite catalog when dirty; History pages contain 50 records. Elo summary uses the full validated catalog and keeps only 64 recent chart records. Refresh after data changes using History > Lam moi. Large rebuilds are synchronous. Benchmark CSV includes sampled peak RSS. See docs/V14-23-STATUS.md.
+
+## V14.24 asynchronous history refresh
+History catalog rebuild and summary run in a blocking worker outside Iced update. A revision guard rejects results if new history was committed while reading. Only one refresh is active; batch self-play and deep review cannot start during it. Read failures propagate and roll back the catalog rebuild. JSONL remains authoritative. This release does not yet implement incremental catalog updates. See docs/V14-24-STATUS.md.
+
+## V14.25 incremental history catalog
+The GUI refresh tracks file lengths, modification times and newline boundaries in SQLite. For normal append-only daily history it validates only appended records. Older-file changes, truncation, deletion and incomplete tails force a rebuild when detected. JSONL remains authoritative. External edits that preserve metadata or rewrite a prefix while extending the newest file are not supported by the incremental assumption; close the app and remove `data/checkpoints/gui-history.sqlite` to force a full rebuild after external edits. Summary/Elo still scans the catalog. See docs/V14-25-STATUS.md.
+
+## V14.26 incremental summary
+History summary and Elo are cached in SQLite with a sequence cursor. Full catalog rebuild clears the cache. The GUI retains the existing 50-row page and 64-point chart. See docs/V14-26-STATUS.md.

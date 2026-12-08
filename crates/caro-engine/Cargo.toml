@@ -1,6 +1,6 @@
 [package]
 name = "caro-engine"
-version = "0.14.3"
+version = "0.14.18"
 edition = "2021"
 [dependencies]
 caro-core = { path = "../caro-core" }
