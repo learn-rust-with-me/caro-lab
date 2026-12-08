@@ -113,3 +113,21 @@ pub(crate) fn hash_file(path:&Path,dest:Option<&Path>)->io::Result<(u64,String)>
     let hash=context.finish().as_ref().iter().map(|b|format!("{b:02x}")).collect::<String>();
     Ok((bytes,hash))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sha256_known_vector_and_copy() {
+        let d=std::env::temp_dir().join(crate::test_id());
+        fs::create_dir(&d).unwrap();
+        let p=d.join("source");let q=d.join("copy");
+        fs::write(&p,b"abc").unwrap();
+        let (n,h)=hash_file(&p,Some(&q)).unwrap();
+        assert_eq!(n,3);
+        assert_eq!(h,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(hash_file(&q,None).unwrap(),(n,h));
+        assert!(hash_file(&p,Some(&q)).is_err());
+        fs::remove_dir_all(d).unwrap();
+    }
+}

@@ -32,7 +32,8 @@ switch after verifying/auditing the restored copy.
 
 Existing destinations, nested destinations, links and special files are
 rejected. A failed operation may retain a new directory with
-.caro-transfer-incomplete; do not use it. A kill before marker creation can
+.caro-transfer-incomplete; the main app's project lock also refuses this marker.
+A kill before marker creation can
 leave an empty directory. Never automatically delete existing user data.
 Completed backups must remain immutable while verifying or restoring.
 Manifest hashes detect damage, not an adversary who can replace both payload
@@ -58,7 +59,8 @@ This is a consistency gate, not a certification of training quality.
 No data is sent to cloud services. Keep exports and backups private.
 
 ## Verification
-Five backup tests (one Unix-only) and three export tests cover roundtrip,
+Five backup tests (one Unix-only), one SHA-256 known-vector test and three
+export tests cover roundtrip,
 corruption/missing/extra entries, lock contention, no-overwrite and nesting,
 incomplete manifest, symlink rejection, multi-day sorted export, human
 history exclusion, invalid/empty datasets and destination safety.

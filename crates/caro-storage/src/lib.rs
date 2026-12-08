@@ -67,6 +67,8 @@ pub fn load(dir:&Path)->Vec<Value>{
 /// Never delete the lock file: another process could be holding its inode.
 pub fn lock_project(dir:&Path)->io::Result<std::fs::File>{
     std::fs::create_dir_all(dir)?;
+    // Never open an interrupted restore as live data.
+    data_transfer::ensure_complete(dir)?;
     let file=std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(dir.join(".caro.lock"))?;
     fs2::FileExt::try_lock_exclusive(&file)?;
     Ok(file)

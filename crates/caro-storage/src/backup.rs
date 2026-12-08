@@ -92,7 +92,7 @@ fn envelope(root:&Path)->io::Result<PathBuf> {
     let root=io_util::directory(root)?;
     io_util::ensure_complete(&root)?;
     let names=entries(&root)?.into_iter().map(|x|x.0).collect::<Vec<_>>();
-    if names!=["data",MANIFEST] {return Err(invalid("Expected backup envelope with data/ and manifest.jsonl"));}
+    if names.len()!=2 || names[0]!="data" || names[1]!=MANIFEST {return Err(invalid("Expected backup envelope with data/ and manifest.jsonl"));}
     let _=io_util::directory(&root.join("data"))?;
     let _=io_util::regular(&root.join(MANIFEST))?;
     Ok(root)
@@ -244,6 +244,7 @@ mod tests {
         let b=d.0.join("backup");create_backup(&src,&b).unwrap();
         fs::write(b.join(INCOMPLETE),b"incomplete").unwrap();
         assert!(verify_backup(&b).is_err());
+        assert!(crate::lock_project(&b).is_err());
         fs::remove_file(b.join(INCOMPLETE)).unwrap();
         fs::write(b.join(MANIFEST),b"{}").unwrap();
         assert!(verify_backup(&b).is_err());
