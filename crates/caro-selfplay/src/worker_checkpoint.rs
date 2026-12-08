@@ -1,7 +1,10 @@
 //! Per-match search prefix. Only the coordinator commits official match/move logs.
 use crate::{engine, Rule, N};
 use serde_json::{json, Value};
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 pub(crate) type TimedMove = (usize, u64);
 const MAX_FILE: u64 = 1024 * 1024;
@@ -13,9 +16,7 @@ fn path(dir: &Path, index: u32) -> PathBuf {
     dir.join(format!("{index}.jsonl"))
 }
 pub(crate) fn directory(root: &Path, run: &str) -> io::Result<PathBuf> {
-    if run.is_empty() || run.len() > 128
-        || !run.bytes().all(|b| b.is_ascii_digit() || b == b'-')
-    {
+    if run.is_empty() || run.len() > 128 || !run.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
         return Err(invalid("Invalid worker batch run ID"));
     }
     Ok(root.join("checkpoints/workers").join(run))
@@ -26,7 +27,11 @@ pub(crate) struct Checkpoint {
 }
 impl Checkpoint {
     pub(crate) fn open(
-        dir: &Path, seed: u64, index: u32, rule: Rule, nc: bool,
+        dir: &Path,
+        seed: u64,
+        index: u32,
+        rule: Rule,
+        nc: bool,
     ) -> io::Result<(Self, Vec<TimedMove>)> {
         let path = path(dir, index);
         let header = json!({
@@ -44,25 +49,32 @@ impl Checkpoint {
                     crate::journal::repair(&path)?;
                 }
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound =>
-                crate::storage::append_jsonl(&path, &header)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                crate::storage::append_jsonl(&path, &header)?
+            }
             Err(e) => return Err(e),
         }
         let mut rows = crate::journal::records(&path)?;
         if rows.next().transpose()?.as_ref() != Some(&header) {
             return Err(invalid("Incompatible worker checkpoint metadata"));
         }
-        let mut board = [0; N*N];
+        let mut board = [0; N * N];
         let mut moves = Vec::new();
         let mut terminal = false;
         for row in rows {
             let v: Value = row?;
             let ply = moves.len();
             let side = (ply % 2 + 1) as u8;
-            let pos = v["pos"].as_u64().filter(|&p| p < (N*N) as u64)
+            let pos = v["pos"]
+                .as_u64()
+                .filter(|&p| p < (N * N) as u64)
                 .ok_or_else(|| invalid("Invalid worker position"))? as usize;
-            let elapsed = v["elapsed_ms"].as_u64().ok_or_else(|| invalid("Missing worker timing"))?;
-            if terminal || ply >= N*N || v["kind"] != "ply"
+            let elapsed = v["elapsed_ms"]
+                .as_u64()
+                .ok_or_else(|| invalid("Missing worker timing"))?;
+            if terminal
+                || ply >= N * N
+                || v["kind"] != "ply"
                 || v["ply"].as_u64() != Some(ply as u64 + 1)
                 || !engine::legal_for(&board, pos, side, rule, nc)
             {
@@ -76,9 +88,12 @@ impl Checkpoint {
     }
 
     pub(crate) fn append(&self, ply: usize, pos: usize, elapsed_ms: u64) -> io::Result<()> {
-        crate::storage::append_jsonl(&self.path, &json!({
-            "kind":"ply","ply":ply,"pos":pos,"elapsed_ms":elapsed_ms
-        }))?;
+        crate::storage::append_jsonl(
+            &self.path,
+            &json!({
+                "kind":"ply","ply":ply,"pos":pos,"elapsed_ms":elapsed_ms
+            }),
+        )?;
         #[cfg(test)]
         crate::test_process::hit("worker-after-checkpoint");
         Ok(())
@@ -88,13 +103,18 @@ impl Checkpoint {
     /// extra computed moves or may predate the committed prefix.
     /// Reject divergence rather than silently reusing the wrong game.
     pub(crate) fn reconcile(
-        &self, cached: &mut Vec<TimedMove>, committed: &[usize], timings: &[u64],
+        &self,
+        cached: &mut Vec<TimedMove>,
+        committed: &[usize],
+        timings: &[u64],
     ) -> io::Result<()> {
-        if committed.len() != timings.len() || committed.len() > N*N {
+        if committed.len() != timings.len() || committed.len() > N * N {
             return Err(invalid("Invalid committed move prefix"));
         }
         if cached.iter().zip(committed).any(|(a, b)| a.0 != *b) {
-            return Err(invalid("Worker prefix conflicts with durable batch journal"));
+            return Err(invalid(
+                "Worker prefix conflicts with durable batch journal",
+            ));
         }
         for i in cached.len()..committed.len() {
             self.append(i + 1, committed[i], timings[i])?;
@@ -154,7 +174,10 @@ mod tests {
         let (c, _) = Checkpoint::open(&d, 42, 0, Rule::Free, false).unwrap();
         c.append(1, 112, 3).unwrap();
         {
-            let mut f = fs::OpenOptions::new().append(true).open(path(&d, 0)).unwrap();
+            let mut f = fs::OpenOptions::new()
+                .append(true)
+                .open(path(&d, 0))
+                .unwrap();
             f.write_all(b"{broken").unwrap();
             f.sync_all().unwrap();
         }

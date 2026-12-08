@@ -27,14 +27,17 @@ fn date(v: &Value) -> io::Result<&str> {
     if b.len() != 10
         || b[4] != b'-'
         || b[7] != b'-'
-        || b.iter().enumerate().any(|(i, c)| i != 4 && i != 7 && !c.is_ascii_digit())
+        || b.iter()
+            .enumerate()
+            .any(|(i, c)| i != 4 && i != 7 && !c.is_ascii_digit())
     {
         return Err(invalid("Invalid date"));
     }
     Ok(d)
 }
 fn id(v: &Value) -> io::Result<&str> {
-    v["match_id"].as_str()
+    v["match_id"]
+        .as_str()
         .filter(|s| !s.is_empty() && s.len() <= 512)
         .ok_or_else(|| invalid("Invalid match ID"))
 }
@@ -67,7 +70,9 @@ fn scan(path: &Path, mut visit: impl FnMut(Value) -> io::Result<()>) -> io::Resu
     let mut line = Vec::new();
     loop {
         line.clear();
-        let n = (&mut reader).take(MAX_RECORD + 1).read_until(b'\n', &mut line)?;
+        let n = (&mut reader)
+            .take(MAX_RECORD + 1)
+            .read_until(b'\n', &mut line)?;
         if n == 0 {
             break;
         }
@@ -128,11 +133,17 @@ impl HistoryStore {
     /// Never rewrite legacy JSONL. Do not use older writers after migration.
     pub fn open(root: &Path) -> io::Result<Self> {
         let path = db_path(root);
-        fs::create_dir_all(path.parent().ok_or_else(|| invalid("Missing database parent"))?)?;
+        fs::create_dir_all(
+            path.parent()
+                .ok_or_else(|| invalid("Missing database parent"))?,
+        )?;
         let mut db = Connection::open(path).map_err(sql)?;
-        db.busy_timeout(std::time::Duration::from_secs(3)).map_err(sql)?;
+        db.busy_timeout(std::time::Duration::from_secs(3))
+            .map_err(sql)?;
         db.execute_batch("PRAGMA synchronous=FULL; PRAGMA journal_mode=DELETE; PRAGMA cache_size=-4096; PRAGMA temp_store=FILE;").map_err(sql)?;
-        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(sql)?;
+        let version: i64 = db
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(sql)?;
         if version == 0 {
             let tx = db.transaction().map_err(sql)?;
             tx.execute_batch("CREATE TABLE history_commits (id TEXT PRIMARY KEY, payload TEXT NOT NULL, day TEXT, projected INTEGER NOT NULL CHECK(projected IN (0,1)), conflict INTEGER NOT NULL DEFAULT 0 CHECK(conflict IN (0,1))); CREATE INDEX pending_history_commits ON history_commits(projected,id);").map_err(sql)?;
@@ -150,7 +161,9 @@ impl HistoryStore {
                     if !valid_record(&v) {
                         return Ok(());
                     }
-                    let Ok(key) = id(&v) else { return Ok(()); };
+                    let Ok(key) = id(&v) else {
+                        return Ok(());
+                    };
                     let payload = encode(&v)?;
                     tx.execute("INSERT INTO history_commits(id,payload,day,projected) VALUES (?1,?2,NULL,1) ON CONFLICT(id) DO UPDATE SET conflict=1 WHERE payload<>excluded.payload", params![key,payload]).map_err(sql)?;
                     Ok(())
@@ -159,18 +172,27 @@ impl HistoryStore {
             tx.execute_batch("PRAGMA user_version=1;").map_err(sql)?;
             tx.commit().map_err(sql)?;
         } else if version != 1 {
-            return Err(invalid("Unsupported history commit schema; retain data and use compatible software"));
+            return Err(invalid(
+                "Unsupported history commit schema; retain data and use compatible software",
+            ));
         }
-        Ok(Self { root: root.into(), db })
+        Ok(Self {
+            root: root.into(),
+            db,
+        })
     }
     fn stage(&self, v: &Value) -> io::Result<()> {
         validate(v)?;
         let (key, day, payload) = (id(v)?, date(v)?, encode(v)?);
         self.db.execute("INSERT INTO history_commits(id,payload,day,projected) VALUES (?1,?2,?3,0) ON CONFLICT(id) DO NOTHING", params![key,payload,day]).map_err(sql)?;
-        let (old, conflict): (String, bool) = self.db.query_row(
-            "SELECT payload,conflict FROM history_commits WHERE id=?1",
-            [key], |r| Ok((r.get(0)?,r.get(1)?))
-        ).map_err(sql)?;
+        let (old, conflict): (String, bool) = self
+            .db
+            .query_row(
+                "SELECT payload,conflict FROM history_commits WHERE id=?1",
+                [key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(sql)?;
         if conflict || decode(&old)? != *v {
             return Err(invalid("Conflicting match ID (global history store)"));
         }
@@ -179,17 +201,30 @@ impl HistoryStore {
     fn project(&self, v: &Value) -> io::Result<()> {
         validate(v)?;
         let day = date(v)?;
-        project_file(&self.root.join("history").join(format!("{day}.jsonl")), v, true)?;
+        project_file(
+            &self.root.join("history").join(format!("{day}.jsonl")),
+            v,
+            true,
+        )?;
         #[cfg(test)]
         crate::test_process::hit("history-after-jsonl");
         // Watched matches share one durable commit. Batch logs have a separate
         // write-ahead journal and are replayed by the batch coordinator.
         if v["mode"] == "BotvBot" && v["batch_run"].is_null() {
-            project_file(&self.root.join("selfplay").join(day).join("matches.jsonl"), v, false)?;
+            project_file(
+                &self.root.join("selfplay").join(day).join("matches.jsonl"),
+                v,
+                false,
+            )?;
             #[cfg(test)]
             crate::test_process::hit("history-after-watch");
         }
-        self.db.execute("UPDATE history_commits SET projected=1 WHERE id=?1", [id(v)?]).map_err(sql)?;
+        self.db
+            .execute(
+                "UPDATE history_commits SET projected=1 WHERE id=?1",
+                [id(v)?],
+            )
+            .map_err(sql)?;
         #[cfg(test)]
         crate::test_process::hit("history-after-ack");
         Ok(())
@@ -198,9 +233,14 @@ impl HistoryStore {
         self.stage(v)?;
         #[cfg(test)]
         crate::test_process::hit("history-after-stage");
-        let projected: bool = self.db.query_row(
-            "SELECT projected FROM history_commits WHERE id=?1", [id(v)?], |r| r.get(0)
-        ).map_err(sql)?;
+        let projected: bool = self
+            .db
+            .query_row(
+                "SELECT projected FROM history_commits WHERE id=?1",
+                [id(v)?],
+                |r| r.get(0),
+            )
+            .map_err(sql)?;
         if !projected {
             self.project(v)?;
         }
@@ -208,10 +248,15 @@ impl HistoryStore {
     }
     pub fn recover(&self) -> io::Result<()> {
         loop {
-            let next: Option<String> = self.db.query_row(
-                "SELECT payload FROM history_commits WHERE projected=0 ORDER BY id LIMIT 1",
-                [], |r| r.get(0)
-            ).optional().map_err(sql)?;
+            let next: Option<String> = self
+                .db
+                .query_row(
+                    "SELECT payload FROM history_commits WHERE projected=0 ORDER BY id LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(sql)?;
             match next {
                 Some(payload) => self.project(&decode(&payload)?)?,
                 None => return Ok(()),
@@ -219,7 +264,10 @@ impl HistoryStore {
         }
     }
     pub fn integrity(&self) -> io::Result<StoreStatus> {
-        let result: String = self.db.query_row("PRAGMA integrity_check", [], |r| r.get(0)).map_err(sql)?;
+        let result: String = self
+            .db
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .map_err(sql)?;
         if result != "ok" {
             return Err(invalid("SQLite integrity_check failed"));
         }
@@ -274,10 +322,20 @@ mod tests {
         let d = root();
         let v = sample();
         commit_history(&d, &v).unwrap();
-        fs::write(d.join("history-pending.json"), serde_json::to_vec(&v).unwrap()).unwrap();
+        fs::write(
+            d.join("history-pending.json"),
+            serde_json::to_vec(&v).unwrap(),
+        )
+        .unwrap();
         recover_history(&d).unwrap();
         assert_eq!(crate::load(&d.join("history")), vec![v]);
-        assert_eq!(fs::read_to_string(d.join("history/2026-12-08.jsonl")).unwrap().lines().count(), 1);
+        assert_eq!(
+            fs::read_to_string(d.join("history/2026-12-08.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
         fs::remove_dir_all(d).unwrap();
     }
     #[test]
@@ -315,7 +373,13 @@ mod tests {
         append(&d.join("history/2026-12-08.jsonl"), &v).unwrap();
         recover_history(&d).unwrap();
         recover_history(&d).unwrap();
-        assert_eq!(fs::read_to_string(d.join("history/2026-12-08.jsonl")).unwrap().lines().count(), 1);
+        assert_eq!(
+            fs::read_to_string(d.join("history/2026-12-08.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
         {
             let s = HistoryStore::open(&d).unwrap();
             assert_eq!(s.integrity().unwrap().pending, 0);
@@ -335,7 +399,10 @@ mod tests {
         }
         fs::remove_file(d.join("selfplay")).unwrap();
         recover_history(&d).unwrap();
-        for name in ["history/2026-12-08.jsonl", "selfplay/2026-12-08/matches.jsonl"] {
+        for name in [
+            "history/2026-12-08.jsonl",
+            "selfplay/2026-12-08/matches.jsonl",
+        ] {
             assert_eq!(fs::read_to_string(d.join(name)).unwrap().lines().count(), 1);
         }
         fs::remove_dir_all(d).unwrap();
@@ -358,34 +425,49 @@ mod tests {
 }
 
 #[cfg(test)]
-mod quota_tests{
+mod quota_tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn sqlite_full_retains_prior_commit_and_allows_retry(){
-        let t=crate::test_process::Temp::new();
-        let root=t.0.join("data");
-        let _lock=crate::lock_project(&root).unwrap();
-        let s=HistoryStore::open(&root).unwrap();
-        let mut v=json!({"date":"2026-12-08","match_id":"first","schema_version":1,"rule":"Free",
+    fn sqlite_full_retains_prior_commit_and_allows_retry() {
+        let t = crate::test_process::Temp::new();
+        let root = t.0.join("data");
+        let _lock = crate::lock_project(&root).unwrap();
+        let s = HistoryStore::open(&root).unwrap();
+        let mut v = json!({"date":"2026-12-08","match_id":"first","schema_version":1,"rule":"Free",
             "winner":1,"reason":"board","moves":[0,30,1,32,2,34,3,36,4]});
         s.commit(&v).unwrap();
-        let pages:i64=s.db.query_row("PRAGMA page_count",[],|r|r.get(0)).unwrap();
-        let quota:i64=s.db.query_row(&format!("PRAGMA max_page_count={pages}"),[],|r|r.get(0)).unwrap();
-        assert_eq!(quota,pages);
-        v["match_id"]=json!("second");
-        v["fixture_padding"]=json!("x".repeat(512*1024));
-        let e=s.commit(&v).expect_err("SQLite quota must reject growth");
-        let err=e.get_ref().and_then(|e|e.downcast_ref::<rusqlite::Error>());
-        assert!(matches!(err,Some(rusqlite::Error::SqliteFailure(e,_)) if e.code==rusqlite::ErrorCode::DiskFull),"{e:?}");
-        let status=s.integrity().unwrap();
-        assert_eq!((status.committed,status.pending),(1,0));
-        assert_eq!(crate::load(&root.join("history")).len(),1);
-        let raised:i64=s.db.query_row(&format!("PRAGMA max_page_count={}",pages+1024),[],|r|r.get(0)).unwrap();
-        assert!(raised>pages);
+        let pages: i64 =
+            s.db.query_row("PRAGMA page_count", [], |r| r.get(0))
+                .unwrap();
+        let quota: i64 =
+            s.db.query_row(&format!("PRAGMA max_page_count={pages}"), [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(quota, pages);
+        v["match_id"] = json!("second");
+        v["fixture_padding"] = json!("x".repeat(512 * 1024));
+        let e = s.commit(&v).expect_err("SQLite quota must reject growth");
+        let err = e
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<rusqlite::Error>());
+        assert!(
+            matches!(err,Some(rusqlite::Error::SqliteFailure(e,_)) if e.code==rusqlite::ErrorCode::DiskFull),
+            "{e:?}"
+        );
+        let status = s.integrity().unwrap();
+        assert_eq!((status.committed, status.pending), (1, 0));
+        assert_eq!(crate::load(&root.join("history")).len(), 1);
+        let raised: i64 =
+            s.db.query_row(
+                &format!("PRAGMA max_page_count={}", pages + 1024),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(raised > pages);
         s.commit(&v).unwrap();
         s.recover().unwrap();
-        assert_eq!(s.integrity().unwrap().committed,2);
-        assert_eq!(crate::load(&root.join("history")).len(),2);
+        assert_eq!(s.integrity().unwrap().committed, 2);
+        assert_eq!(crate::load(&root.join("history")).len(), 2);
     }
 }
