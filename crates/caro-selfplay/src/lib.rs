@@ -21,6 +21,7 @@ pub fn run_batch_with_workers(root:&std::path::Path,count:u32,r:Rule,nc:bool,can
  let nc=journal.header["nc"].as_bool().ok_or_else(invalid)?;
  let run=journal.header["run"].as_str().ok_or_else(invalid)?.to_owned();
  progress.total.store(count,Ordering::Relaxed);
+ progress.reset_results();
  progress.duplicates.store(0,Ordering::Relaxed);
  progress.completed.store(0,Ordering::Relaxed);
  progress.current.store(0,Ordering::Relaxed);
@@ -38,6 +39,7 @@ pub fn run_batch_with_workers(root:&std::path::Path,count:u32,r:Rule,nc:bool,can
    Some("move")=>{let side=(moves.len()%2+1)as u8;let p=v["pos"].as_u64().filter(|&p|p<(N*N)as u64).ok_or_else(invalid)? as usize;if winner!=0||v["ply"].as_u64()!=Some(moves.len()as u64+1)||v["side"].as_u64()!=Some(side as u64)||!engine::legal_for(&b,p,side,r,nc){return Err(invalid())}b[p]=side;moves.push(p);if engine::win(&b,p,side,r){winner=side;}},
    Some("match")=>{if v["moves"]!=json!(moves)||v["winner"]!=json!(winner)||v["batch_index"]!=json!(index){return Err(invalid())}if v["reason"]=="board"&&!crate::storage::valid_record(v){return Err(invalid())}if v["reason"]!="board"&&v["reason"]!="no_legal_move"{return Err(invalid())}if v["reason"]=="no_legal_move"&&(winner!=0|| (0..N*N).any(|p|engine::legal_for(&b,p,(moves.len()%2+1)as u8,r,nc))){return Err(invalid())}if let Some(k)=v["canonical_key"].as_str(){seen.insert("canonical",k)?;}if v["duplicate"]==true{progress.duplicates.fetch_add(1,Ordering::Relaxed);}index+=1;moves.clear();b=[0;N*N];winner=0;},_=>return Err(invalid())}
   projection.apply(&e)?;
+  if e["kind"]=="match" { progress.record_result(index,v["winner"].as_u64().unwrap_or(0) as u8); }
 
  }
  progress.recovered.store(index,Ordering::Relaxed);
@@ -71,14 +73,19 @@ pub fn run_batch_with_workers(root:&std::path::Path,count:u32,r:Rule,nc:bool,can
   }
   let key=format!("{r:?}:{nc}:{}",crate::diversity::canonical(&moves));let duplicate=reason=="board"&&!seen.insert("canonical",&key)?;let date=chrono::Local::now().format("%Y-%m-%d").to_string();
   let event=json!({"kind":"match","date":date,"record":{"schema_version":1,"match_id":match_id,"batch_run":run,"date":date,"mode":"BotvBot","level":3,"rule":format!("{r:?}"),"no_center":nc,"winner":winner,"reason":reason,"moves":moves,"plan":plan.metadata(),"batch_seed":seed,"batch_index":index,"canonical_key":key,"duplicate":duplicate}});
-  journal.push(&event)?;projection.apply(&event)?;if duplicate{progress.duplicates.fetch_add(1,Ordering::Relaxed);}index+=1;progress.completed.store(index,Ordering::Relaxed);moves.clear();b=[0;N*N];winner=0;
+  journal.push(&event)?;projection.apply(&event)?;progress.record_result(index+1,winner);if duplicate{progress.duplicates.fetch_add(1,Ordering::Relaxed);}index+=1;progress.completed.store(index,Ordering::Relaxed);moves.clear();b=[0;N*N];winner=0;
  }
  journal.finish()?;Ok(true)
 }
 
 #[derive(Default)]
-pub struct Progress { recovered:std::sync::atomic::AtomicU32, total:std::sync::atomic::AtomicU32, current:std::sync::atomic::AtomicU32, ply:std::sync::atomic::AtomicU32, completed:std::sync::atomic::AtomicU32, duplicates:std::sync::atomic::AtomicU32 }
+pub struct Progress { results:std::sync::Mutex<Results>, recovered:std::sync::atomic::AtomicU32, total:std::sync::atomic::AtomicU32, current:std::sync::atomic::AtomicU32, ply:std::sync::atomic::AtomicU32, completed:std::sync::atomic::AtomicU32, duplicates:std::sync::atomic::AtomicU32 }
+#[derive(Debug,Clone,Default)]
+pub struct Results { pub counts:[u32;3], pub recent:std::collections::VecDeque<(u32,u8)> }
 impl Progress {
+ fn reset_results(&self) { *self.results.lock().unwrap_or_else(|e|e.into_inner())=Results::default(); }
+ fn record_result(&self,index:u32,winner:u8) { let mut r=self.results.lock().unwrap_or_else(|e|e.into_inner()); if winner>2{return} r.counts[winner as usize]+=1; if r.recent.len()>=12{r.recent.pop_front();} r.recent.push_back((index,winner)); }
+ pub fn results(&self)->Results { self.results.lock().unwrap_or_else(|e|e.into_inner()).clone() }
  pub fn new(total:u32)->Self{Self{total:std::sync::atomic::AtomicU32::new(total),..Default::default()}}
  pub fn snapshot(&self)->Snapshot{Snapshot{recovered:self.recovered.load(Ordering::Relaxed),total:self.total.load(Ordering::Relaxed),current:self.current.load(Ordering::Relaxed),ply:self.ply.load(Ordering::Relaxed),completed:self.completed.load(Ordering::Relaxed),duplicates:self.duplicates.load(Ordering::Relaxed)}}
 }
@@ -90,3 +97,7 @@ use caro_engine as engine;
 use caro_engine::diversity;
 use caro_storage as storage;
 fn coord(p:usize)->String{format!("{}{}",(b'A'+(p%N)as u8)as char,p/N+1)}
+
+#[cfg(test)] mod progress_result_tests {use super::*;
+ #[test] fn bounded_recent_results(){let p=Progress::new(20);for i in 1..=20{p.record_result(i,(i%3) as u8);}let r=p.results();assert_eq!(r.counts.iter().sum::<u32>(),20);assert_eq!(r.recent.len(),12);assert_eq!(r.recent.front(),Some(&(9,0)));p.reset_results();assert_eq!(p.results().counts,[0;3]);}
+}

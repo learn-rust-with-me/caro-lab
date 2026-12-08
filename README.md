@@ -135,3 +135,14 @@ The GUI refresh tracks file lengths, modification times and newline boundaries i
 
 ## V14.26 incremental summary
 History summary and Elo are cached in SQLite with a sequence cursor. Full catalog rebuild clears the cache. The GUI retains the existing 50-row page and 64-point chart. See docs/V14-26-STATUS.md.
+
+### V14.27: Live Move Evaluation
+
+In the match arena, use **Live: bật/tắt** in the move log. Hover the rating icon for an explanation. Optional **Biểu đồ** and **Mũi tên** show the heuristic score trend and alternative to the last move. Timed matches are rated after completion; self-play is excluded. See `docs/V14-27-STATUS.md` for limitations and testing status.
+
+## V14.28 Studio UI
+
+New dark navy/teal interface, active-turn cards, grid and human move rating improvements, and a dedicated Self-play dashboard. See [V14.28 UI notes](docs/V14-28-UI.md). Use **Không quan sát → số ván → Bắt đầu** for batch mode. Batch pause is Stop and Resume via the existing journal; watched mode opens the board immediately.
+
+### V14.29 Board rendering hotfix
+Single-pass opaque grid, shared integer logical cell geometry, inset highlights, compact rating badges and move log. See docs/V14-29-UI.md.
