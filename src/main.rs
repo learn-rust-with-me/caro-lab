@@ -732,11 +732,7 @@ impl Game {
         if self.confirm_new
             && !matches!(
                 &m,
-                Msg::ConfirmNew
-                    | Msg::CancelNew
-                    | Msg::Tick
-                    | Msg::Bot(..)
-                    | Msg::DeepDone(..)
+                Msg::ConfirmNew | Msg::CancelNew | Msg::Tick | Msg::Bot(..) | Msg::DeepDone(..)
             )
         {
             return Task::none();
@@ -1783,7 +1779,8 @@ impl Game {
                         column![
                             text("AI Coach").size(20),
                             control("Phân tích ChatGPT", true).on_press_maybe(
-                                (!self.coach_pending && self.replay.is_none()).then_some(Msg::Coach)
+                                (!self.coach_pending && self.replay.is_none())
+                                    .then_some(Msg::Coach)
                             ),
                             scrollable(text(&self.advice)).height(180)
                         ]
