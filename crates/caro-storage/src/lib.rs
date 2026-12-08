@@ -2,6 +2,9 @@
 pub mod history_index;
 pub mod disk_index;
 pub mod dataset_audit;
+mod data_transfer;
+pub mod backup;
+pub mod dataset_export;
 use caro_core::{self as engine,N};
 use serde_json::Value;
 use std::{io::{self,BufRead,BufReader,Read,Seek,SeekFrom,Write},path::Path};

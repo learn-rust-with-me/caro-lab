@@ -9,3 +9,4 @@ serde = "1"
 fs2 = "0.4.3"
 
 rusqlite = { version = "0.32", features = ["bundled"] }
+ring = "=0.17.14"

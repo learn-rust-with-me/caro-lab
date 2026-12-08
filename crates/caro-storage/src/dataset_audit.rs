@@ -632,21 +632,27 @@ fn compare_store(db:&Connection,root:&Path,report:&mut AuditReport)->io::Result<
 /// Acquire the exclusive lock, create private scratch storage, then scan
 /// source data. The lock file is the only possible new file in data/.
 pub fn audit(root:&Path)->io::Result<AuditReport> {
-    if !root.is_dir() { return Err(invalid("Data directory does not exist")); }
-    let _lock=super::lock_project(root)?;
+    with_audited_index(root,|_,report|Ok(report))
+}
+
+pub(crate) fn with_audited_index<T>(
+    root:&Path, use_index:impl FnOnce(&Connection,AuditReport)->io::Result<T>
+)->io::Result<T> {
+    let root=crate::data_transfer::directory(root)?;
+    let _lock=crate::data_transfer::lock_source(&root)?;
     let scratch=Scratch::new()?;
     let mut db=index(&scratch.0.join("audit.sqlite"))?;
     let mut report=AuditReport::default();
     {
         let tx=db.transaction().map_err(sql)?;
-        scan_daily(&tx,root,&mut report)?;
-        scan_active(&tx,root,&mut report)?;
+        scan_daily(&tx,&root,&mut report)?;
+        scan_active(&tx,&root,&mut report)?;
         tx.commit().map_err(sql)?;
     }
     compare_active(&db,&mut report)?;
-    compare_store(&db,root,&mut report)?;
+    compare_store(&db,&root,&mut report)?;
     cross(&db,&mut report)?;
-    Ok(report)
+    use_index(&db,report)
 }
 
 #[cfg(test)]
