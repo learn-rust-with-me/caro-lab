@@ -56,12 +56,14 @@ jobs:
       matrix:
         os: [windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       CARGO_BUILD_JOBS: '2'
       CARO_GATE_REPORT_DIR: reports/ci
       STRICT: ${{ inputs.strict == true }}
-      EXTENDED: ${{ inputs.extended == true }}
+      # Acceptance branch runs the existing extended gate automatically.
+      # Other branches retain the manual extended input.
+      EXTENDED: ${{ inputs.extended == true || (github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,5 +98,38 @@ jobs:
         with:
           name: quality-evidence-${{ matrix.os }}
           path: reports/ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+  strict_source:
+    # Independent from extended runtime evidence: formatting failure must not
+    # prevent crash/stress benchmarks from running. No write token or auto-push.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: workspace-lock
+          path: .
+      - name: Install Linux native dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Strict source gate and review-only repair proposal
+        shell: bash
+        run: bash scripts/source-quality-proposal.sh
+      - name: Upload source quality evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: strict-source-evidence
+          path: reports/source-quality/
           if-no-files-found: warn
           retention-days: 14

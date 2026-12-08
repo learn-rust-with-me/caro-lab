@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "caro-lab"
-version = "0.14.36"
+version = "0.14.37-rc.1"
 dependencies = [
  "caro-core",
  "caro-engine",

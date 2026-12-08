@@ -4,27 +4,104 @@ use std::{fs, io::{self,BufRead,BufReader,Read}, path::{Path,PathBuf}};
 use crate::engine::Rule;
 fn invalid(s:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,s)}
 fn active(root:&Path)->PathBuf{root.join("checkpoints/selfplay-active.jsonl")}
-pub(crate) fn records(path:&Path)->io::Result<impl Iterator<Item=io::Result<Value>>> {
-    let file=fs::File::open(path)?;
-    Ok(BufReader::new(file).split(b'\n').filter_map(|line|match line {
-        Ok(line) if line.iter().all(|b|b.is_ascii_whitespace())=>None,
-        Ok(line)=>Some(serde_json::from_slice(&line).map_err(|_|invalid("Corrupt journal record"))),
-        Err(e)=>Some(Err(e)),
+const MAX_RECORD: u64 = 1024 * 1024;
+
+/// Bound allocations during actual recovery, not only during dataset audit.
+/// Stop at the first invalid record; callers must investigate the source.
+pub(crate) fn records(path: &Path) -> io::Result<impl Iterator<Item = io::Result<Value>>> {
+    let mut reader = BufReader::new(fs::File::open(path)?);
+    let mut line = Vec::new();
+    let mut finished = false;
+    Ok(std::iter::from_fn(move || {
+        if finished {
+            return None;
+        }
+        loop {
+            line.clear();
+            let n = match (&mut reader).take(MAX_RECORD + 1).read_until(b'\n', &mut line) {
+                Ok(n) => n,
+                Err(e) => {
+                    finished = true;
+                    return Some(Err(e));
+                }
+            };
+            if n == 0 {
+                finished = true;
+                return None;
+            }
+            if n as u64 > MAX_RECORD {
+                finished = true;
+                return Some(Err(invalid("Oversized journal record; source retained")));
+            }
+            if line.iter().all(|b| b.is_ascii_whitespace()) {
+                continue;
+            }
+            return Some(match serde_json::from_slice(&line) {
+                Ok(v) => Ok(v),
+                Err(_) => {
+                    finished = true;
+                    Err(invalid("Corrupt journal record; source retained"))
+                }
+            });
+        }
     }))
 }
-pub fn pending(root:&Path)->bool{active(root).exists()}
-/// Validate every record before truncating a torn tail. Keep a full on-disk backup.
-pub(crate) fn repair(path:&Path)->io::Result<()> {
-    let mut reader=BufReader::new(fs::File::open(path)?);
-    let mut offset=0u64;let mut line=Vec::new();
-    loop {line.clear();let n=reader.read_until(b'\n',&mut line)?;if n==0{break}
-        if !line.iter().all(|b|b.is_ascii_whitespace()) && serde_json::from_slice::<Value>(&line).is_err(){
-            if line.ends_with(b"\n") || offset==0{return Err(invalid("Corrupt journal record"))}
-            drop(reader);fs::copy(path,path.with_extension("torn.bak"))?;
-            let file=fs::OpenOptions::new().write(true).open(path)?;file.set_len(offset)?;file.sync_all()?;return Ok(())
+pub fn pending(root: &Path) -> bool {
+    active(root).exists()
+}
+
+/// Never replace earlier crash evidence. Copy and flush before truncation.
+fn preserve_torn_tail(path: &Path) -> io::Result<()> {
+    let first = path.with_extension("torn.bak");
+    let mut dest = first;
+    let mut output = match fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            dest = path.with_extension(format!("torn-{}.bak", crate::id()));
+            fs::OpenOptions::new().write(true).create_new(true).open(&dest)?
         }
-        offset+=n as u64;
-    }Ok(())
+        Err(e) => return Err(e),
+    };
+    io::copy(&mut fs::File::open(path)?, &mut output)?;
+    output.sync_all()?;
+    #[cfg(unix)]
+    if let Some(parent) = dest.parent() {
+        fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
+}
+
+/// Validate complete JSON records before repairing only a malformed,
+/// unterminated tail. Oversized records are never truncated automatically.
+pub(crate) fn repair(path: &Path) -> io::Result<()> {
+    let mut reader = BufReader::new(fs::File::open(path)?);
+    let mut offset = 0u64;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let n = (&mut reader).take(MAX_RECORD + 1).read_until(b'\n', &mut line)?;
+        if n == 0 {
+            break;
+        }
+        if n as u64 > MAX_RECORD {
+            return Err(invalid("Oversized journal record; source retained"));
+        }
+        if !line.iter().all(|b| b.is_ascii_whitespace())
+            && serde_json::from_slice::<Value>(&line).is_err()
+        {
+            if line.ends_with(b"\n") || offset == 0 {
+                return Err(invalid("Corrupt journal record; source retained"));
+            }
+            drop(reader);
+            preserve_torn_tail(path)?;
+            let file = fs::OpenOptions::new().write(true).open(path)?;
+            file.set_len(offset)?;
+            file.sync_all()?;
+            return Ok(());
+        }
+        offset = offset.checked_add(n as u64).ok_or_else(|| invalid("Journal offset overflow"))?;
+    }
+    Ok(())
 }
 pub struct Journal{pub header:Value,path:PathBuf}
 impl Journal{
@@ -187,5 +264,56 @@ mod global_projection_tests {
         assert!(!root.join("selfplay/2026-12-09/moves.jsonl").exists());
         assert_eq!(records(&root.join("selfplay/2026-12-08/moves.jsonl")).unwrap().count(),1);
         fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod final_acceptance_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn oversized_record_is_rejected_without_repair() {
+        let t = crate::test_process::Temp::new();
+        let path = t.0.join("journal.jsonl");
+        let mut data = b"{}\n".to_vec();
+        data.resize(data.len() + MAX_RECORD as usize + 1, b'x');
+        fs::write(&path, &data).unwrap();
+        assert!(repair(&path).is_err());
+        let mut rows = records(&path).unwrap();
+        assert_eq!(rows.next().unwrap().unwrap(), json!({}));
+        assert!(rows.next().unwrap().is_err());
+        assert!(rows.next().is_none());
+        assert_eq!(fs::read(&path).unwrap(), data);
+        assert!(!path.with_extension("torn.bak").exists());
+    }
+
+    #[test]
+    fn second_torn_tail_preserves_first_backup() {
+        let t = crate::test_process::Temp::new();
+        let path = t.0.join("journal.jsonl");
+        let first = b"{}\n{first";
+        fs::write(&path, first).unwrap();
+        repair(&path).unwrap();
+        let backup = path.with_extension("torn.bak");
+        assert_eq!(fs::read(&backup).unwrap(), first);
+        let second = b"{}\n{second";
+        {
+            let mut f = fs::OpenOptions::new().append(true).open(&path).unwrap();
+            f.write_all(b"{second").unwrap();
+            f.sync_all().unwrap();
+        }
+        repair(&path).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), first);
+        assert_eq!(fs::read(&path).unwrap(), b"{}\n");
+        let mut retained = false;
+        for entry in fs::read_dir(&t.0).unwrap() {
+            let p = entry.unwrap().path();
+            if p.file_name().unwrap().to_string_lossy().starts_with("journal.torn-") {
+                assert_eq!(fs::read(p).unwrap(), second);
+                retained = true;
+            }
+        }
+        assert!(retained, "Second recovery must retain independent evidence");
     }
 }

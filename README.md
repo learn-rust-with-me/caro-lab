@@ -1,4 +1,15 @@
-# CARO LAB 0.3.0 — P1 preview
+# CARO LAB — V14.37 release candidate (0.14.37-rc.1)
+
+**Current status:** V14.37 Phases 1–5 baseline CI verified on Windows/Linux at commit d364e7c (run 48022817312). This candidate adds bounded journal recovery, evidence retention, and an automatic extended acceptance run. Strict source quality and new candidate CI are not yet verified. Do not treat this as a production release.
+
+- [Final acceptance checklist](docs/V14-37-FINAL-ACCEPTANCE.md)
+- [Draft V14.37 release notes and upgrade instructions](docs/V14-37-RELEASE-NOTES.md)
+- [Phase 4 maintenance and export](docs/V14-37-STORAGE-PHASE-4.md)
+- [Phase 5 crash/stress tests](docs/V14-37-STORAGE-PHASE-5.md)
+
+The sections below retain earlier milestone history; their old version, implementation and verification statements are historical, not the current acceptance status.
+
+## Historical P1 preview
 
 Rust + Iced 0.13. Run `cargo run --release` from project. Test `cargo test`; check `cargo clippy --all-targets`. Source has not been compiled in the delivery environment.
 
