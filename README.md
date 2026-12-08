@@ -146,3 +146,16 @@ New dark navy/teal interface, active-turn cards, grid and human move rating impr
 
 ### V14.29 Board rendering hotfix
 Single-pass opaque grid, shared integer logical cell geometry, inset highlights, compact rating badges and move log. See docs/V14-29-UI.md.
+
+## V14.30
+Bot x Bot observation is available directly in the match arena. See docs/V14-30-UI.md.
+
+## V14.31
+Watched-session counters, persistent observation speed and explicit start. See docs/V14-31-UI.md.
+
+## V14.35 consolidated candidate
+See [V14.35 status](docs/V14-35-STATUS.md) for CPU monitoring, observed-match recovery, offline dataset audit, security scripts and remaining acceptance gaps. For 8 GB RAM keep one worker by default, at most two. Close CARO LAB before `cargo run -p caro-storage --example dataset_audit -- data`. Use `OPENAI_API_KEY` only for optional cloud coaching; do not commit it. No runtime certification yet.
+
+## V14.36 — Build Stabilization
+
+See [V14.36 status and commands](docs/V14-36-STATUS.md). Rust 1.100.1 is pinned. First-time lockfile bootstrap uses `scripts/quality-gate.ps1 -Baseline -Bootstrap` (Windows) or `bash scripts/quality-gate.sh --baseline --bootstrap` (Linux). Existing lockfile upgrades may require `cargo update --workspace` and review. Strict verification requires `Cargo.lock`, `cargo fmt --all` remediation, and clean Clippy; `-Extended` / `--extended` includes benchmarks. Reports are retained locally and in CI artifacts. Rust build and tests remain unverified in the authoring environment.

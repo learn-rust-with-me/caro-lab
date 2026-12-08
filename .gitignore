@@ -13,3 +13,11 @@
 /data/checkpoints/
 
 /data/settings/
+.env.*
+!.env.example
+/data/history-pending.json
+/data/history-pending.tmp
+
+# Local verification evidence; keep Cargo.lock tracked.
+/reports/
+/data/benchmarks/

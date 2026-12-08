@@ -1,17 +1,100 @@
-name: Rust workspace
-on: [push, pull_request, workflow_dispatch]
+name: Rust workspace evidence
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      strict:
+        description: Require committed lockfile, clean formatting and warning-free Clippy
+        type: boolean
+        default: false
+      extended:
+        description: Run expensive regression and benchmarks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: caro-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  check:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Resolve one shared lockfile
+        shell: bash
+        env:
+          STRICT: ${{ inputs.strict == true }}
+        run: |
+          if [[ ! -f Cargo.lock ]]; then
+            if [[ "$STRICT" == true ]]; then
+              echo '::error::Strict gate requires a committed Cargo.lock.'
+              exit 1
+            fi
+            echo '::warning::Generating initial lockfile; download, review and commit it before strict acceptance.'
+            cargo generate-lockfile
+          fi
+          cargo metadata --locked --no-deps --format-version 1 > workspace-metadata.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-lock
+          path: |
+            Cargo.lock
+            workspace-metadata.json
+          if-no-files-found: error
+          retention-days: 14
+  verify:
+    needs: resolve
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARO_GATE_REPORT_DIR: reports/ci
+      STRICT: ${{ inputs.strict == true }}
+      EXTENDED: ${{ inputs.extended == true }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
-      - run: cargo check --workspace --all-targets
-      - run: cargo test --workspace --all-targets
-      - run: cargo clippy --workspace --all-targets
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: workspace-lock
+          path: .
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Verify Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          args=()
+          if [[ "$STRICT" != true ]]; then args+=(--baseline); fi
+          if [[ "$EXTENDED" == true ]]; then args+=(--extended); fi
+          bash scripts/quality-gate.sh "${args[@]}"
+      - name: Verify Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $argsForGate = @{Baseline = ($env:STRICT -ne 'true'); Extended = ($env:EXTENDED -eq 'true')}
+          & ./scripts/quality-gate.ps1 @argsForGate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload test evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-evidence-${{ matrix.os }}
+          path: reports/ci/
+          if-no-files-found: warn
+          retention-days: 14
