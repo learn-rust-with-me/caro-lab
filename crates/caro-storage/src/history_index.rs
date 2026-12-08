@@ -147,7 +147,8 @@ impl HistoryIndex {
         result.reverse(); Ok(result)
     }
     pub fn count(&self) -> io::Result<u64> {
-        self.db.query_row("SELECT count(*) FROM records", [], |r| r.get(0)).map_err(err)
+        let count: i64 = self.db.query_row("SELECT count(*) FROM records", [], |row| row.get(0)).map_err(err)?;
+        u64::try_from(count).map_err(io::Error::other)
     }
     /// Keyset pagination. Return newest first, with exclusive cursor for next page.
     pub fn page(&self, before: Option<i64>, limit: usize) -> io::Result<Vec<(i64, Value)>> {
