@@ -98,7 +98,7 @@ fn valid()->Value{json!({"schema_version":1,"rule":"Free","winner":1,"reason":"b
 }
 
 mod transaction;
-pub use transaction::{commit_history,recover_history};
+pub use transaction::{commit_history,recover_history,HistoryStore,StoreStatus};
 
 #[cfg(test)] mod visitor_tests {
  use super::*;
