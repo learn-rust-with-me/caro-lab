@@ -6,6 +6,7 @@
 - [Draft V14.37 release notes and upgrade instructions](docs/V14-37-RELEASE-NOTES.md)
 - [Phase 4 maintenance and export](docs/V14-37-STORAGE-PHASE-4.md)
 - [Phase 5 crash/stress tests](docs/V14-37-STORAGE-PHASE-5.md)
+- [Portable binaries and checksum verification](docs/V14-37-PORTABLE-RELEASE.md)
 
 The sections below retain earlier milestone history; their old version, implementation and verification statements are historical, not the current acceptance status.
 
@@ -22,7 +23,7 @@ Rust + Iced 0.13. Run `cargo run --release` from project. Test `cargo test`; che
 - Renju beta: X overline and directional double-three/double-four detection, O >=5; not full RIF adjudication or tournament opening. False positives/negatives possible. Forbidden moves are prevented rather than adjudicated as losses.
 
 ## History
-`data/history/YYYY-MM-DD.jsonl` in the project, local date at completion. All completed games (including timeouts) stored; unfinished games are not persisted. The path is anchored to the build-time Cargo manifest directory. Rebuild if moving project. JSONL files are ignored by Git. Old LOCALAPPDATA history is not migrated automatically. Replay reads all daily files in date order.
+`data/history/YYYY-MM-DD.jsonl` in the project, local date at completion. All completed games (including timeouts) stored; unfinished games are not persisted. Runtime data now defaults to the portable executable's adjacent `data` directory; conventional Cargo `target/debug` and `target/release` layouts retain workspace `data`. Set absolute `CARO_DATA_DIR` to select a copied/restored data directory. JSONL files are ignored by Git. Old LOCALAPPDATA history is not migrated automatically. Replay reads all daily files in date order.
 
 ## Coach
 Set OPENAI_API_KEY and optionally OPENAI_MODEL in environment. No key is required offline. Network/API usage billed separately.

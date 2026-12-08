@@ -50,6 +50,7 @@ jobs:
             workspace-metadata.json
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
   verify:
     needs: resolve
     strategy:
@@ -123,6 +124,35 @@ jobs:
           test -s "$binary"
           sha256sum "$binary" > reports/ci/release-binary.sha256
           cat reports/ci/release-binary.sha256
+      - name: Package and smoke-test portable executable
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code -- Cargo.lock Cargo.toml
+          platform=linux-x86_64
+          binary=target/release/caro-lab
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            platform=windows-x86_64
+            binary+=.exe
+          fi
+          python scripts/release_package.py self-test
+          python scripts/release_package.py pack --target "$platform" \
+            --binary "$binary" --out reports/release-package \
+            --metadata workspace-metadata.json --lock Cargo.lock \
+            --build-checksum reports/ci/release-binary.sha256 \
+            --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            > reports/ci/release-package.json
+          cat reports/ci/release-package.json
+      - name: Upload portable executable and checksum manifest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os == 'windows-2022' && 'windows-x86_64' || 'linux-x86_64' }}-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/release-package/
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload test evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -131,6 +161,7 @@ jobs:
           path: reports/ci/
           if-no-files-found: warn
           retention-days: 14
+          overwrite: true
 
   strict_source:
     # Independent from extended runtime evidence: formatting failure must not
@@ -164,3 +195,60 @@ jobs:
           path: reports/source-quality/
           if-no-files-found: warn
           retention-days: 14
+          overwrite: true
+
+  verify_release_packages:
+    # Verify the bytes downloaded from artifact storage, not the local build.
+    # Never execute downloaded binaries on this verification runner.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    needs: [verify, strict_source]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: workspace-lock
+          path: reports/resolved-lock
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-x86_64-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/downloaded/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-linux-x86_64-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/downloaded/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: quality-evidence-windows-2022
+          path: reports/windows-evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: quality-evidence-ubuntu-24.04
+          path: reports/linux-evidence
+      - name: Recompute SHA-256 and validate build identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cmp Cargo.lock reports/resolved-lock/Cargo.lock
+          mkdir -p reports/release-verification
+          python3 scripts/release_package.py self-test
+          for os in windows linux; do
+            python3 scripts/release_package.py verify \
+              --target "$os-x86_64" --out "reports/downloaded/$os" \
+              --metadata reports/resolved-lock/workspace-metadata.json --lock Cargo.lock \
+              --build-checksum "reports/$os-evidence/release-binary.sha256" \
+              --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+              > "reports/release-verification/$os.json"
+            cat "reports/release-verification/$os.json"
+          done
+      - name: Upload independent package verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-verification-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/release-verification/
+          if-no-files-found: error
+          retention-days: 30

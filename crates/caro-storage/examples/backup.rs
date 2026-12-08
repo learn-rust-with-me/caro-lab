@@ -16,7 +16,7 @@ fn main() -> io::Result<()> {
             restore_backup(&PathBuf::from(src), &PathBuf::from(dest))?
         }
         [dest] if !dest.to_string_lossy().starts_with('-') => create_backup(
-            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data"),
+            &caro_storage::runtime_paths::data_dir()?,
             &PathBuf::from(dest),
         )?,
         _ => return Err(usage()),

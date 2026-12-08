@@ -7,6 +7,7 @@ pub mod dataset_audit;
 pub mod dataset_export;
 pub mod disk_index;
 pub mod history_index;
+pub mod runtime_paths;
 #[cfg(test)]
 #[path = "../../../tests/support/process_crash.rs"]
 mod test_process;

@@ -3,8 +3,8 @@ pub use caro_selfplay::id;
 use serde_json::Value;
 use std::sync::{atomic::AtomicBool, Arc};
 pub fn append(kind: &str, v: &Value) -> std::io::Result<()> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("data/selfplay")
+    let path = crate::batch_checkpoint::root()
+        .join("selfplay")
         .join(chrono::Local::now().format("%Y-%m-%d").to_string());
     crate::storage::append_jsonl(&path.join(format!("{kind}.jsonl")), v)
 }

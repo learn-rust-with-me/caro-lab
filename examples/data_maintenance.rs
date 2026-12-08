@@ -28,9 +28,22 @@ struct Maintenance {
 }
 impl Default for Maintenance {
     fn default() -> Self {
-        Self{source:PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").display().to_string(),
-            destination:String::new(),busy:false,
-            status:"Close CARO LAB first. Backup and export require a new destination. Restore never overwrites live data.".into()}
+        let mut status = String::from(
+            "Close CARO LAB first. Backup and export require a new destination. Restore never overwrites live data.",
+        );
+        let source = match caro_storage::runtime_paths::data_dir() {
+            Ok(path) => path.display().to_string(),
+            Err(e) => {
+                status = format!("Enter a valid source directory: {e}");
+                String::new()
+            }
+        };
+        Self {
+            source,
+            destination: String::new(),
+            busy: false,
+            status,
+        }
     }
 }
 fn execute(action: Action, source: PathBuf, dest: PathBuf) -> Result<String, String> {

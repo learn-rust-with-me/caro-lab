@@ -37,7 +37,7 @@ struct Envelope {
     session: Option<Session>,
 }
 fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/session")
+    crate::batch_checkpoint::root().join("session")
 }
 impl Session {
     pub fn capture(g: &Game) -> Option<Self> {

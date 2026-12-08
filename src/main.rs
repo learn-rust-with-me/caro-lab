@@ -146,7 +146,7 @@ struct Game {
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 fn history_dir() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/history")
+    batch_checkpoint::root().join("history")
 }
 fn clock_text(ms: u64) -> String {
     let s = ms.div_ceil(1000);
@@ -234,16 +234,25 @@ impl Default for Game {
     }
 }
 fn main() -> iced::Result {
-    let _project_lock = match storage::lock_project(
-        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data"),
-    ) {
+    let arg = std::env::args_os().nth(1);
+    if arg.as_deref() == Some(std::ffi::OsStr::new("--version")) {
+        println!("caro-lab {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    let data_root = batch_checkpoint::root();
+    if arg.as_deref() == Some(std::ffi::OsStr::new("--print-data-dir")) {
+        println!("{}", data_root.display());
+        return Ok(());
+    }
+    eprintln!("CARO LAB data directory: {}", data_root.display());
+    let _project_lock = match storage::lock_project(&data_root) {
         Ok(f) => f,
         Err(e) => {
             eprintln!("Cannot open CARO LAB data: {e}. Close another running instance or check permissions.");
             std::process::exit(1)
         }
     };
-    if let Err(e) = storage::recover_history(&batch_checkpoint::root()) {
+    if let Err(e) = storage::recover_history(&data_root) {
         eprintln!("Pending history recovery failed: {e}");
         std::process::exit(1)
     };
