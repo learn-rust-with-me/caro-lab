@@ -1,6 +1,7 @@
 //! Daily JSONL history validation. Invalid records stay on disk for recovery.
 pub mod history_index;
 pub mod disk_index;
+pub mod dataset_audit;
 use caro_core::{self as engine,N};
 use serde_json::Value;
 use std::{io::{self,BufRead,BufReader,Read,Seek,SeekFrom,Write},path::Path};
