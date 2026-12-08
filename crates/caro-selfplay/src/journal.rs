@@ -4,7 +4,7 @@ use std::{fs, io::{self,BufRead,BufReader,Read}, path::{Path,PathBuf}};
 use crate::engine::Rule;
 fn invalid(s:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,s)}
 fn active(root:&Path)->PathBuf{root.join("checkpoints/selfplay-active.jsonl")}
-fn records(path:&Path)->io::Result<impl Iterator<Item=io::Result<Value>>> {
+pub(crate) fn records(path:&Path)->io::Result<impl Iterator<Item=io::Result<Value>>> {
     let file=fs::File::open(path)?;
     Ok(BufReader::new(file).split(b'\n').filter_map(|line|match line {
         Ok(line) if line.iter().all(|b|b.is_ascii_whitespace())=>None,
@@ -14,7 +14,7 @@ fn records(path:&Path)->io::Result<impl Iterator<Item=io::Result<Value>>> {
 }
 pub fn pending(root:&Path)->bool{active(root).exists()}
 /// Validate every record before truncating a torn tail. Keep a full on-disk backup.
-fn repair(path:&Path)->io::Result<()> {
+pub(crate) fn repair(path:&Path)->io::Result<()> {
     let mut reader=BufReader::new(fs::File::open(path)?);
     let mut offset=0u64;let mut line=Vec::new();
     loop {line.clear();let n=reader.read_until(b'\n',&mut line)?;if n==0{break}

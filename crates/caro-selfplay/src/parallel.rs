@@ -16,38 +16,76 @@ pub(crate) struct Computed {
     pub moves: Vec<(usize, u64)>,
 }
 
+#[cfg(test)]
 fn compute(seed: u64, index: u32, rule: Rule, nc: bool, cancel: &AtomicBool) -> Option<Computed> {
-    let plan = Plan::new(seed, index as u64, rule, nc);
+    compute_checkpointed(seed,index,rule,nc,cancel,None).expect("in-memory compute")
+}
+
+fn compute_checkpointed(
+    seed:u64, index:u32, rule:Rule, nc:bool, cancel:&AtomicBool,
+    dir:Option<&std::path::Path>,
+)->io::Result<Option<Computed>> {
+    if cancel.load(Ordering::Relaxed) { return Ok(None); }
+    let plan = Plan::new(seed,index as u64,rule,nc);
+    let (checkpoint,mut moves) = match dir {
+        Some(dir) => {
+            let (c,m) = crate::worker_checkpoint::Checkpoint::open(dir,seed,index,rule,nc)?;
+            (Some(c),m)
+        }
+        None => (None,Vec::new()),
+    };
     let mut board = [0; N*N];
-    let mut moves = Vec::new();
-    while moves.len() < N*N {
-        if cancel.load(Ordering::Relaxed) { return None; }
-        let ply = moves.len();
-        let side = (ply % 2 + 1) as u8;
-        let start = Instant::now();
-        let Some(p) = plan.choose_controlled(board, side, rule, nc, ply, Some(&engine::SearchControl { cancel, deadline: None }))
-            .filter(|&p| engine::legal_for(&board, p, side, rule, nc)) else { break; };
-        if cancel.load(Ordering::Relaxed) { return None; }
-        moves.push((p, start.elapsed().as_millis() as u64));
-        board[p] = side;
-        if engine::win(&board, p, side, rule) { break; }
+    for (i,&(p,_)) in moves.iter().enumerate() {
+        board[p] = (i%2+1) as u8;
     }
-    if cancel.load(Ordering::Relaxed) { None } else { Some(Computed { moves }) }
+    if let Some(&(p,_)) = moves.last() {
+        if engine::win(&board,p,((moves.len()-1)%2+1) as u8,rule) {
+            return Ok(Some(Computed{moves}));
+        }
+    }
+    while moves.len() < N*N {
+        if cancel.load(Ordering::Relaxed) { return Ok(None); }
+        let ply = moves.len();
+        let side = (ply%2+1) as u8;
+        let start = Instant::now();
+        let chosen = plan.choose_controlled(board,side,rule,nc,ply,
+            Some(&engine::SearchControl{cancel,deadline:None}));
+        if cancel.load(Ordering::Relaxed) { return Ok(None); }
+        let Some(p) = chosen else {
+            if (0..N*N).any(|p|engine::legal_for(&board,p,side,rule,nc)) {
+                return Err(io::Error::other("Worker search returned no move while legal moves remain"));
+            }
+            break;
+        };
+        if !engine::legal_for(&board,p,side,rule,nc) {
+            return Err(io::Error::other("Worker search returned an illegal move"));
+        }
+        let elapsed = start.elapsed().as_millis() as u64;
+        if let Some(c) = &checkpoint { c.append(ply+1,p,elapsed)?; }
+        moves.push((p,elapsed));
+        board[p] = side;
+        if engine::win(&board,p,side,rule) { break; }
+    }
+    if cancel.load(Ordering::Relaxed) { Ok(None) } else { Ok(Some(Computed{moves})) }
 }
 
 /// Fixed workers, bounded look-ahead, ordered delivery. Only coordinator writes.
 pub(crate) struct Pool {
     jobs: Vec<std::sync::mpsc::SyncSender<u32>>,
-    results: std::sync::mpsc::Receiver<(usize, u32, Option<Computed>)>,
+    results: std::sync::mpsc::Receiver<(usize, u32, io::Result<Option<Computed>>)>,
     stop: std::sync::Arc<AtomicBool>,
     handles: Vec<std::thread::JoinHandle<()>>,
-    pending: std::collections::BTreeMap<u32, Option<Computed>>,
+    pending: std::collections::BTreeMap<u32, io::Result<Option<Computed>>>,
     idle: Vec<usize>,
     next: Option<u32>,
     inflight: usize,
 }
 impl Pool {
-    pub(crate) fn new(seed: u64, count: usize, rule: Rule, nc: bool) -> io::Result<Self> {
+    #[cfg(test)]
+    pub(crate) fn new(seed:u64,count:usize,rule:Rule,nc:bool)->io::Result<Self>{
+        Self::new_checkpointed(seed,count,rule,nc,None)
+    }
+    pub(crate) fn new_checkpointed(seed:u64,count:usize,rule:Rule,nc:bool,dir:Option<std::path::PathBuf>)->io::Result<Self>{
         use std::sync::{mpsc, Arc};
         if !(1..=8).contains(&count) { return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid worker count")); }
         let (tx, results) = mpsc::sync_channel(count);
@@ -56,10 +94,11 @@ impl Pool {
             let (send, recv) = mpsc::sync_channel(1);
             let tx = tx.clone();
             let stop = pool.stop.clone();
+            let dir = dir.clone();
             let handle = std::thread::Builder::new().name(format!("caro-selfplay-{i}")).spawn(move || {
                 while let Ok(index) = recv.recv() {
                     if stop.load(Ordering::Relaxed) { break; }
-                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compute(seed,index,rule,nc,&stop))) {
+                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compute_checkpointed(seed,index,rule,nc,&stop,dir.as_deref()))) {
                         Ok(game) => { if tx.send((i,index,game)).is_err() { break; } }
                         Err(_) => { stop.store(true,Ordering::Relaxed); break; }
                     }
@@ -90,7 +129,7 @@ impl Pool {
             memory.check()?;
             if cancel.load(Ordering::Relaxed){self.stop.store(true,Ordering::Relaxed);return Ok(None);}
             if self.stop.load(Ordering::Relaxed){return Err(io::Error::other("Worker stopped unexpectedly"));}
-            if let Some(game)=self.pending.remove(&index){self.dispatch(end)?;return Ok(game);}
+            if let Some(game)=self.pending.remove(&index){if game.is_ok(){self.dispatch(end)?;}return game;}
             self.dispatch(end)?;
             if self.inflight==0{return Err(io::Error::new(io::ErrorKind::InvalidData,"Missing scheduled match"));}
             match self.results.recv_timeout(std::time::Duration::from_millis(50)) {
@@ -141,5 +180,24 @@ mod tests {
             let b = compute(42, i as u32, Rule::Free, false, &cancel).unwrap();
             assert_eq!(game.unwrap().moves.iter().map(|m| m.0).collect::<Vec<_>>(), b.moves.iter().map(|m| m.0).collect::<Vec<_>>());
         }
+    }
+}
+
+#[cfg(test)]
+mod checkpoint_tests {
+    use super::*;
+
+    #[test]
+    fn completed_checkpoint_is_returned_without_more_search() {
+        let dir=std::env::temp_dir().join(crate::id());
+        let (c,_)=crate::worker_checkpoint::Checkpoint::open(&dir,42,0,Rule::Free,false).unwrap();
+        let positions=[0,30,1,32,2,34,3,36,4];
+        for (i,p) in positions.into_iter().enumerate() {
+            c.append(i+1,p,5).unwrap();
+        }
+        let game=compute_checkpointed(42,0,Rule::Free,false,&AtomicBool::new(false),Some(&dir)).unwrap().unwrap();
+        assert_eq!(game.moves.iter().map(|m|m.0).collect::<Vec<_>>(),positions);
+        assert!(compute_checkpointed(42,0,Rule::Free,false,&AtomicBool::new(true),Some(&dir)).unwrap().is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
