@@ -38,3 +38,16 @@ Four navigation pages; headless mode hides board. Design tokens in src/ui.rs and
 - Toolbar height, log scrollbar padding, batch button availability updated.
 - Engine and persistence unchanged. Canvas migration remains pending.
 - Build/runtime verification pending (Rust toolchain unavailable in authoring environment).
+
+## V9 UI upgrade
+Canvas board, live batch progress, light/dark toggle, keyboard shortcuts (Ctrl+N new game, Ctrl+Z undo, Escape live), Elo range controls and partial English navigation. See docs/UI-ROADMAP.md for scope and pending items. No Cargo toolchain available in the preparation environment; compile and UI verification remain required. Existing daily JSONL paths are unchanged. Copy data/history and data/selfplay from your previous project if migrating.
+
+## V10
+
+Independent workspace crate `iced-design-framework`, local SVG icons and tooltips, interactive Elo line chart, per-match tactical audit. See [V10 changes](docs/V10-CHANGES.md) for validation commands and limitations.
+
+## V11 Move Ratings
+Ten original vector badges inspired by common game review notation; see `crates/iced-design-framework/assets/ratings/`. Open History / Analysis to review each ply, tooltip and counts for X/O. Tactical checks take precedence over recorded opening book and local ordering score. Heuristic thresholds 90/70/40 percent are experimental, not calibrated. No live board badge or deep search rating yet. Existing history is read without migration. Renju remains experimental. Build and tests have not been run in this environment.
+
+## V12 Advanced Game Review
+See [V12 review documentation](docs/V12-REVIEW.md). Open History > Deep review.

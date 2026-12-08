@@ -1,0 +1,7 @@
+# Advanced Game Review (V12)
+
+History > Deep review. Offline worker uses iterative deepening 1-5 plies, negamax/alpha-beta, 250 ms per position. Root considers 12 ordered candidates plus played move and tactical candidates; inner width 8 plus tactical candidates. Immediate wins are prioritized. The last fully completed depth supplies both scores; positions without a completed depth are marked unavailable. Cancellation is cooperative and returns partial results. No guaranteed optimality; Renju remains experimental.
+
+Scores are engine units, X-positive on the chart; the bar is a tanh visualization, not a calibrated probability. Actual and recommended moves are compared at equal completed depth. The principal variation is a bounded-search recommendation. The chart omits unavailable samples, but labels retain original ply IDs. Critical threshold: 20,000 score units (experimental). Guided practice offers the played move and recommendation; it is not a blind puzzle. Replay before move uses existing replay restrictions. Existing V11 tactical rating remains separate. Accuracy percentage deliberately not implemented pending calibration. No persistent review cache or training puzzle export. History format unchanged.
+
+Build verification: Rust toolchain not available in authoring environment. Run cargo check --workspace and cargo test --workspace before use. Tests added for immediate win, cancellation, invalid history.

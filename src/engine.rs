@@ -23,3 +23,10 @@ fn four_ends(b:&Board,p:usize,dx:i32,dy:i32)->usize{(-4..=4).filter_map(|k|along
 pub fn legal_for(b:&Board,p:usize,s:u8,r:Rule,nc:bool)->bool{if !legal(b,p,nc){return false}if r!=Rule::Renju||s!=1{return true}let mut c=*b;c[p]=1;if DIR.iter().any(|&(dx,dy)|run(&c,p,dx,dy)>5){return false}if win(&c,p,1,r){return true}let mut fours=0;let mut threes=0;for(dx,dy)in DIR{if four_ends(&c,p,dx,dy)>0{fours+=1;continue}if (-3..=3).filter_map(|k|along(p,dx,dy,k)).filter(|&q|c[q]==0).any(|q|{let mut d=c;d[q]=1;four_ends(&d,p,dx,dy)>=2}){threes+=1}}fours<2&&threes<2}
 pub fn danger(b:&Board,p:usize,s:u8,r:Rule)->bool{if !legal_for(b,p,s,r,false){return false}let mut c=*b;c[p]=s;win(&c,p,s,r)||score(b,p,s,r)>=20_000}
 #[cfg(test)]mod p1_tests{use super::*;#[test]fn exact_overline(){let mut b=[0;N*N];for p in 0..6{b[p]=1}assert!(!win(&b,5,1,Rule::Exact));}#[test]fn renju_overline(){let mut b=[0;N*N];for p in [0,1,2,4,5]{b[p]=1}assert!(!legal_for(&b,3,1,Rule::Renju,false));assert!(legal_for(&b,3,2,Rule::Renju,false));}#[test]fn heat(){let mut b=[0;N*N];for p in 1..5{b[p]=2}assert!(danger(&b,5,2,Rule::Free));}}
+
+/// Local ordering score, not a probability or deep-search evaluation.
+pub fn review_score(b:&Board,p:usize,s:u8,r:Rule)->i64 {
+    11*score(b,p,s,r)+10*score(b,p,3-s,r)+14-((p%N).abs_diff(7)+(p/N).abs_diff(7)) as i64
+}
+
+pub fn review_attack(b:&Board,p:usize,s:u8,r:Rule)->i64{score(b,p,s,r)}

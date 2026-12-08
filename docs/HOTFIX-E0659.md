@@ -1,0 +1,1 @@
+Replace src/deep_review.rs and src/analysis.rs. Explicit imports and fully qualified Iced macros resolve glob import ambiguity. Test modules import serde_json::json explicitly. No engine or storage changes. Cargo unavailable in this environment; build not verified.
