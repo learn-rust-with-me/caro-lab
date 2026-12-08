@@ -49,7 +49,8 @@ fn finish(root: &Path, count: u32, workers: usize) {
     assert_eq!(progress.snapshot().completed, count);
     assert_eq!(progress.results().counts, [0, count, 0]);
     assert!(!crate::pending(root));
-    let report = test_process::after_release(|| crate::storage::dataset_audit::audit(root)).unwrap();
+    let report =
+        test_process::after_release(|| crate::storage::dataset_audit::audit(root)).unwrap();
     assert!(report.training_ready(), "{report:?}");
     assert_eq!(report.history.valid, u64::from(count));
     assert_eq!(report.matches.valid, u64::from(count));
