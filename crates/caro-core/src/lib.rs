@@ -7,6 +7,58 @@ pub enum Rule {
     Exact,
     Renju,
 }
+impl Rule {
+    /// Stable identifier used by persisted game records. Legacy labels remain readable.
+    pub fn stable_id(self) -> &'static str {
+        match self {
+            Self::Free => "Free",
+            Self::Blocked => "Blocked",
+            Self::Exact => "Exact",
+            Self::Renju => "Renju",
+        }
+    }
+
+    /// Geometric winning-run condition, not a complete legality check.
+    /// A board edge is not an opposing stone under the existing Blocked rule.
+    pub fn wins_with_run(self, stones: usize, blocked_both: bool, side: u8) -> bool {
+        if !(1..=2).contains(&side) {
+            return false;
+        }
+        match self {
+            Self::Blocked => stones == 5 && !blocked_both,
+            Self::Exact => stones == 5,
+            Self::Free => stones >= 5,
+            Self::Renju => {
+                if side == 1 {
+                    stones == 5
+                } else {
+                    stones >= 5
+                }
+            }
+        }
+    }
+}
+
+/// Diagnostic result for a proposed placement on the current board.
+/// Renju remains the project's experimental forbidden-move implementation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveLegality {
+    Legal,
+    InvalidSide,
+    OutOfBounds,
+    Occupied,
+    OpeningCenterRestricted,
+    RenjuOverline,
+    RenjuDoubleFour,
+    RenjuDoubleThree,
+}
+
+impl MoveLegality {
+    pub fn is_legal(self) -> bool {
+        self == Self::Legal
+    }
+}
+
 pub const DIR: [(i32, i32); 4] = [(1, 0), (0, 1), (1, 1), (1, -1)];
 pub fn at(b: &Board, x: i32, y: i32) -> Option<u8> {
     if x >= 0 && y >= 0 && x < N as i32 && y < N as i32 {
@@ -15,8 +67,20 @@ pub fn at(b: &Board, x: i32, y: i32) -> Option<u8> {
         None
     }
 }
+fn placement_legality(b: &Board, p: usize, no_center: bool) -> MoveLegality {
+    if p >= N * N {
+        MoveLegality::OutOfBounds
+    } else if b[p] != 0 {
+        MoveLegality::Occupied
+    } else if no_center && p == N * N / 2 && b.iter().all(|&v| v == 0) {
+        MoveLegality::OpeningCenterRestricted
+    } else {
+        MoveLegality::Legal
+    }
+}
+
 pub fn legal(b: &Board, p: usize, no_center: bool) -> bool {
-    p < N * N && b[p] == 0 && !(no_center && p == N * N / 2 && b.iter().all(|&v| v == 0))
+    placement_legality(b, p, no_center).is_legal()
 }
 pub fn winning_line(b: &Board, p: usize, s: u8, rule: Rule) -> Vec<usize> {
     if p >= N * N || !(1..=2).contains(&s) || b[p] != s {
@@ -31,21 +95,10 @@ pub fn winning_line(b: &Board, p: usize, s: u8, rule: Rule) -> Vec<usize> {
         while at(b, x + (hi + 1) * dx, y + (hi + 1) * dy) == Some(s) {
             hi += 1
         }
-        let n = hi - lo + 1;
+        let n = (hi - lo + 1) as usize;
         let blocked = at(b, x + (lo - 1) * dx, y + (lo - 1) * dy) == Some(3 - s)
             && at(b, x + (hi + 1) * dx, y + (hi + 1) * dy) == Some(3 - s);
-        if match rule {
-            Rule::Free => n >= 5,
-            Rule::Blocked => n == 5 && !blocked,
-            Rule::Exact => n == 5,
-            Rule::Renju => {
-                if s == 1 {
-                    n == 5
-                } else {
-                    n >= 5
-                }
-            }
-        } {
+        if rule.wins_with_run(n, blocked, s) {
             return (lo..=hi)
                 .map(|k| ((y + k * dy) as usize) * N + (x + k * dx) as usize)
                 .collect();
@@ -112,46 +165,53 @@ fn four_sets(b: &Board, p: usize) -> std::collections::BTreeSet<Vec<usize>> {
     }
     sets
 }
-/// Black forbidden-move detection. Recursive extensions always add a stone,
-/// so recursion terminates. Memoization is local to one legality query.
-pub fn legal_for(b: &Board, p: usize, s: u8, r: Rule, nc: bool) -> bool {
-    if !(1..=2).contains(&s) || !legal(b, p, nc) {
-        return false;
+/// Classify a placement without changing the board or checking turn order.
+/// Recursive Renju extensions add a stone; memoization is local to a query.
+pub fn classify_move(b: &Board, p: usize, s: u8, r: Rule, nc: bool) -> MoveLegality {
+    if !(1..=2).contains(&s) {
+        return MoveLegality::InvalidSide;
     }
-    if r != Rule::Renju || s != 1 {
-        return true;
+    let placement = placement_legality(b, p, nc);
+    if !placement.is_legal() || r != Rule::Renju || s != 1 {
+        return placement;
     }
-    black_legal(b, p, &mut std::collections::HashMap::new())
+    black_move_legality(b, p, &mut std::collections::HashMap::new())
 }
-fn black_legal(
+
+/// Compatibility API used by the engine, UI, replay and storage validation.
+pub fn legal_for(b: &Board, p: usize, s: u8, r: Rule, nc: bool) -> bool {
+    classify_move(b, p, s, r, nc).is_legal()
+}
+
+fn black_move_legality(
     b: &Board,
     p: usize,
-    memo: &mut std::collections::HashMap<(Board, usize), bool>,
-) -> bool {
+    memo: &mut std::collections::HashMap<(Board, usize), MoveLegality>,
+) -> MoveLegality {
     if let Some(&v) = memo.get(&(*b, p)) {
         return v;
     }
-    let result = black_legal_inner(b, p, memo);
+    let result = black_move_legality_inner(b, p, memo);
     if memo.len() < 4096 {
         memo.insert((*b, p), result);
     }
     result
 }
-fn black_legal_inner(
+fn black_move_legality_inner(
     b: &Board,
     p: usize,
-    memo: &mut std::collections::HashMap<(Board, usize), bool>,
-) -> bool {
+    memo: &mut std::collections::HashMap<(Board, usize), MoveLegality>,
+) -> MoveLegality {
     let mut c = *b;
     c[p] = 1;
     if win(&c, p, 1, Rule::Renju) {
-        return true;
+        return MoveLegality::Legal;
     }
     if DIR.iter().any(|&(dx, dy)| run(&c, p, dx, dy) > 5) {
-        return false;
+        return MoveLegality::RenjuOverline;
     }
     if four_sets(&c, p).len() >= 2 {
-        return false;
+        return MoveLegality::RenjuDoubleFour;
     }
     let mut threes = std::collections::BTreeSet::new();
     for (dx, dy) in DIR {
@@ -174,15 +234,15 @@ fn black_legal_inner(
             if threes.contains(&stones) {
                 continue;
             }
-            if black_legal(&c, q, memo) {
+            if black_move_legality(&c, q, memo).is_legal() {
                 threes.insert(stones);
                 if threes.len() >= 2 {
-                    return false;
+                    return MoveLegality::RenjuDoubleThree;
                 }
             }
         }
     }
-    true
+    MoveLegality::Legal
 }
 
 fn connected(b: &Board, p: usize, q: usize, dx: i32, dy: i32) -> bool {

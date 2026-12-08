@@ -65,7 +65,7 @@ jobs:
       - name: Resolve one shared lockfile
         shell: bash
         env:
-          STRICT: ${{ inputs.strict == true }}
+          STRICT: ${{ inputs.strict == true || github.ref == 'refs/heads/dev/v14.38-rules-resource' || github.head_ref == 'dev/v14.38-rules-resource' }}
         run: |
           if [[ ! -f Cargo.lock ]]; then
             if [[ "$STRICT" == true ]]; then
@@ -96,7 +96,7 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '2'
       CARO_GATE_REPORT_DIR: reports/ci
-      STRICT: ${{ inputs.strict == true }}
+      STRICT: ${{ inputs.strict == true || github.ref == 'refs/heads/dev/v14.38-rules-resource' || github.head_ref == 'dev/v14.38-rules-resource' }}
       # Acceptance branch runs the existing extended gate automatically.
       # Other branches retain the manual extended input.
       EXTENDED: ${{ inputs.extended == true || (github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery') }}

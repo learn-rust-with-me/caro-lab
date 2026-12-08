@@ -18,10 +18,7 @@ fn score(b: &Board, p: usize, s: u8, r: Rule) -> i64 {
                     _ => {}
                 }
             }
-            if ((r == Rule::Free || (r == Rule::Renju && s == 2)) && n >= 5)
-                || ((r == Rule::Exact || r == Rule::Renju) && n == 5)
-                || (r == Rule::Blocked && n == 5 && blocked < 2)
-            {
+            if r.wins_with_run(n, blocked == 2, s) {
                 return 10_000_000;
             }
             match (n, open) {
