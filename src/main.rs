@@ -126,6 +126,7 @@ struct Game {
     winner: u8,
     line: Vec<usize>,
     advice: String,
+    coach_pending: bool,
     hint: Option<usize>,
     epoch: u64,
     records: Vec<Value>,
@@ -212,6 +213,7 @@ impl Default for Game {
             winner: 0,
             line: vec![],
             advice: "Chọn gợi ý hoặc phân tích ChatGPT.".into(),
+            coach_pending: false,
             hint: None,
             epoch: 0,
             records: vec![],
@@ -658,6 +660,13 @@ impl Game {
                 self.finish_history(revision, result);
                 return Task::none();
             }
+            Msg::Advice(epoch, advice) => {
+                self.coach_pending = false;
+                if epoch == self.epoch {
+                    self.advice = advice;
+                }
+                return Task::none();
+            }
             other => other,
         };
         if let Some(v) = self.pending_history.clone() {
@@ -728,7 +737,6 @@ impl Game {
                     | Msg::Tick
                     | Msg::Bot(..)
                     | Msg::DeepDone(..)
-                    | Msg::Advice(..)
             )
         {
             return Task::none();
@@ -1078,7 +1086,7 @@ impl Game {
                     self.advice = format!("Gợi ý {}: {}", mark(self.turn()), coord(p))
                 }
             }
-            Msg::Coach if self.replay.is_none() => {
+            Msg::Coach if self.replay.is_none() && !self.coach_pending => {
                 let (b, e, s, r, nc) = (
                     self.b,
                     self.epoch,
@@ -1086,10 +1094,10 @@ impl Game {
                     self.rule_name(),
                     self.no_center,
                 );
+                self.coach_pending = true;
                 self.advice = "Đang phân tích...".into();
                 return Task::perform(coach(b, s, r, nc), move |a| Msg::Advice(e, a));
             }
-            Msg::Advice(e, a) if e == self.epoch => self.advice = a,
             Msg::Replay(i) if (self.done || self.limit == 0) && i < self.records.len() => {
                 self.page = 0;
                 self.replay = Some((
@@ -1774,7 +1782,9 @@ impl Game {
                     panel(
                         column![
                             text("AI Coach").size(20),
-                            control("Phân tích ChatGPT", true).on_press(Msg::Coach),
+                            control("Phân tích ChatGPT", true).on_press_maybe(
+                                (!self.coach_pending && self.replay.is_none()).then_some(Msg::Coach)
+                            ),
                             scrollable(text(&self.advice)).height(180)
                         ]
                         .spacing(12)
@@ -2001,5 +2011,28 @@ mod watch_stats_tests {
         let _ = g.reset();
         assert!(g.paused && !g.busy);
         assert_eq!(g.watch_results, [1, 2, 3]);
+    }
+}
+
+#[cfg(test)]
+mod coach_request_tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_requests_are_ignored_and_stale_completion_clears_pending() {
+        let mut game = Game::default();
+        let epoch = game.epoch;
+        let _ = game.update_inner(Msg::Coach);
+        assert!(game.coach_pending);
+
+        game.advice = "Request pending".into();
+        let _ = game.update_inner(Msg::Coach);
+        assert_eq!(game.advice, "Request pending");
+
+        game.epoch += 1;
+        game.batch_running = true;
+        let _ = game.update(Msg::Advice(epoch, "Old result".into()));
+        assert!(!game.coach_pending);
+        assert_eq!(game.advice, "Request pending");
     }
 }

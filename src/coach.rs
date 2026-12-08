@@ -20,7 +20,7 @@ pub(super) async fn coach(b: Board, s: u8, r: &'static str, nc: bool) -> String 
         .collect::<Vec<_>>()
         .join("\n");
     let client = reqwest::Client::new();
-    let res=client.post("https://api.openai.com/v1/chat/completions").bearer_auth(key).timeout(std::time::Duration::from_secs(30)).json(&serde_json::json!({"model":model,"messages":[{"role":"system","content":"Bạn là huấn luyện viên Gomoku 15x15. X và O là hai bên. Phân tích bằng tiếng Việt, ngắn gọn. Cột A-O, hàng 1-15. Áp dụng luật được cung cấp trong dữ liệu. Không khẳng định chắc chắn khi chưa kiểm chứng."},{"role":"user","content":format!("Luật: {r}; cấm trung tâm lượt đầu: {nc}; lượt: {}\n{grid}",crate::mark(s))}]})).send().await;
+    let res=client.post("https://api.openai.com/v1/chat/completions").bearer_auth(key).timeout(std::time::Duration::from_secs(30)).json(&serde_json::json!({"model":model,"max_completion_tokens":800,"messages":[{"role":"system","content":"Bạn là huấn luyện viên Gomoku 15x15. X và O là hai bên. Phân tích bằng tiếng Việt, ngắn gọn. Cột A-O, hàng 1-15. Áp dụng luật được cung cấp trong dữ liệu. Không khẳng định chắc chắn khi chưa kiểm chứng."},{"role":"user","content":format!("Luật: {r}; cấm trung tâm lượt đầu: {nc}; lượt: {}\n{grid}",crate::mark(s))}]})).send().await;
     match res {
         Ok(r) if r.status().is_success() => match r.json::<serde_json::Value>().await {
             Ok(v) => v["choices"][0]["message"]["content"]

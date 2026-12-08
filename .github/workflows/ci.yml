@@ -19,11 +19,45 @@ concurrency:
   group: caro-ci-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/dev/v14.37-storage-recovery' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: true
 jobs:
+  dependency-audit:
+    name: Rust dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.23.0 --locked
+      - name: Audit committed dependencies
+        run: cargo audit --file Cargo.lock
+  secret-scan:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history and checkout
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            --output "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check
+          tar -xzf "$archive" gitleaks
+          ./gitleaks git "$GITHUB_WORKSPACE" --log-opts=--all --redact=100 --no-banner
+          ./gitleaks dir "$GITHUB_WORKSPACE" --redact=100 --no-banner
   resolve:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install pinned toolchain
@@ -42,7 +76,7 @@ jobs:
             cargo generate-lockfile
           fi
           cargo metadata --locked --no-deps --format-version 1 > workspace-metadata.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: workspace-lock
           path: |
@@ -67,10 +101,10 @@ jobs:
       # Other branches retain the manual extended input.
       EXTENDED: ${{ inputs.extended == true || (github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: workspace-lock
           path: .
@@ -147,7 +181,7 @@ jobs:
           cat reports/ci/release-package.json
       - name: Upload portable executable and checksum manifest
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.os == 'windows-2022' && 'windows-x86_64' || 'linux-x86_64' }}-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/release-package/
@@ -155,7 +189,7 @@ jobs:
           retention-days: 30
       - name: Upload test evidence even on failure
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: quality-evidence-${{ matrix.os }}
           path: reports/ci/
@@ -173,10 +207,10 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '2'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: workspace-lock
           path: .
@@ -189,7 +223,7 @@ jobs:
         run: bash scripts/source-quality-proposal.sh
       - name: Upload source quality evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: strict-source-evidence
           path: reports/source-quality/
@@ -205,26 +239,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: workspace-lock
           path: reports/resolved-lock
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-windows-x86_64-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/downloaded/windows
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-linux-x86_64-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/downloaded/linux
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: quality-evidence-windows-2022
           path: reports/windows-evidence
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: quality-evidence-ubuntu-24.04
           path: reports/linux-evidence
@@ -246,7 +280,7 @@ jobs:
             cat "reports/release-verification/$os.json"
           done
       - name: Upload independent package verification evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-verification-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/release-verification/
@@ -263,7 +297,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install pinned toolchain
@@ -276,7 +310,7 @@ jobs:
           python scripts/uat_v14_37.py migration --out reports/uat
       - name: Upload migration evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: uat-migration-${{ matrix.os }}-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat/evidence/
@@ -302,7 +336,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 165
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install pinned toolchain
@@ -314,7 +348,7 @@ jobs:
           python scripts/uat_v14_37.py stress --games ${{ matrix.games }} --workers ${{ matrix.workers }} --deadline ${{ matrix.deadline }} --out reports/uat
       - name: Upload actual-engine stress evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: uat-engine-${{ matrix.games }}-${{ matrix.workers }}-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat/evidence/
@@ -328,14 +362,14 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-windows-x86_64-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat-input/package
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-verification-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat-input/verification
@@ -346,7 +380,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload Windows package UAT evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: uat-windows-package-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat/evidence/
@@ -355,14 +389,14 @@ jobs:
 
   uat_automated_review:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
-    needs: [uat_migration, uat_real_engine, uat_windows_package]
+    needs: [uat_migration, uat_real_engine, uat_windows_package, dependency-audit, secret-scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: uat-*-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat-input
@@ -374,7 +408,7 @@ jobs:
           python scripts/uat_v14_37.py review --inputs reports/uat-input --out reports/uat
       - name: Upload automated acceptance summary
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: uat-review-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat/evidence/
