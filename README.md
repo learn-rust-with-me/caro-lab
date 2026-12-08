@@ -70,3 +70,29 @@ See [V14.2 status](docs/V14-2-STATUS.md). Project data lock, durable self-play J
 
 ## V14.3
 See [V14.3 status](docs/V14-3-STATUS.md). Independent caro-core and caro-engine crates, experimental Renju improvements, shared Swap2 phase helpers. Build and tests are not verified in the packaging environment.
+
+## V14.4 — resumable batch self-play
+
+Open Self-play, choose headless mode and start a batch. Stop pauses the batch at the next safe boundary; select **Khôi phục Self-play** to resume, including after restarting the app. An unfinished batch prevents starting a new batch. Checkpoints live in `data/checkpoints/selfplay-active.jsonl`; do not delete the active journal. Completed journals are archived in the same directory. Move and match records continue to be projected into daily JSONL files. Back up the entire `data/` directory before upgrading. This release has not been compiled in the authoring environment.
+
+## V14.5
+See [V14.5 changes and verification](docs/V14-5-STATUS.md). New independent storage/review crates, UI preference persistence, paginated history and component showcase. Run `cargo run -p caro-engine --example benchmark --release` to measure engine latency locally. Source changes are not compile-verified in the packaging environment.
+
+## V14.6
+Incremental search hashing, streamed projection indexing, cross-platform CI and Windows quality gate. See [status](docs/V14-6-STATUS.md). Run `powershell -ExecutionPolicy Bypass -File scripts/quality-gate.ps1` from the project folder.
+
+## V14.7
+Incremental attack-score cache and partial top-K ordering. See [status](docs/V14-7-STATUS.md). Run the quality gate before relying on checkpoint compatibility.
+
+## V14.8
+Self-play now lives in `caro-selfplay` with streaming journal recovery. See [status](docs/V14-8-STATUS.md).
+
+## V14.9
+
+Bounded parallel self-play (opt-in). See [status](docs/V14-9-STATUS.md).
+
+## V14.10
+Persistent bounded self-play worker pool; see [status](docs/V14-10-STATUS.md).
+
+## V14 consolidation candidate (0.14.16)
+See [status and remaining acceptance work](docs/V14-16-STATUS.md). This is an unverified candidate, not a completed release. Search cancellation, self-play throughput display and an offline backup command have been added. Run `cargo run -p caro-storage --example backup -- ../caro-backup` from the project root with the desktop closed.

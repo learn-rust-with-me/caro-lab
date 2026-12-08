@@ -4,7 +4,7 @@ use crate::engine::{Board, Rule, N};
 use iced::{widget::{scrollable, text}, Element, Length};
 use serde_json::Value;
 use iced_design_framework::rating::Rating;
-pub(super) fn rule(v:&Value)->Option<Rule>{match v["rule"].as_str()?{"Free"|"Tự do (>=5)"=>Some(Rule::Free),"Blocked"|"Chặn hai đầu (đúng 5)"=>Some(Rule::Blocked),"Exact"|"Đúng 5"=>Some(Rule::Exact),"Renju"|"Renju thử nghiệm"=>Some(Rule::Renju),_=>None}}
+pub(super) fn rule(v:&Value)->Option<Rule>{caro_core::parse_rule(v["rule"].as_str()?)}
 fn wins(b:&Board,s:u8,r:Rule,nc:bool)->Vec<usize>{(0..N*N).filter(|&p|engine::legal_for(b,p,s,r,nc)).filter(|&p|{let mut c=*b;c[p]=s;engine::win(&c,p,s,r)}).collect()}
 fn coords(ps:&[usize])->String{ps.iter().map(|&p|coord(p)).collect::<Vec<_>>().join(", ")}
 #[derive(Debug)]pub struct RatedMove{pub rating:Rating,pub side:u8,pub pos:usize,pub note:String}

@@ -1,0 +1,9 @@
+[package]
+name = "caro-selfplay"
+version = "0.14.16"
+edition = "2021"
+[dependencies]
+caro-engine = { path = "../caro-engine" }
+caro-storage = { path = "../caro-storage" }
+serde_json = "1"
+chrono = "0.4"

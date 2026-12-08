@@ -1,0 +1,9 @@
+[package]
+name="caro-review"
+version="0.14.5"
+edition="2021"
+[dependencies]
+caro-core={path="../caro-core"}
+caro-engine={path="../caro-engine"}
+serde={version="1",features=["derive"]}
+serde_json="1"

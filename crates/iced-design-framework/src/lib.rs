@@ -22,3 +22,5 @@ pub mod icons;
 pub mod chart;
 
 pub mod rating;
+
+pub mod feedback;

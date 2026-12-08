@@ -9,3 +9,7 @@
 /data/session/
 
 /data/.caro.lock
+
+/data/checkpoints/
+
+/data/settings/

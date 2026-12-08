@@ -1,0 +1,9 @@
+# V14.4 — recovery foundation
+
+Implemented in source: one active headless batch journal, deterministic seed and match IDs, per-move durable write-ahead records, validated replay, idempotent daily projections by match ID and ply, resume button, archived completed journals. Both bots retain Level 3. Cancellation pauses rather than finalizing an incomplete match. A torn final JSON line is backed up and truncated before resume. Incompatible engine version blocks recovery. Progress counts processed games, including no-legal-move results; only board-completed games enter shared history.
+
+Design framework: reusable inline notice (used on Self-play screen), inline confirmation panel, basic data table. Confirmation and table are not integrated into other screens. Not a true modal or timed toast.
+
+Limitations: journal/projection recovery is specific to headless batch, not general PvP/PvE transactions; no checkpoint support for watched self-play, no settings persistence, no review/storage crate extraction, no component showcase. Journal is retained in memory and on disk for the batch; large batches require profiling. UTF-8 corruption or non-tail corruption requires manual recovery. Projection assumes exclusive application lock and trusted local journal. No automatic deletion of pending batches. No Cargo toolchain available; compilation and tests not verified. New idempotence test is included, not executed.
+
+Verify on Windows: cargo fmt --all; cargo check --workspace --all-targets; cargo test --workspace; cargo run -p caro-lab --release. Start a 10-game batch, stop after a move, restart application, resume and check IDs/ply uniqueness; repeat by terminating the process and restarting. Check a completed batch archives journal and reloads history. Verify old game history remains readable.

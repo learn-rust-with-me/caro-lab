@@ -1,13 +1,16 @@
-use crate::engine::{self,Rule,N};
-use serde_json::{json,Value};
-use std::sync::{Arc,atomic::{AtomicBool,Ordering,AtomicU64}};
-pub fn id()->String{static SEQ:AtomicU64=AtomicU64::new(0);format!("{}-{}-{}",chrono::Local::now().timestamp_nanos_opt().unwrap_or_default(),std::process::id(),SEQ.fetch_add(1,Ordering::Relaxed))}
+use crate::engine::Rule;
+use serde_json::Value;
+use std::sync::{Arc,atomic::AtomicBool};
+pub use caro_selfplay::id;
 pub fn append(kind:&str,v:&Value)->std::io::Result<()>{let path=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/selfplay").join(chrono::Local::now().format("%Y-%m-%d").to_string());crate::storage::append_jsonl(&path.join(format!("{kind}.jsonl")),v)}
-pub fn batch(count:u32,r:Rule,nc:bool,cancel:Arc<AtomicBool>,progress:Arc<Progress>)->(Vec<Value>,String){let seed=std::env::var("CARO_SELFPLAY_SEED").ok().and_then(|s|s.parse().ok()).unwrap_or_else(crate::diversity::fresh_seed);let mut seen:std::collections::HashSet<String>=crate::load().iter().filter(|v|v["mode"]=="BotvBot").filter_map(|v|v["canonical_key"].as_str().map(str::to_owned)).collect();let mut duplicates=0;let mut records=vec![];let result=(||->std::io::Result<()>{for i in 0..count{if cancel.load(Ordering::Relaxed){break}progress.current.store(i+1,Ordering::Relaxed);progress.ply.store(0,Ordering::Relaxed);let match_id=id();let plan=crate::diversity::Plan::new(seed,i as u64,r,nc);let mut b=[0;N*N];let mut moves=vec![];let mut winner=0;let mut reason="board";for ply in 0..N*N{if cancel.load(Ordering::Relaxed){reason="cancelled";break}let side=(ply%2+1) as u8;let start=std::time::Instant::now();let Some(p)=plan.choose(b,side,r,nc,ply).filter(|&p|engine::legal_for(&b,p,side,r,nc)) else{reason="no_legal_move";break};if cancel.load(Ordering::Relaxed){reason="cancelled";break}b[p]=side;moves.push(p);progress.ply.store((ply+1) as u32,Ordering::Relaxed);append("moves",&json!({"match_id":match_id,"mode":"batch","ply":ply+1,"side":side,"pos":p,"coord":crate::coord(p),"elapsed_ms":start.elapsed().as_millis() as u64,"level":3,"rule":format!("{r:?}"),"no_center":nc,"plan":plan.metadata(),"source":if ply<plan.opening.len(){"book"}else{"search"}}))?;if engine::win(&b,p,side,r){winner=side;break}}let key=format!("{r:?}:{nc}:{}",crate::diversity::canonical(&moves));let duplicate=reason=="board"&&!seen.insert(key.clone());if duplicate{duplicates+=1;}let v=json!({"schema_version":1,"match_id":match_id,"date":chrono::Local::now().format("%Y-%m-%d").to_string(),"mode":"BotvBot","level":3,"rule":format!("{r:?}"),"no_center":nc,"winner":winner,"reason":reason,"moves":moves,"plan":plan.metadata(),"batch_seed":seed,"batch_index":i,"canonical_key":key,"duplicate":duplicate});append("matches",&v)?;if reason=="board"{crate::storage::append(&crate::log_path(),&v)?;records.push(v);progress.completed.fetch_add(1,Ordering::Relaxed);if duplicate{progress.duplicates.fetch_add(1,Ordering::Relaxed);}}if reason=="cancelled"{break}}Ok(())})();let msg=match result{Ok(())=>format!("Đã hoàn thành {} / {} ván, trùng: {duplicates}. Dữ liệu: data/selfplay/",records.len(),count),Err(e)=>format!("Lỗi lưu self-play: {e}")};(records,msg)}
-
+pub fn batch(count:u32,r:Rule,nc:bool,cancel:Arc<AtomicBool>,progress:Arc<Progress>,resume:bool)->(Vec<Value>,String){
+ let result=caro_selfplay::run_batch(&crate::batch_checkpoint::root(),count,r,nc,&cancel,&progress.0,resume);
+ let msg=match result{Ok(true)=>"Self-play completed; journal archived.".into(),Ok(false)=>"Self-play paused; checkpoint saved. Resume to continue.".into(),Err(e)=>format!("Self-play error: {e}. Journal retained for recovery.")};
+ (crate::load(),msg)
+}
 #[derive(Default)]
-pub struct Progress { total:u32, current:std::sync::atomic::AtomicU32, ply:std::sync::atomic::AtomicU32, completed:std::sync::atomic::AtomicU32, duplicates:std::sync::atomic::AtomicU32 }
+pub struct Progress(caro_selfplay::Progress, Option<std::time::Instant>);
 impl Progress {
- pub fn new(total:u32)->Self{Self{total,..Default::default()}}
- pub fn view(&self)->iced::Element<'_,crate::Msg>{use iced::widget::{column,text,progress_bar};let n=self.completed.load(Ordering::Relaxed);column![text(format!("{} / {} completed",n,self.total)),progress_bar(0.0..=self.total.max(1) as f32,n as f32),text(format!("Match {} | Ply {} | Duplicates {}",self.current.load(Ordering::Relaxed),self.ply.load(Ordering::Relaxed),self.duplicates.load(Ordering::Relaxed)))].spacing(12).into()}
+ pub fn new(total:u32)->Self{Self(caro_selfplay::Progress::new(total),Some(std::time::Instant::now()))}
+ pub fn view(&self)->iced::Element<'_,crate::Msg>{use iced::widget::{column,text,progress_bar};let s=self.0.snapshot();let elapsed=self.1.map(|t|t.elapsed().as_secs_f64()).unwrap_or(0.0);column![text(format!("{} / {} completed",s.completed,s.total)),progress_bar(0.0..=s.total.max(1) as f32,s.completed as f32),text(format!("Match {} | Ply {} | Duplicates {} | Workers {}",s.current,s.ply,s.duplicates,caro_selfplay::workers())),text(format!("Elapsed {:.0}s | New games / min {:.1}",elapsed, if elapsed>0.0 {s.completed.saturating_sub(s.recovered) as f64*60.0/elapsed}else{0.0}))].spacing(12).into()}
 }

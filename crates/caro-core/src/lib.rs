@@ -53,3 +53,14 @@ pub mod swap2;
 #[test] fn same_direction_double_four(){let mut b=[0;N*N];for p in [109,111,113,115]{b[p]=1;}assert!(!legal_for(&b,112,1,Rule::Renju,false));}
 #[test] fn single_open_four_is_legal(){let mut b=[0;N*N];for p in [109,110,111]{b[p]=1;}assert!(legal_for(&b,112,1,Rule::Renju,false));}
 }
+
+/// Decode both legacy display labels and stable rule identifiers.
+pub fn parse_rule(value: &str) -> Option<Rule> {
+    match value {
+        "Free" | "Tự do (>=5)" => Some(Rule::Free),
+        "Blocked" | "Chặn hai đầu (đúng 5)" => Some(Rule::Blocked),
+        "Exact" | "Đúng 5" => Some(Rule::Exact),
+        "Renju" | "Renju thử nghiệm" => Some(Rule::Renju),
+        _ => None,
+    }
+}

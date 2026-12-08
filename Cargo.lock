@@ -463,18 +463,49 @@ dependencies = [
 
 [[package]]
 name = "caro-lab"
-version = "0.14.3"
+version = "0.14.16"
 dependencies = [
  "caro-core",
  "caro-engine",
+ "caro-review",
+ "caro-selfplay",
+ "caro-storage",
  "chrono",
- "fs2",
  "iced",
  "iced-design-framework",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "caro-review"
+version = "0.14.5"
+dependencies = [
+ "caro-core",
+ "caro-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "caro-selfplay"
+version = "0.14.16"
+dependencies = [
+ "caro-engine",
+ "caro-storage",
+ "chrono",
+ "serde_json",
+]
+
+[[package]]
+name = "caro-storage"
+version = "0.14.5"
+dependencies = [
+ "caro-core",
+ "fs2",
+ "serde_json",
 ]
 
 [[package]]

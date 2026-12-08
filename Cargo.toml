@@ -1,6 +1,6 @@
 [package]
 name = "caro-lab"
-version = "0.14.3"
+version = "0.14.16"
 edition = "2021"
 [dependencies]
 iced = { version = "0.13", features = ["tokio", "lazy", "canvas", "svg"] }
@@ -9,13 +9,16 @@ serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt", "time"] }
 chrono = "0.4"
-fs2 = "0.4.3"
+caro-storage = { path = "crates/caro-storage" }
+caro-review = { path = "crates/caro-review" }
 
 iced-design-framework = { path = "crates/iced-design-framework" }
 
 caro-core = { path = "crates/caro-core" }
 caro-engine = { path = "crates/caro-engine" }
 
+caro-selfplay = { path = "crates/caro-selfplay" }
+
 [workspace]
-members = ["crates/iced-design-framework", "crates/caro-core", "crates/caro-engine"]
+members = ["crates/iced-design-framework", "crates/caro-core", "crates/caro-engine", "crates/caro-storage", "crates/caro-review", "crates/caro-selfplay"]
 resolver = "2"
