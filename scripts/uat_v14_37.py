@@ -223,20 +223,27 @@ def seed_legacy(root):
 
 
 def audit_counts(report, histories, matches=None, moves=None):
-    require(report["status"] == "consistent" and report["training_ready"] is True,
-            "Audit not consistent")
+    require(report.get("schema_version") == 1 and report["status"] == "consistent"
+            and report["training_ready"] is True, "Audit schema or status not consistent")
     require(report["history"]["valid"] == histories, "Wrong history count")
     if matches is not None:
         require(report["matches"]["valid"] == matches, "Wrong match count")
     if moves is not None:
         require(report["moves"]["valid"] == moves, "Wrong move count")
+    # RowCounts::json() exposes `duplicate` (singular) in schema v1.
+    # Never default a missing counter to zero or accept a plural alias.
     for category in ("history", "matches", "moves"):
-        require(report[category]["invalid"] == 0 and report[category]["duplicates"] == 0,
-                "Invalid or duplicate physical rows")
+        row = report[category]
+        require(all(type(row.get(k)) is int and row[k] >= 0
+                    for k in ("valid", "invalid", "duplicate")),
+                "Missing or invalid audit counters: " + category)
+        require(row["invalid"] == 0 and row["duplicate"] == 0,
+                "Invalid or duplicate physical rows: " + category)
     require(all(report["cross_validation"][k] == 0 for k in CROSS), "Cross-validation errors")
     rec = report["recovery"]
-    require(not rec["active_batch"] and not rec["legacy_pending"]
-            and all(rec[k] == 0 for k in RECOVERY), "Pending or invalid recovery state")
+    require(rec["store_present"] is True and rec["active_batch"] is False
+            and rec["legacy_pending"] is False and all(rec[k] == 0 for k in RECOVERY),
+            "Missing commit store, pending or invalid recovery state")
 
 
 def sqlite_status(root):
@@ -360,11 +367,11 @@ def stress(case, args):
     output = case.command("actual-engine", [tools["stress"], args.games, args.workers, args.deadline],
                           timeout=args.deadline + 180, env=env)
     report = read_json(output)
+    dump(case.evidence / "engine-report.json", report)
     validate_stress(report, args.games, args.workers)
     data = Path(report["evidence_directory"]).resolve()
     case.check("isolated-engine-data", data.parent == temp.resolve()
                and data.name.startswith("caro-engine-stress-") and data.is_dir())
-    dump(case.evidence / "engine-report.json", report)
     dump(case.evidence / "engine-data-hashes.json", regular_tree(data, True))
     case.check("engine-counts-audit-memory", True)
     case.report["metrics"] = {k: report[k] for k in (
@@ -497,6 +504,10 @@ def review(case, args):
             key = "migration-" + report["host"]["os"]
             require(report["rollback"]["byte_exact"] is True
                     and report["rollback"]["original_preserved"] is True, "Rollback evidence missing")
+            audit_counts(read_json(folder / "audit-migrated.stdout.log"), 3, 1, 9)
+            audit_counts(read_json(folder / "audit-restored-upgraded.stdout.log"), 3, 1, 9)
+            require(read_json(folder / "legacy-files.json") ==
+                    read_json(folder / "rollback-files.json"), "Rollback hashes differ")
         elif report["kind"] == "stress":
             profile = report["profile"]
             key = f"stress-{profile['games']}-{profile['workers']}"
@@ -540,12 +551,42 @@ class Tests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 Case(out, "fixture")
 
+    def test_real_audit_schema_v1_and_duplicate_rejections(self):
+        # This fixture is the actual migration audit output from run 48039760192.
+        fixture = ROOT / "tests/fixtures/uat-audit-v1.json"
+        audit_counts(read_json(fixture), 3, 1, 9)
+        for category in ("history", "matches", "moves"):
+            for variant in ("missing", "plural", 1, "0", -1, False):
+                with self.subTest(category=category, variant=variant):
+                    bad = read_json(fixture)
+                    row = bad[category]
+                    if variant == "missing":
+                        del row["duplicate"]
+                    elif variant == "plural":
+                        row["duplicates"] = row.pop("duplicate")
+                    else:
+                        row["duplicate"] = variant
+                    with self.assertRaises(ValueError):
+                        audit_counts(bad, 3, 1, 9)
+        for key, value in (("schema_version", 2), ("store_present", False),
+                           ("pending_commits", 1)):
+            with self.subTest(key=key):
+                bad = read_json(fixture)
+                if key == "schema_version":
+                    bad[key] = value
+                else:
+                    bad["recovery"][key] = value
+                with self.assertRaises(ValueError):
+                    audit_counts(bad, 3, 1, 9)
+
     def test_stress_rejects_wrong_counts_and_pending(self):
-        counts = {"valid": 100, "invalid": 0, "duplicates": 0}
-        audit = {"status": "consistent", "training_ready": True, "history": dict(counts),
+        counts = {"valid": 100, "invalid": 0, "duplicate": 0}
+        audit = {"schema_version": 1, "status": "consistent", "training_ready": True,
+                 "history": dict(counts),
                  "matches": dict(counts), "moves": dict(counts),
                  "cross_validation": dict.fromkeys(CROSS, 0),
-                 "recovery": dict.fromkeys(("active_batch", "legacy_pending", *RECOVERY), 0)}
+                 "recovery": {"active_batch": False, "legacy_pending": False,
+                              "store_present": True, **dict.fromkeys(RECOVERY, 0)}}
         report = {"schema_version": 1, "profile": "actual-engine", "status": "pass",
                   "requested_games": 100, "completed_games": 100, "workers": 2,
                   "completed": True, "dataset_consistent": True, "soft_memory_budget_pass": True,
