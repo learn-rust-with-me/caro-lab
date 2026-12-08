@@ -113,13 +113,15 @@ impl Live {
 fn stopped(flag: &AtomicBool) -> bool {
     flag.load(Ordering::Relaxed)
 }
+type ScanResult = (Vec<usize>, Option<(usize, i64)>, i64);
+
 fn scan(
     b: &Board,
     s: u8,
     r: Rule,
     nc: bool,
     flag: &AtomicBool,
-) -> Option<(Vec<usize>, Option<(usize, i64)>, i64)> {
+) -> Option<ScanResult> {
     let mut wins = Vec::new();
     let mut best = None;
     let mut attack = 0;

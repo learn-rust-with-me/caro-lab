@@ -54,6 +54,7 @@ fn child_entry() {
 }
 #[test]
 fn killed_history_writer_recovers_all_four_boundaries() {
+    let _serial = test_process::parent_case_guard();
     for (point, pending) in [
         ("history-after-stage", 1),
         ("history-after-jsonl", 1),
@@ -66,7 +67,7 @@ fn killed_history_writer_recovers_all_four_boundaries() {
         test_process::kill_at(&t.0, "crash_tests::child_entry", "commit", point);
         {
             // Process exit must release the exclusive lock.
-            let _lock = crate::lock_project(&root).unwrap();
+            let _lock = test_process::after_release(|| crate::lock_project(&root)).unwrap();
             assert_eq!(
                 HistoryStore::open(&root)
                     .unwrap()
@@ -97,7 +98,7 @@ fn killed_history_writer_recovers_all_four_boundaries() {
                 record()
             );
         }
-        let report = dataset_audit::audit(&root).unwrap();
+        let report = test_process::after_release(|| dataset_audit::audit(&root)).unwrap();
         assert!(report.training_ready(), "{point}: {report:?}");
         assert_eq!(report.moves.valid, 9);
         eprintln!("PROCESS_CRASH_PASS {point}");
@@ -105,6 +106,7 @@ fn killed_history_writer_recovers_all_four_boundaries() {
 }
 #[test]
 fn killed_maintenance_outputs_never_become_valid() {
+    let _serial = test_process::parent_case_guard();
     for scenario in ["backup", "restore", "export"] {
         let t = Temp::new();
         let root = t.0.join("data");
@@ -143,7 +145,9 @@ fn killed_maintenance_outputs_never_become_valid() {
             }
             _ => unreachable!(),
         }
-        assert!(dataset_audit::audit(&root).unwrap().training_ready());
+        assert!(test_process::after_release(|| dataset_audit::audit(&root))
+            .unwrap()
+            .training_ready());
         eprintln!("PROCESS_CRASH_PASS {scenario}-publication");
     }
 }

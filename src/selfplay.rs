@@ -24,8 +24,7 @@ pub fn batch(
         nc,
         &cancel,
         &progress.0,
-        resume,
-        workers,
+        caro_selfplay::BatchOptions { resume, workers },
     );
     let msg: String = match result {
         Ok(true) => "Self-play completed; journal archived.".into(),

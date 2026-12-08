@@ -31,8 +31,27 @@ pub fn run_batch(
     progress: &Progress,
     resume: bool,
 ) -> std::io::Result<bool> {
-    run_batch_with_workers(root, count, r, nc, cancel, progress, resume, workers())
+    run_batch_with_workers(
+        root,
+        count,
+        r,
+        nc,
+        cancel,
+        progress,
+        BatchOptions {
+            resume,
+            workers: workers(),
+        },
+    )
 }
+
+/// Scheduling options for a batch. These do not change search strength.
+#[derive(Debug, Clone, Copy)]
+pub struct BatchOptions {
+    pub resume: bool,
+    pub workers: usize,
+}
+
 pub fn run_batch_with_workers(
     root: &std::path::Path,
     count: u32,
@@ -40,10 +59,13 @@ pub fn run_batch_with_workers(
     nc: bool,
     cancel: &AtomicBool,
     progress: &Progress,
-    resume: bool,
-    requested: usize,
+    options: BatchOptions,
 ) -> std::io::Result<bool> {
     use crate::journal::{Journal, Projection};
+    let BatchOptions {
+        resume,
+        workers: requested,
+    } = options;
     let mut memory = resources::Guard::new();
     memory.check()?;
     let journal = Journal::open(root, count, r, nc, resume)?;

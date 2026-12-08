@@ -217,9 +217,7 @@ mod tests {
     #[test]
     fn block() {
         let mut b = [0; N * N];
-        for p in 0..4 {
-            b[p] = 2
-        }
+        b[0..4].fill(2);
         assert_eq!(rate(&b, 4, 1, Rule::Free, false, false).0, Rating::Great);
         assert_eq!(
             rate(&b, 100, 1, Rule::Free, false, false).0,

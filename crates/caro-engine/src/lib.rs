@@ -81,6 +81,13 @@ impl Scores {
         self.values[(s - 1) as usize][p]
     }
 }
+/// Evaluation profile and deterministic tie-breaking seed for one search.
+#[derive(Clone, Copy, Debug)]
+pub struct SearchStyle {
+    pub profile: Profile,
+    pub seed: u64,
+}
+
 fn ranked(
     b: &Board,
     scores: &Scores,
@@ -88,9 +95,9 @@ fn ranked(
     limit: usize,
     r: Rule,
     nc: bool,
-    profile: Profile,
-    seed: u64,
+    style: SearchStyle,
 ) -> Vec<usize> {
+    let SearchStyle { profile, seed } = style;
     let mut v: Vec<_> = (0..N * N)
         .filter(|&p| legal_for(b, p, s, r, nc))
         .map(|p| {
@@ -123,14 +130,23 @@ fn candidates(
     profile: Profile,
     seed: u64,
 ) -> Vec<usize> {
-    ranked(b, &Scores::new(b, r), s, limit, r, nc, profile, seed)
+    ranked(
+        b,
+        &Scores::new(b, r),
+        s,
+        limit,
+        r,
+        nc,
+        SearchStyle { profile, seed },
+    )
 }
 fn eval(b: &Board, scores: &Scores, s: u8, r: Rule, profile: Profile, seed: u64) -> i64 {
-    let a = ranked(b, scores, s, 2, r, false, profile, seed)
+    let style = SearchStyle { profile, seed };
+    let a = ranked(b, scores, s, 2, r, false, style)
         .iter()
         .map(|&p| scores.get(p, s))
         .sum::<i64>();
-    let d = ranked(b, scores, 3 - s, 2, r, false, profile, seed)
+    let d = ranked(b, scores, 3 - s, 2, r, false, style)
         .iter()
         .map(|&p| scores.get(p, 3 - s))
         .sum::<i64>();
@@ -182,10 +198,10 @@ impl Search<'_> {
         scores: &mut Scores,
         s: u8,
         depth: u8,
-        mut alpha: i64,
-        mut beta: i64,
+        window: (i64, i64),
         key: u64,
     ) -> Option<i64> {
+        let (mut alpha, mut beta) = window;
         if self.nodes >= self.limit || self.control.is_some_and(|c| c.stopped()) {
             return None;
         }
@@ -223,8 +239,10 @@ impl Search<'_> {
             self.width,
             self.r,
             false,
-            self.profile,
-            self.seed,
+            SearchStyle {
+                profile: self.profile,
+                seed: self.seed,
+            },
         );
         if let Some(i) = preferred.and_then(|p| moves.iter().position(|&q| q == p)) {
             moves.swap(0, i)
@@ -254,8 +272,7 @@ impl Search<'_> {
                     scores,
                     3 - s,
                     depth - 1,
-                    alpha,
-                    beta,
+                    (alpha, beta),
                     next_hash(key, p, s),
                 )
             };
@@ -322,7 +339,7 @@ pub fn choose_profile(
     profile: Profile,
     seed: u64,
 ) -> Option<usize> {
-    choose_controlled(b, s, level, r, nc, profile, seed, None)
+    choose_controlled(b, s, level, r, nc, SearchStyle { profile, seed }, None)
 }
 pub fn choose_controlled<'a>(
     mut b: Board,
@@ -330,10 +347,10 @@ pub fn choose_controlled<'a>(
     level: u8,
     r: Rule,
     nc: bool,
-    profile: Profile,
-    seed: u64,
+    style: SearchStyle,
     control: Option<&'a SearchControl<'a>>,
 ) -> Option<usize> {
+    let SearchStyle { profile, seed } = style;
     if control.is_some_and(|c| c.stopped()) {
         return None;
     }
@@ -398,8 +415,7 @@ pub fn choose_controlled<'a>(
                     &mut scores,
                     3 - s,
                     depth,
-                    -100_000_000,
-                    100_000_000,
+                    (-100_000_000, 100_000_000),
                     next_hash(root_key, p, s),
                 )
             };
@@ -429,9 +445,7 @@ mod tests {
         let mut b = [0; N * N];
         b[0] = 2;
         b[6] = 2;
-        for p in 1..6 {
-            b[p] = 1
-        }
+        b[1..6].fill(1);
         assert!(!win(&b, 3, 1, Rule::Blocked));
         assert!(win(&b, 3, 1, Rule::Free));
         b[6] = 0;
@@ -440,9 +454,7 @@ mod tests {
     #[test]
     fn overline() {
         let mut b = [0; N * N];
-        for p in 0..6 {
-            b[p] = 1
-        }
+        b[0..6].fill(1);
         assert!(win(&b, 5, 1, Rule::Free));
         assert!(!win(&b, 5, 1, Rule::Blocked));
     }
@@ -455,9 +467,7 @@ mod tests {
     #[test]
     fn blocks() {
         let mut b = [0; N * N];
-        for p in 0..4 {
-            b[p] = 1
-        }
+        b[0..4].fill(1);
         assert_eq!(choose(b, 2, 3, Rule::Free, false), Some(4));
     }
 }
@@ -476,9 +486,7 @@ mod p1_tests {
     #[test]
     fn exact_overline() {
         let mut b = [0; N * N];
-        for p in 0..6 {
-            b[p] = 1
-        }
+        b[0..6].fill(1);
         assert!(!win(&b, 5, 1, Rule::Exact));
     }
     #[test]
@@ -493,9 +501,7 @@ mod p1_tests {
     #[test]
     fn heat() {
         let mut b = [0; N * N];
-        for p in 1..5 {
-            b[p] = 2
-        }
+        b[1..5].fill(2);
         assert!(danger(&b, 5, 2, Rule::Free));
     }
 }
@@ -528,9 +534,7 @@ mod v14_tests {
         let mut b = [0; N * N];
         b[0] = 2;
         b[6] = 2;
-        for p in 1..6 {
-            b[p] = 1
-        }
+        b[1..6].fill(1);
         assert!(!win(&b, 3, 1, Rule::Blocked));
         assert!(win(&b, 3, 1, Rule::Free));
     }
@@ -538,9 +542,7 @@ mod v14_tests {
     fn bot_blocks() {
         let mut b = [0; N * N];
         b[0] = 1;
-        for p in 1..5 {
-            b[p] = 2
-        }
+        b[1..5].fill(2);
         assert_eq!(choose(b, 1, 3, Rule::Free, false), Some(5));
     }
     #[test]
@@ -569,8 +571,7 @@ mod v14_tests {
                 &mut scores,
                 1,
                 2,
-                -100_000_000,
-                100_000_000,
+                (-100_000_000, 100_000_000),
                 zobrist(&before, 1)
             )
             .is_none());
@@ -635,8 +636,10 @@ mod score_cache_tests {
                     N * N,
                     Rule::Free,
                     false,
-                    PROFILES[0],
-                    seed,
+                    SearchStyle {
+                        profile: PROFILES[0],
+                        seed,
+                    },
                 );
                 for limit in [0, 1, 2, 6, 12, 225] {
                     assert_eq!(
@@ -647,8 +650,10 @@ mod score_cache_tests {
                             limit,
                             Rule::Free,
                             false,
-                            PROFILES[0],
-                            seed
+                            SearchStyle {
+                                profile: PROFILES[0],
+                                seed
+                            }
                         ),
                         all.iter().copied().take(limit).collect::<Vec<_>>()
                     );
@@ -675,8 +680,10 @@ mod control_tests {
                 3,
                 Rule::Free,
                 false,
-                PROFILES[0],
-                0,
+                SearchStyle {
+                    profile: PROFILES[0],
+                    seed: 0
+                },
                 Some(&c)
             ),
             None

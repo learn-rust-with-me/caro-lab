@@ -28,7 +28,7 @@ enum Msg {
     LiveToggle,
     LiveArrows,
     LiveChart,
-    LiveChartSelect(usize),
+    LiveChartSelect,
     LiveRated(live_review::Key, Option<live_review::Rated>),
     HistoryReady(u64, Result<history_view::Snapshot, String>),
     Workers(usize),
@@ -820,7 +820,7 @@ impl Game {
             }
             Msg::LiveArrows => self.live_review.arrows = !self.live_review.arrows,
             Msg::LiveChart => self.live_review.chart = !self.live_review.chart,
-            Msg::LiveChartSelect(_) => {}
+            Msg::LiveChartSelect => {}
             Msg::Workers(n) => self.workers = n.clamp(1, caro_selfplay::worker_limit()),
             Msg::ThemeToggle => self.light = !self.light,
             Msg::Settings => self.settings_open = !self.settings_open,
@@ -1183,7 +1183,7 @@ impl Game {
                     id: None,
                 })
                 .collect();
-            log = log.push(ui::chart::line(samples, Msg::LiveChartSelect));
+            log = log.push(ui::chart::line(samples, |_| Msg::LiveChartSelect));
         }
         log = log.push(
             row![
@@ -1900,8 +1900,10 @@ mod history_refresh_tests {
     use super::*;
     #[test]
     fn stale_history_result_is_not_installed() {
-        let mut game = Game::default();
-        game.history_loading = true;
+        let mut game = Game {
+            history_loading: true,
+            ..Default::default()
+        };
         let revision = game.history_revision;
         game.invalidate_history();
         game.finish_history(
@@ -1930,8 +1932,10 @@ mod history_refresh_tests {
     }
     #[test]
     fn current_refresh_installs_snapshot() {
-        let mut game = Game::default();
-        game.history_loading = true;
+        let mut game = Game {
+            history_loading: true,
+            ..Default::default()
+        };
         game.finish_history(
             game.history_revision,
             Ok(history_view::Snapshot {

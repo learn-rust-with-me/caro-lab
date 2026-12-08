@@ -31,7 +31,7 @@ fn seed(root: &Path, count: u32, partial_first: bool) {
 fn finish(root: &Path, count: u32, workers: usize) {
     let progress = Progress::new(count);
     {
-        let _lock = crate::storage::lock_project(root).unwrap();
+        let _lock = test_process::after_release(|| crate::storage::lock_project(root)).unwrap();
         assert!(crate::run_batch_with_workers(
             root,
             count,
@@ -39,15 +39,17 @@ fn finish(root: &Path, count: u32, workers: usize) {
             false,
             &AtomicBool::new(false),
             &progress,
-            true,
-            workers
+            crate::BatchOptions {
+                resume: true,
+                workers
+            }
         )
         .unwrap());
     }
     assert_eq!(progress.snapshot().completed, count);
     assert_eq!(progress.results().counts, [0, count, 0]);
     assert!(!crate::pending(root));
-    let report = crate::storage::dataset_audit::audit(root).unwrap();
+    let report = test_process::after_release(|| crate::storage::dataset_audit::audit(root)).unwrap();
     assert!(report.training_ready(), "{report:?}");
     assert_eq!(report.history.valid, u64::from(count));
     assert_eq!(report.matches.valid, u64::from(count));
@@ -68,14 +70,17 @@ fn child_entry() {
         false,
         &AtomicBool::new(false),
         &Progress::new(2),
-        true,
-        1,
+        crate::BatchOptions {
+            resume: true,
+            workers: 1,
+        },
     )
     .unwrap();
     panic!("Child missed requested batch crash point");
 }
 #[test]
 fn killed_batch_resumes_worker_and_journal_boundaries() {
+    let _serial = test_process::parent_case_guard();
     for point in [
         "worker-after-checkpoint",
         "batch-after-move-journal",
@@ -94,6 +99,7 @@ fn killed_batch_resumes_worker_and_journal_boundaries() {
     }
 }
 fn synthetic(count: u32, workers: usize) {
+    let _serial = test_process::parent_case_guard();
     let t = Temp::new();
     let root = t.0.join("data");
     seed(&root, count, false);

@@ -118,7 +118,7 @@ impl Search<'_> {
         let mut best = -MATE * 2;
         let mut pv = vec![];
         for p in ms {
-            let (v, line) = self.branch(b, s, p, depth, ply, alpha, beta)?;
+            let (v, line) = self.branch(b, s, p, depth, ply, (alpha, beta))?;
             if v > best {
                 best = v;
                 pv = line
@@ -140,9 +140,9 @@ impl Search<'_> {
         p: usize,
         depth: u8,
         ply: u8,
-        alpha: i64,
-        beta: i64,
+        window: (i64, i64),
     ) -> Result<(i64, Vec<usize>), ()> {
+        let (alpha, beta) = window;
         self.check()?;
         let mut c = *b;
         c[p] = s;
@@ -184,7 +184,7 @@ fn position(
             let mut best = p;
             let mut pv = vec![];
             for &q in &candidates {
-                let (score, line) = search.branch(b, s, q, depth, 0, -MATE * 2, MATE * 2)?;
+                let (score, line) = search.branch(b, s, q, depth, 0, (-MATE * 2, MATE * 2))?;
                 if q == p {
                     actual = score
                 }
@@ -279,9 +279,7 @@ mod tests {
     #[test]
     fn winning_move() {
         let mut b = [0; N * N];
-        for p in 0..4 {
-            b[p] = 1
-        }
+        b[0..4].fill(1);
         let m = position(
             &b,
             1,

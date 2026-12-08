@@ -41,8 +41,10 @@ fn main() -> io::Result<()> {
             false,
             &AtomicBool::new(false),
             &progress,
-            false,
-            workers,
+            caro_selfplay::BatchOptions {
+                resume: false,
+                workers,
+            },
         );
         let _ = stop_tx.send(());
         let (peak, cpu) = monitor

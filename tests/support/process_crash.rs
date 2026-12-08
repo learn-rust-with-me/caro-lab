@@ -1,10 +1,13 @@
 //! Shared unit-test-only subprocess harness. Never compiled into the application.
 use std::{
     fs,
-    io::Write,
+    io::{self, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, MutexGuard,
+    },
     time::{Duration, Instant},
 };
 
@@ -109,4 +112,61 @@ pub(crate) fn kill_at(root: &Path, test: &str, scenario: &str, point: &str) {
         !child.0.wait().unwrap().success(),
         "Child must not exit normally"
     );
+}
+
+/// Serialize subprocess-based parent cases in the same test binary. Child
+/// entrypoints do not acquire this guard. Prevent overlapping process launches
+/// while another crash fixture is closing its own project lock.
+pub(crate) fn parent_case_guard() -> MutexGuard<'static, ()> {
+    static PARENT_CASE: Mutex<()> = Mutex::new(());
+    PARENT_CASE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Only test fixtures with a known closed/killed writer use this bounded
+/// retry. A transient OS lock conflict is not a data-integrity failure;
+/// persistent lock conflicts and every other error still fail the test.
+/// Production lock_project remains nonblocking and unchanged.
+pub(crate) fn after_release<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let start = Instant::now();
+    let mut retries = 0;
+    loop {
+        match operation() {
+            Err(e)
+                if e.kind() == io::ErrorKind::WouldBlock
+                    && start.elapsed() < Duration::from_secs(2) =>
+            {
+                retries += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => {
+                if retries != 0 {
+                    eprintln!("CRASH_LOCK_RETRIES {retries}");
+                }
+                return result;
+            }
+        }
+    }
+}
+
+#[test]
+fn after_release_retries_only_transient_lock_conflicts() {
+    let mut attempts = 0;
+    let result = after_release(|| {
+        attempts += 1;
+        if attempts == 1 {
+            Err(io::Error::from(io::ErrorKind::WouldBlock))
+        } else {
+            Ok(42)
+        }
+    });
+    assert_eq!(result.unwrap(), 42);
+    assert_eq!(attempts, 2);
+
+    let mut attempts = 0;
+    let result = after_release(|| {
+        attempts += 1;
+        Err::<(), _>(io::Error::from(io::ErrorKind::InvalidData))
+    });
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+    assert_eq!(attempts, 1);
 }

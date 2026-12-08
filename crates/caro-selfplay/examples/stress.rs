@@ -79,8 +79,10 @@ fn run() -> io::Result<bool> {
         false,
         &cancel,
         &progress,
-        false,
-        workers,
+        caro_selfplay::BatchOptions {
+            resume: false,
+            workers,
+        },
     );
     let elapsed = start.elapsed().as_secs_f64();
     let _ = stop_tx.send(());

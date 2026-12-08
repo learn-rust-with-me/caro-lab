@@ -136,8 +136,10 @@ impl Plan {
             3,
             r,
             nc,
-            profile,
-            mix(self.seed ^ ply as u64),
+            engine::SearchStyle {
+                profile,
+                seed: mix(self.seed ^ ply as u64),
+            },
             control,
         )
     }

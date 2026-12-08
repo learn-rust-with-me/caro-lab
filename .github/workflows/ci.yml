@@ -15,7 +15,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: caro-ci-${{ github.workflow }}-${{ github.ref }}
+  # Keep exact-commit acceptance evidence when a later RC repair is pushed.
+  group: caro-ci-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/dev/v14.37-storage-recovery' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: true
 jobs:
   resolve:
@@ -92,6 +93,36 @@ jobs:
           $argsForGate = @{Baseline = ($env:STRICT -ne 'true'); Extended = ($env:EXTENDED -eq 'true')}
           & ./scripts/quality-gate.ps1 @argsForGate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Enforce strict source after extended evidence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+        shell: bash
+        run: |
+          set -euo pipefail
+          fmt_rc=0
+          lint_rc=0
+          cargo fmt --all -- --check > reports/ci/final-strict-format.log 2>&1 || fmt_rc=$?
+          cargo clippy --locked --workspace --all-targets -- -D warnings > reports/ci/final-strict-clippy.log 2>&1 || lint_rc=$?
+          printf 'format_exit=%s\nclippy_exit=%s\n' "$fmt_rc" "$lint_rc" > reports/ci/final-strict-result.txt
+          cat reports/ci/final-strict-result.txt
+          if ((fmt_rc != 0 || lint_rc != 0)); then
+            tail -n 30 reports/ci/final-strict-format.log
+            tail -n 60 reports/ci/final-strict-clippy.log
+            exit 1
+          fi
+      - name: Verify optimized desktop release build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p caro-lab --bin caro-lab > reports/ci/release-build.log 2>&1 || {
+            tail -n 80 reports/ci/release-build.log
+            exit 1
+          }
+          binary=target/release/caro-lab
+          if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
+          test -s "$binary"
+          sha256sum "$binary" > reports/ci/release-binary.sha256
+          cat reports/ci/release-binary.sha256
       - name: Upload test evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
