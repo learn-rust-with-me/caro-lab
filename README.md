@@ -54,3 +54,19 @@ See [V12 review documentation](docs/V12-REVIEW.md). Open History > Deep review.
 
 ## V13 UI refinement
 See [V13 UI notes](docs/V13-UI.md). Existing history can be copied from the previous project data directory.
+
+## V14
+See [V14 status](docs/V14-STATUS.md) for implemented changes, outstanding work and verification commands.
+
+## V14.1 continuation
+
+- Automatically checkpoint unfinished PvP/PvE games after moves and state changes, plus every five seconds when clock state changes. Startup restores a valid checkpoint and restarts bot computation if needed. Offline elapsed time is not charged. No self-play checkpoint/resume yet.
+- Daily history loader validates rules, move ranges, duplicates, terminal state, and explicit schema version. Invalid records are reported to stderr and retained on disk. Old records without schema/reason are accepted on a best-effort basis. Duplicate match IDs are omitted from analytics.
+- Tactical replay draws a compact rating badge for the most recently replayed move after opening Tactical analysis and selecting a move. Deep review still provides the existing recommendation arrow. Canvas uses colored symbols, not SVG rendering.
+- See docs/V14-1-STATUS.md for limitations and acceptance checks.
+
+## V14.2
+See [V14.2 status](docs/V14-2-STATUS.md). Project data lock, durable self-play JSONL, exact-only review table and regression tests. Source not compile-verified.
+
+## V14.3
+See [V14.3 status](docs/V14-3-STATUS.md). Independent caro-core and caro-engine crates, experimental Renju improvements, shared Swap2 phase helpers. Build and tests are not verified in the packaging environment.

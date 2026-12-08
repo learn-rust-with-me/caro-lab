@@ -1,0 +1,4 @@
+[package]
+name = "caro-core"
+version = "0.14.3"
+edition = "2021"

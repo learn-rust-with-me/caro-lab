@@ -3,3 +3,9 @@
 .env
 
 /data/selfplay/*/
+
+/data/analysis/
+
+/data/session/
+
+/data/.caro.lock

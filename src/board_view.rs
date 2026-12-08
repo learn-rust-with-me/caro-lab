@@ -1,6 +1,6 @@
 use super::*;
 use iced::{mouse, Point, Rectangle, Size, Renderer, widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke}};
-struct BoardView { b: Board, last: Option<usize>, hint: Option<usize>, win: Vec<usize>, danger: Vec<usize>, legal: Vec<usize>, light: bool }
+struct BoardView { b: Board, last: Option<usize>, hint: Option<usize>, win: Vec<usize>, danger: Vec<usize>, legal: Vec<usize>, light: bool, recommendation: Option<(usize,usize)>, rating: Option<(usize,iced_design_framework::rating::Rating)> }
 impl canvas::Program<Msg> for BoardView {
     type State = ();
     fn draw(&self, _: &(), renderer: &Renderer, _: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<Geometry> {
@@ -24,6 +24,18 @@ impl canvas::Program<Msg> for BoardView {
             let stroke=Stroke::default().with_color(color).with_width((c*0.095).max(1.5));
             match self.b[p]{1=>{f.stroke(&Path::line(Point::new(center.x-d,center.y-d),Point::new(center.x+d,center.y+d)),stroke);f.stroke(&Path::line(Point::new(center.x+d,center.y-d),Point::new(center.x-d,center.y+d)),stroke);},2=>f.stroke(&Path::circle(center,d),stroke),_=>{if self.hint==Some(p){f.fill(&Path::circle(center,c*0.09),Color::from_rgb8(251,191,36));}}}
         }
+        if let Some((from,to))=self.recommendation.filter(|(a,b)|a!=b&&*a<N*N&&*b<N*N){
+            let point=|p:usize|Point::new(26.+(p%N) as f32*c+c/2.,26.+(p/N) as f32*c+c/2.);
+            let a=point(from);let b=point(to);let dx=b.x-a.x;let dy=b.y-a.y;let len=(dx*dx+dy*dy).sqrt();let ux=dx/len;let uy=dy/len;let d=c*0.25;
+            let stroke=Stroke::default().with_color(Color::from_rgb8(34,197,94)).with_width(2.5);
+            f.stroke(&Path::line(a,b),stroke);for sign in [-1.,1.]{f.stroke(&Path::line(b,Point::new(b.x-d*ux+sign*d*uy*0.6,b.y-d*uy-sign*d*ux*0.6)),stroke);}
+        }
+        if let Some((p,rating))=self.rating.filter(|(p,_)|*p<N*N) {
+            let (symbol,color)=rating.badge();let radius=(c*0.22).max(3.0);
+            let center=Point::new(26.+(p%N) as f32*c+c-radius,26.+(p/N) as f32*c+radius);
+            f.fill(&Path::circle(center,radius),color);
+            f.fill_text(canvas::Text{content:symbol.into(),position:center,color:Color::WHITE,size:iced::Pixels((radius*1.2).max(5.0)),horizontal_alignment:iced::alignment::Horizontal::Center,vertical_alignment:iced::alignment::Vertical::Center,..Default::default()});
+        }
         vec![f.into_geometry()]
     }
     fn update(&self,_:&mut (),event:canvas::Event,bounds:Rectangle,cursor:mouse::Cursor)->(canvas::event::Status,Option<Msg>){
@@ -33,5 +45,5 @@ impl canvas::Program<Msg> for BoardView {
     fn mouse_interaction(&self,_:&(),bounds:Rectangle,cursor:mouse::Cursor)->mouse::Interaction{let c=(bounds.width.min(bounds.height)-26.).max(1.)/N as f32;if cursor.position_in(bounds).and_then(|p|hit(p,c)).is_some_and(|p|self.legal.contains(&p)){mouse::Interaction::Pointer}else{mouse::Interaction::default()}}
 }
 fn hit(p:Point,c:f32)->Option<usize>{if p.x<26.||p.y<26.||p.x>=26.+N as f32*c||p.y>=26.+N as f32*c{return None}Some(((p.y-26.)/c) as usize*N+((p.x-26.)/c) as usize)}
-pub(super) fn view(game:&Game,b:Board,last:Option<usize>,cell:f32)->Element<'_,Msg>{let live=game.replay.is_none();let legal=if live&&!game.busy&&!game.done&&game.is_human_turn()&&!game.choosing(){(0..N*N).filter(|&p|engine::legal_for(&b,p,game.turn(),game.rule,game.no_center)).collect()}else{vec![]};let danger=if live&&game.heat{(0..N*N).filter(|&p|b[p]==0&&engine::danger(&b,p,3-game.turn(),game.rule)).collect()}else{vec![]};let size=26.+N as f32*cell;Canvas::new(BoardView{b,last,hint:if live{game.hint}else{None},win:if live{game.line.clone()}else{vec![]},danger,legal,light:game.light}).width(size).height(size).into()}
+pub(super) fn view(game:&Game,b:Board,last:Option<usize>,cell:f32)->Element<'_,Msg>{let live=game.replay.is_none();let legal=if live&&!game.busy&&!game.done&&game.is_human_turn()&&!game.choosing(){(0..N*N).filter(|&p|engine::legal_for(&b,p,game.turn(),game.rule,game.no_center)).collect()}else{vec![]};let danger=if live&&game.heat{(0..N*N).filter(|&p|b[p]==0&&engine::danger(&b,p,3-game.turn(),game.rule)).collect()}else{vec![]};let recommendation=game.replay.and_then(|(id,n)|game.deep.as_ref().filter(|(i,_)|*i==id).and_then(|(_,r)|r.rows.get(n)).and_then(Option::as_ref).map(|m|(m.pos,m.best)));let rating=game.replay.and_then(|(id,n)|n.checked_sub(1).and_then(|i|game.analysis.as_ref().filter(|(k,_)|*k==id).and_then(|(_,a)|a.rows.get(i))).map(|m|(m.pos,m.rating)));let size=26.+N as f32*cell;Canvas::new(BoardView{b,last,hint:if live{game.hint}else{None},win:if live{game.line.clone()}else{vec![]},danger,legal,light:game.light,recommendation,rating}).width(size).height(size).into()}
 #[cfg(test)]mod tests{use super::*;#[test]fn hit_edges(){assert_eq!(hit(Point::new(26.,26.),20.),Some(0));assert_eq!(hit(Point::new(325.,325.),20.),Some(224));assert_eq!(hit(Point::new(326.,26.),20.),None);}}

@@ -1,16 +1,21 @@
 [package]
 name = "caro-lab"
-version = "0.13.0"
+version = "0.14.3"
 edition = "2021"
 [dependencies]
 iced = { version = "0.13", features = ["tokio", "lazy", "canvas", "svg"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt", "time"] }
 chrono = "0.4"
+fs2 = "0.4.3"
 
 iced-design-framework = { path = "crates/iced-design-framework" }
 
+caro-core = { path = "crates/caro-core" }
+caro-engine = { path = "crates/caro-engine" }
+
 [workspace]
-members = ["crates/iced-design-framework"]
+members = ["crates/iced-design-framework", "crates/caro-core", "crates/caro-engine"]
 resolver = "2"

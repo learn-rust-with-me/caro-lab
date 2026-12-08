@@ -1,0 +1,56 @@
+//! Recoverable two-slot checkpoints; only human matches are persisted.
+use crate::{Game, engine::{self, Board, N, Rule}, analysis};
+use serde::{Serialize, Deserialize};
+use std::{io::{self, Write}, path::{Path, PathBuf}};
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Session {
+    pub match_id: String, pub moves: Vec<usize>, pub level: u8,
+    pub pvp: bool, pub human_first: bool, pub rule: String, pub no_center: bool,
+    pub limit: u64, pub remaining: [u64;2], pub swap: bool, pub phase: u8,
+    pub first_color: u8,
+}
+#[derive(Serialize, Deserialize)]
+struct Envelope { version: u32, generation: u64, session: Option<Session> }
+fn dir() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/session") }
+impl Session {
+    pub fn capture(g: &Game) -> Option<Self> {
+        if g.self_play || g.done || g.headless || g.history.is_empty() { return None; }
+        Some(Self { match_id:g.match_id.clone(), moves:g.history.clone(), level:g.level,
+            pvp:g.pvp, human_first:g.human_first, rule:g.rule_name().into(), no_center:g.no_center,
+            limit:g.limit, remaining:g.remaining, swap:g.swap, phase:g.phase, first_color:g.first_color })
+    }
+    fn validate(&self) -> Option<(Board,Rule)> {
+        let r=analysis::rule(&serde_json::json!({"rule":self.rule}))?;
+        if self.match_id.is_empty() || !(1..=3).contains(&self.level) || !(1..=2).contains(&self.first_color)
+            || ![0,300000,600000].contains(&self.limit) || self.remaining.iter().any(|&v|v>self.limit || (self.limit>0&&v==0))
+            || self.moves.is_empty() || self.moves.len()>=N*N {return None;}
+        let n=self.moves.len();
+        if self.swap { if r!=Rule::Exact || self.no_center || !caro_core::swap2::valid_phase(self.phase,n) {return None;} }
+        else if self.phase!=0 || self.first_color!=1 {return None;}
+        let mut b=[0;N*N]; for (i,&p) in self.moves.iter().enumerate(){let s=(i%2+1) as u8;if !engine::legal_for(&b,p,s,r,self.no_center){return None;}b[p]=s;if engine::win(&b,p,s,r){return None;}}
+        Some((b,r))
+    }
+    pub fn restore(self,g:&mut Game)->bool {
+        let Some((b,r))=self.validate() else{return false};
+        if g.records.iter().any(|v|v["match_id"].as_str()==Some(self.match_id.as_str())){return false;}
+        g.b=b;g.rule=r;g.match_id=self.match_id;g.history=self.moves;g.level=self.level;g.pvp=self.pvp;g.human_first=self.human_first;g.no_center=self.no_center;g.limit=self.limit;g.remaining=self.remaining;g.swap=self.swap;g.phase=self.phase;g.first_color=self.first_color;g.last_tick=std::time::Instant::now();true
+    }
+}
+fn read_slot(p:&Path)->Option<Envelope>{let e:Envelope=serde_json::from_slice(&std::fs::read(p).ok()?).ok()?;if e.version!=1 || e.session.as_ref().is_some_and(|s|s.validate().is_none()){return None;}Some(e)}
+fn latest(d:&Path)->Option<Envelope>{["slot0.json","slot1.json"].iter().filter_map(|n|read_slot(&d.join(n))).max_by_key(|e|e.generation)}
+pub fn load()->Option<Session>{latest(&dir())?.session}
+fn write_at(d:&Path,s:Option<Session>)->io::Result<()> {
+    std::fs::create_dir_all(d)?;
+    let generation=latest(d).map_or(1,|e|e.generation.saturating_add(1));
+    let dest=d.join(format!("slot{}.json",generation%2));
+    let tmp=d.join(format!("{}.tmp",crate::selfplay::id()));
+    let bytes=serde_json::to_vec(&Envelope{version:1,generation,session:s}).map_err(io::Error::other)?;
+    let result=(|| {let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp)?;f.write_all(&bytes)?;f.sync_all()?;drop(f);if dest.exists(){std::fs::remove_file(&dest)?;}std::fs::rename(&tmp,&dest)})();
+    if result.is_err(){let _=std::fs::remove_file(&tmp);}result
+}
+pub fn save(s:Option<Session>)->io::Result<()> {write_at(&dir(),s)}
+#[cfg(test)] mod tests {use super::*;
+fn sample()->Session{Session{match_id:"test".into(),moves:vec![112,113],level:3,pvp:false,human_first:true,rule:"Free".into(),no_center:false,limit:0,remaining:[0;2],swap:false,phase:0,first_color:1}}
+#[test]fn rejects_duplicate_and_out_of_range(){let mut s=sample();s.moves.push(112);assert!(s.validate().is_none());s.moves[2]=225;assert!(s.validate().is_none());}
+#[test]fn round_trip_and_corruption(){let d=std::env::temp_dir().join(crate::selfplay::id());let s=sample();write_at(&d,Some(s.clone())).unwrap();assert_eq!(latest(&d).unwrap().session,Some(s.clone()));write_at(&d,None).unwrap();assert!(latest(&d).unwrap().session.is_none());std::fs::write(d.join("slot0.json"),b"broken").unwrap();assert_eq!(latest(&d).unwrap().session,Some(s));std::fs::remove_dir_all(d).unwrap();}
+}
