@@ -149,7 +149,10 @@ fn shared_run_predicate_matches_frozen_rules() {
                     Rule::Blocked.wins_with_run(stones, blocked, side),
                     stones == 5 && !blocked
                 );
-                assert_eq!(Rule::Exact.wins_with_run(stones, blocked, side), stones == 5);
+                assert_eq!(
+                    Rule::Exact.wins_with_run(stones, blocked, side),
+                    stones == 5
+                );
                 let expected = if side == 1 { stones == 5 } else { stones >= 5 };
                 assert_eq!(Rule::Renju.wins_with_run(stones, blocked, side), expected);
             }
