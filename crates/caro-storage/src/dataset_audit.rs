@@ -37,6 +37,7 @@ pub struct AuditReport {
     pub missing_matches: u64,
     pub mismatched_history: u64,
     pub active_batch: bool,
+    pub active_run: Option<String>,
     pub invalid_journal: u64,
     pub journal_mismatch: u64,
     pub pending_projection: u64,
@@ -83,7 +84,7 @@ impl AuditReport {
                 "missing_matches":self.missing_matches,"mismatched_history":self.mismatched_history
             },
             "recovery":{
-                "active_batch":self.active_batch,"invalid_journal":self.invalid_journal,
+                "active_batch":self.active_batch,"active_run":self.active_run,"invalid_journal":self.invalid_journal,
                 "journal_mismatch":self.journal_mismatch,"pending_projection":self.pending_projection,
                 "active_prefix_moves":self.active_prefix_moves,"unresolved_moves":self.unresolved_moves,
                 "store_present":self.store_present,"store_errors":self.store_errors,
@@ -223,7 +224,7 @@ fn lookup(db:&Connection,kind:&str,id:&str,ply:i64)->io::Result<Option<Entry>> {
     ).optional().map_err(sql)?;
     row.map(|(day,payload,location)| Ok(Entry{day,value:parse(&payload)?,location})).transpose()
 }
-fn count_for(report:&mut AuditReport,kind:&str)->&mut RowCounts {
+fn count_for<'a>(report:&'a mut AuditReport,kind:&str)->&'a mut RowCounts {
     match kind {
         "history"=>&mut report.history,
         "moves"=>&mut report.moves,
@@ -355,7 +356,7 @@ fn scan_active(db:&Connection,root:&Path,report:&mut AuditReport)->io::Result<()
         if !seen_header {
             seen_header=true;
             header=v.as_ref().and_then(Active::header);
-            if header.is_none() { broken=true; }
+            if let Some(h)=&header { report.active_run=Some(h.run.clone()); } else { broken=true; }
         } else if let Some((event,kind))=v.as_ref().and_then(|event|
             header.as_mut()?.accept(event).map(|kind|(event,kind)))
         {
@@ -445,7 +446,8 @@ fn cross(db:&Connection,report:&mut AuditReport)->io::Result<()> {
                 }
                 None if v["reason"]!="no_legal_move"=>{
                     // Completed active batch match may still await projection.
-                    let pending=report.invalid_journal==0 && lookup(db,"journal_matches",&id,0)?
+                    let pending=(report.invalid_journal==0 && lookup(db,"journal_matches",&id,0)?
+                        .is_some_and(|e|e.value==v)) || lookup(db,"pending_store",&id,0)?
                         .is_some_and(|e|e.value==v);
                     if !pending {
                         report.missing_history+=1;
@@ -464,8 +466,9 @@ fn cross(db:&Connection,report:&mut AuditReport)->io::Result<()> {
             let v=parse(&row.get::<_,String>(1).map_err(sql)?)?;
             let loc:String=row.get(2).map_err(sql)?;
             if selfplay(&v) && lookup(db,"matches",&id,0)?.is_none() {
-                let pending=report.invalid_journal==0 && lookup(db,"journal_matches",&id,0)?
-                    .is_some_and(|e|same_match(&e.value,&v));
+                let pending=(report.invalid_journal==0 && lookup(db,"journal_matches",&id,0)?
+                    .is_some_and(|e|same_match(&e.value,&v))) || lookup(db,"pending_store",&id,0)?
+                    .is_some_and(|e|e.value==v);
                 if !pending {
                     report.missing_matches+=1;
                     report.note(format!("Missing self-play match {id}: {loc}"));
@@ -527,6 +530,25 @@ fn compare_active(db:&Connection,report:&mut AuditReport)->io::Result<()> {
             }
         }
     }
+    // The journal is authoritative for its active run in both directions.
+    // Projection-only events for that run are not a valid recovery prefix.
+    if let Some(run)=report.active_run.clone() {
+        let mut stmt=db.prepare("SELECT kind,id,ply,payload FROM records WHERE kind IN ('moves','matches') AND id LIKE ?1").map_err(sql)?;
+        let pattern=format!("{run}-%");
+        let mut rows=stmt.query([&pattern]).map_err(sql)?;
+        while let Some(row)=rows.next().map_err(sql)? {
+            let kind:String=row.get(0).map_err(sql)?;
+            let id:String=row.get(1).map_err(sql)?;
+            let ply:i64=row.get(2).map_err(sql)?;
+            let v=parse(&row.get::<_,String>(3).map_err(sql)?)?;
+            if v["batch_run"].as_str()!=Some(run.as_str()) { continue; }
+            let source=if kind=="moves" {"journal_moves"} else {"journal_matches"};
+            if lookup(db,source,&id,ply)?.is_none() {
+                report.journal_mismatch+=1;
+                report.note(format!("Projection without active journal event: {id} ply {ply}"));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -575,6 +597,9 @@ fn compare_store(db:&Connection,root:&Path,report:&mut AuditReport)->io::Result<
             if conflict!=0 || !(0..=1).contains(&projected) {
                 report.store_errors+=1;report.note(format!("Conflicting commit {id}"));
             }
+            if projected==0 && conflict==0 {
+                insert(db,"pending_store",&v,day.as_deref().unwrap_or(""),"SQLite pending commit")?;
+            }
             match lookup(db,"history",&id,0)? {
                 Some(e) if e.value!=v || day.as_deref().is_some_and(|d|e.day!=d)=>{
                     report.store_errors+=1;report.note(format!("Commit/history mismatch {id}"));
@@ -619,8 +644,8 @@ pub fn audit(root:&Path)->io::Result<AuditReport> {
         tx.commit().map_err(sql)?;
     }
     compare_active(&db,&mut report)?;
-    cross(&db,&mut report)?;
     compare_store(&db,root,&mut report)?;
+    cross(&db,&mut report)?;
     Ok(report)
 }
 
@@ -722,6 +747,16 @@ mod tests {
         let r=audit(&d.0).unwrap();assert_eq!(r.journal_mismatch,1);assert!(r.has_errors());
     }
     #[test]
+    fn projection_ahead_of_active_journal_is_detected() {
+        let d=root();let mut v=active(&d.0);
+        put(&d.0,"selfplay/2026-12-08/moves.jsonl",&v);
+        v["ply"]=json!(2);v["side"]=json!(2);v["pos"]=json!(113);
+        put(&d.0,"selfplay/2026-12-08/moves.jsonl",&v);
+        let r=audit(&d.0).unwrap();
+        assert_eq!(r.journal_mismatch,1);
+        assert!(r.has_errors());
+    }
+    #[test]
     fn invalid_journal_is_not_repaired_by_audit() {
         let d=root();let _=active(&d.0);
         use std::io::Write;
@@ -751,6 +786,7 @@ mod tests {
         // No projected match is expected yet, but the history projection may
         // already exist. This must never be reported as training-ready.
         let r=audit(&d.0).unwrap();assert_eq!(r.pending_commits,1);assert!(r.has_pending());
+        assert!(!r.has_errors(),"{r:?}");
         assert!(!d.0.join("selfplay/2026-12-09/matches.jsonl").exists());
     }
     #[test]
