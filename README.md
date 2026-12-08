@@ -1,6 +1,6 @@
-# CARO LAB — V14.37 release candidate (0.14.37-rc.1)
+# CARO LAB — V14.37 (0.14.37)
 
-**Current status:** V14.37 Phases 1–5 baseline CI verified on Windows/Linux at commit d364e7c (run 48022817312). This candidate adds bounded journal recovery, evidence retention, and an automatic extended acceptance run. Strict source quality and new candidate CI are not yet verified. Do not treat this as a production release.
+**Current status:** RC1 automated acceptance passed 12/12 jobs in run 48041305674. Version 0.14.37 is prepared for final exact-version CI, not yet published. Personal Windows target-machine UAT is waived by the project owner; hosted Windows/Linux checks remain required. See the release gate record for limitations.
 
 - [Final acceptance checklist](docs/V14-37-FINAL-ACCEPTANCE.md)
 - [Draft V14.37 release notes and upgrade instructions](docs/V14-37-RELEASE-NOTES.md)

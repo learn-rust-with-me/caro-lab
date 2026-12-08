@@ -61,3 +61,7 @@ Before release, obtain exact-commit evidence, resolve blockers, bump RC
 version to 0.14.37, update local lockfile package version and rerun required
 checks. Record release notes and artifact checksums. Keep master intact until
 review and explicit merge/release authorization.
+
+## Stable version preparation — 2026-12-08
+
+RC1 exact commit 5ff7e7fbbb0472e4eba1ebad64345875e647a09b passed all 12 jobs in run 48041305674, including six automated UAT profiles. The project owner explicitly requested skipping personal Windows target-machine testing. Record this as a waiver, not a pass; hosted Windows/Linux gates remain mandatory. Target 8 GiB and real user-data migration remain unverified; no claim of full durability or target compatibility. Root package and its local lock entry are promoted to 0.14.37 only. Final exact-version CI must pass before merge/release. No publication or merge performed.

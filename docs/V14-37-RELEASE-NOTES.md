@@ -1,6 +1,6 @@
 # CARO LAB V14.37 — draft release notes
 
-Status: release candidate 0.14.37-rc.1, not yet released.
+Status: version 0.14.37 prepared; final exact-version CI pending. Not yet published.
 
 ## Storage & recovery
 - SQLite authoritative completed-match commits, idempotent daily JSONL
@@ -35,12 +35,14 @@ CLI examples:
     cargo run --locked --example data_maintenance
 
 ## Known limitations
-Synthetic tests do not establish engine strength, real 1000-game throughput,
-or full power-loss durability. Observed move/session projection is not atomic.
-Physical disk-full, arbitrary torn projections, archived journal/worker
-full audit, Windows directory metadata durability, GUI runtime, 8 GiB hardware
-acceptance, strict source quality and later game-rule/architecture milestones
-remain open. Backup hashes establish byte integrity, not authenticity.
+RC1 run 48041305674 passed 12/12 jobs, including actual engine 100/100/1000 games,
+strict source, synthetic migration/rollback and independent binary hashes.
+Hosted Windows is not target-machine 8 GiB certification. Personal Windows UAT
+is waived by owner request (2026-12-08), not passed. Real user-data migration
+and old-version runtime compatibility remain unverified. Observed move/session
+projection is not atomic. Physical disk-full, arbitrary power loss, archived
+journal/worker full audit and Windows directory metadata durability remain
+outside proven coverage. Binaries are unsigned; hashes do not prove authenticity.
 No autonomous training or unbeatable bot claim.
 
 See V14-37-FINAL-ACCEPTANCE.md for exact-commit gate requirements.

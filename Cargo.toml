@@ -1,6 +1,6 @@
 [package]
 name = "caro-lab"
-version = "0.14.37-rc.1"
+version = "0.14.37"
 edition = "2021"
 [dependencies]
 iced = { version = "0.13", features = ["tokio", "lazy", "canvas", "svg"] }
