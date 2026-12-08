@@ -7,6 +7,7 @@
 - [Phase 4 maintenance and export](docs/V14-37-STORAGE-PHASE-4.md)
 - [Phase 5 crash/stress tests](docs/V14-37-STORAGE-PHASE-5.md)
 - [Portable binaries and checksum verification](docs/V14-37-PORTABLE-RELEASE.md)
+- [Windows UAT, real engine stress, and migration rehearsal](docs/V14-37-WINDOWS-UAT.md)
 
 The sections below retain earlier milestone history; their old version, implementation and verification statements are historical, not the current acceptance status.
 

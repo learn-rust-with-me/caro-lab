@@ -252,3 +252,131 @@ jobs:
           path: reports/release-verification/
           if-no-files-found: error
           retention-days: 30
+
+  uat_migration:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: UAT tool regression and synthetic legacy migration/rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/uat_v14_37.py self-test
+          python scripts/uat_v14_37.py migration --out reports/uat
+      - name: Upload migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uat-migration-${{ matrix.os }}-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat/evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  uat_real_engine:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - games: 100
+            workers: 1
+            deadline: 1800
+          - games: 100
+            workers: 2
+            deadline: 1800
+          - games: 1000
+            workers: 2
+            deadline: 7200
+    runs-on: windows-2022
+    timeout-minutes: 165
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run actual engine with audited dataset and resource samples
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/uat_v14_37.py stress --games ${{ matrix.games }} --workers ${{ matrix.workers }} --deadline ${{ matrix.deadline }} --out reports/uat
+      - name: Upload actual-engine stress evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uat-engine-${{ matrix.games }}-${{ matrix.workers }}-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat/evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  uat_windows_package:
+    # Hosted Windows CLI smoke. Interactive desktop/UAT belongs on target PC.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    needs: verify_release_packages
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-x86_64-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat-input/package
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-verification-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat-input/verification
+      - name: Validate and smoke-test exact downloaded Windows binary
+        shell: pwsh
+        run: |
+          python scripts/uat_v14_37.py windows --package reports/uat-input/package --verification reports/uat-input/verification/windows.json --out reports/uat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows package UAT evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uat-windows-package-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat/evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  uat_automated_review:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    needs: [uat_migration, uat_real_engine, uat_windows_package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: uat-*-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat-input
+          merge-multiple: false
+      - name: Validate all six exact-source UAT evidence profiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/uat_v14_37.py review --inputs reports/uat-input --out reports/uat
+      - name: Upload automated acceptance summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uat-review-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/uat/evidence/
+          if-no-files-found: error
+          retention-days: 30
