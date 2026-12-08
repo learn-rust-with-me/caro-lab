@@ -10,3 +10,9 @@ Manual adaptation of UI UX Pro Max public workflow; CLI unavailable (DNS).
 - No fake progress indicators; headless runner shows actual status.
 - Desktop target 1440x900; small-window layout not yet validated.
 - Preserve engine, opening book, paired matches, daily JSONL files.
+
+## V8 layout
+- Wide: settings and move log side by side; compact: stacked right rail.
+- Board cells scale with available window dimensions (18–55 logical px).
+- Toolbar fixed height 42 logical px; selected and disabled controls differentiated.
+- Manual QA required at 1440x900, 1280x800 and 1024x768, including replay and self-play.

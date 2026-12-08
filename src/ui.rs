@@ -5,3 +5,11 @@ pub fn theme()->Theme { Theme::custom("Caro Studio".into(),Palette{background:Co
 pub fn muted<'a>(label:impl ToString)->text::Text<'a>{text(label.to_string()).size(13).color(Color::from_rgb8(155,174,196))}
 pub fn panel<'a,M:'a>(content:impl Into<Element<'a,M>>)->container::Container<'a,M>{container(content).padding(14).style(|_|container::Style{background:Some(Color::from_rgb8(20,30,45).into()),border:Border{radius:10.0.into(),width:1.,color:Color::from_rgb8(44,60,80)},..Default::default()})}
 pub fn nav<'a,M:Clone+'a>(label:&'a str,selected:bool)->button::Button<'a,M>{button(text(label).size(15)).width(Length::Fill).padding(11).style(move|_,status|button::Style{background:Some(if selected{Color::from_rgb8(18,88,83)}else if status==button::Status::Hovered{Color::from_rgb8(42,57,76)}else{Color::from_rgb8(20,30,45)}.into()),text_color:Color::from_rgb8(232,239,247),border:Border{radius:8.0.into(),..Default::default()},..Default::default()})}
+
+pub fn control<'a,M:Clone+'a>(label:impl ToString, selected:bool)->button::Button<'a,M>{
+    button(text(label.to_string()).size(14)).padding([9,12]).style(move|_,status|{
+        let disabled=status==button::Status::Disabled;
+        let bg=if disabled{Color::from_rgb8(25,35,49)}else if selected{Color::from_rgb8(17,91,84)}else if status==button::Status::Hovered{Color::from_rgb8(47,63,82)}else{Color::from_rgb8(32,45,62)};
+        button::Style{background:Some(bg.into()),text_color:if disabled{Color::from_rgb8(110,126,145)}else{Color::from_rgb8(232,239,247)},border:Border{radius:7.0.into(),width:1.,color:if selected&&!disabled{Color::from_rgb8(45,212,191)}else{Color::from_rgb8(55,72,92)}},..Default::default()}
+    })
+}
