@@ -41,7 +41,7 @@ def distinctStones (xs : List (List Nat)) : List (List Nat) :=
 
 def fourPatterns (b : Board) (p : Nat) (d : Int × Int) : List (List Nat × Nat) :=
   ((windowsThrough p d 5).filterMap (pattern b 4)).filter fun entry =>
-    runAt (b.set! entry.2 1) p d == 5
+    runAt (b.setIfInBounds entry.2 1) p d == 5
 
 def fourCount (b : Board) (p : Nat) : Nat :=
   (distinctStones (directions.flatMap fun d =>
@@ -52,7 +52,7 @@ def fourCount (b : Board) (p : Nat) : Nat :=
 def threeCandidates (b : Board) (p : Nat) : List (List Nat × Nat) :=
   directions.flatMap fun d =>
     ((windowsThrough p d 4).filterMap (pattern b 3)).filter fun entry =>
-      let c := b.set! entry.2 1
+      let c := b.setIfInBounds entry.2 1
       !(winsAt c entry.2 .x .renju) &&
       runAt c p d == 4 &&
       decide (2 ≤ (fourPatterns c p d).length)
@@ -64,7 +64,7 @@ def blackLegalFuel : Nat → Board → Nat → Bool
   | fuel + 1, b, p =>
     if !(basicLegal b p false) then false
     else
-      let c := b.set! p 1
+      let c := b.setIfInBounds p 1
       if winsAt c p .x .renju then true
       else if overlineAt c p then false
       else if 2 ≤ fourCount c p then false
@@ -88,22 +88,22 @@ theorem renju_zero_invalid (b : Board) (p : Nat) (nc : Bool) :
 
 theorem black_exact_priority (fuel : Nat) (b : Board) (p : Nat)
     (hl : basicLegal b p false = true)
-    (hw : winsAt (b.set! p 1) p .x .renju = true) :
+    (hw : winsAt (b.setIfInBounds p 1) p .x .renju = true) :
     blackLegalFuel (fuel + 1) b p = true := by
   simp [blackLegalFuel, hl, hw]
 
 theorem black_overline_rejected (fuel : Nat) (b : Board) (p : Nat)
     (hl : basicLegal b p false = true)
-    (hw : winsAt (b.set! p 1) p .x .renju = false)
-    (ho : overlineAt (b.set! p 1) p = true) :
+    (hw : winsAt (b.setIfInBounds p 1) p .x .renju = false)
+    (ho : overlineAt (b.setIfInBounds p 1) p = true) :
     blackLegalFuel (fuel + 1) b p = false := by
   simp [blackLegalFuel, hl, hw, ho]
 
 theorem black_double_four_rejected (fuel : Nat) (b : Board) (p : Nat)
     (hl : basicLegal b p false = true)
-    (hw : winsAt (b.set! p 1) p .x .renju = false)
-    (ho : overlineAt (b.set! p 1) p = false)
-    (hf : 2 ≤ fourCount (b.set! p 1) p) :
+    (hw : winsAt (b.setIfInBounds p 1) p .x .renju = false)
+    (ho : overlineAt (b.setIfInBounds p 1) p = false)
+    (hf : 2 ≤ fourCount (b.setIfInBounds p 1) p) :
     blackLegalFuel (fuel + 1) b p = false := by
   simp [blackLegalFuel, hl, hw, ho, hf]
 

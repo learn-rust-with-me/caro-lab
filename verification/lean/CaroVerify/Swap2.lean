@@ -47,8 +47,7 @@ theorem extra_placement_valid (ply : Nat) (h₁ : 3 ≤ ply) (h₂ : ply < 5) :
 theorem actor_range (phase side firstColor : Nat) :
     actor phase side firstColor = 1 ∨ actor phase side firstColor = 2 := by
   unfold actor
-  split <;> simp
-  split <;> simp
+  split <;> simp <;> exact Classical.em _
 
 theorem invalid_choice (phase color : Nat) (h₁ : color ≠ 1) (h₂ : color ≠ 2) :
     chooseColor phase color = none := by
