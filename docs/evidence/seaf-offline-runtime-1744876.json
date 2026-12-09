@@ -1,0 +1,29 @@
+{
+  "run_id": 48270878549,
+  "artifact_id": 16266218304,
+  "zip_sha256": "a3dcf9e42bfd7ef719126c5796333c8b649596eef62266b88aec22e7716bab5a",
+  "report": {
+    "schema": "seaf-offline-runtime-uat/1",
+    "source_commit": "17448762ed07d0f99552062cb90d3a7a89cf682b",
+    "status": "passed",
+    "synthetic": true,
+    "cases": [
+      "evolution_process_reopen_reject_and_unchanged_export",
+      "sdk_process_reopen_per_app_and_duplicate_rejection",
+      "signed_unhealthy_trial_rollback_reopen_and_replay_rejection",
+      "signed_healthy_trial_promotion_and_stale_signature_rejection"
+    ],
+    "podman_preflight": {
+      "podman_installed": true,
+      "reviewed_image_provided": false,
+      "rootless_cgroup_v2": false
+    },
+    "live_provider_uat": false,
+    "sandbox_uat": false,
+    "real_power_loss_uat": false,
+    "real_app_deployment_uat": false,
+    "independent_review_complete": false,
+    "production_changed": false,
+    "release_eligible": false
+  }
+}
