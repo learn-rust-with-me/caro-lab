@@ -89,3 +89,13 @@ reply with a bounded VCF search; independently validate the complete AND
 certificate. Test crossing threes, missing/duplicate replies, counterwins,
 horizon and budget exhaustion. Run five archived late positions with a
 4000-node per-root cap and save exact report in matchup CI.
+
+## Mixed forcing-prefix implementation
+
+Reuse the independent VCF and quiet AND verifiers. Retain one quiet
+allowance during forcing recursion, consume it on a complete AND node,
+and use VCF-only descendants. Share a finite per-root work budget and
+clear caches at root exit. Test a forcing-prefix then quiet witness,
+invalid forced/AND replies, counterwins, horizon and budget exhaustion.
+Retain two archived reports in matchup CI; measure proactive ordering
+as a separate Rust experiment rather than automatically promoting policy.

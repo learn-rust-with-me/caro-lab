@@ -125,3 +125,11 @@ quiet attack followed by VCF. Require complete legal defender coverage,
 independent certificate verification, explicit counterwin rejection,
 finite per-root budget and a distinct budget_unknown state. No safety
 claim from negative results; no production engine policy or data changes.
+
+## Mixed forcing-prefix VCT extension
+
+Allow the single quiet attack after a forcing prefix, then require a
+verified VCF continuation for every legal defense. Preserve horizon and
+counterwin checks and exact AND coverage; bound shared work and caches.
+Audit archived turns 26–46 at nine opponent plies in two intervals.
+Do not infer safety from negative results or change the default engine.

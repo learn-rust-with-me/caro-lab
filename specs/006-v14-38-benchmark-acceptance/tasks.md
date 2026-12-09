@@ -85,7 +85,7 @@ acceptance, versioned RC or release authorization.
 - [x] T031 Run five self-tests and local nine-ply audit (22 positions,
   4378 legal roots, 3477 positive certificates; all checked).
 - [x] T032 Wire existing matchup CI and archive certificate report.
-- [ ] T033 Verify auditor job and report on new exact-head CI.
+- [x] T033 Verify auditor job and report on new exact-head CI.
 - [ ] T034 Investigate earlier quiet/VCT alternatives; no safe move or
   first avoidable loss is established by negative VCF results.
 
@@ -109,3 +109,21 @@ later SHAs remains separate.
 
 T034 is partially investigated, not closed. No first avoidable loss or
 safe alternative established. No GUI/8 GiB acceptance, version or release.
+
+### Mixed VCF/VCT addendum
+
+T033 verified on f7523a6 (run 48250961055, matchup artifact 16259407931):
+local and CI archived VCF report bytes match. T038 remains pending on
+its exact selective VCT source. T039 investigated by T040–T042 below;
+no new positive witness found, broader cause remains unestablished.
+- [x] T040 Implement mixed forcing-prefix/one-quiet certificate search.
+- [x] T041 Execute four local tests and both nine-ply archived audits
+  (2090 roots, 2056 VCF refutations, 34 mixed roots, no new refutations
+  or budget exhaustion).
+- [x] T042 Add mixed tests and report generation to matchup CI.
+- [ ] T043 Verify exact-head CI and both report bytes.
+- [ ] T044 Design bounded proactive ordering experiment and compare
+  against current Expert II before changing its default behavior.
+
+No safety claim from unrefuted roots. T029/T034 causal analysis remains
+open; no GUI/8 GiB acceptance, release or merge.

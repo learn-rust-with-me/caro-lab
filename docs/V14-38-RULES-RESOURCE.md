@@ -527,3 +527,63 @@ continuations, earlier positions and proactive evaluation. Do not infer
 an identified first mistake or improved playing strength. CI runs the
 four tests and exact report in the existing matchup job. All new
 candidate gates and manual device acceptance remain required.
+
+### Mixed forcing-prefix / selective VCT diagnostic — 2026-12-09
+
+The archived VCF run 48250961055, matchup job 148127587858, passed the
+five VCF tests and reproduced the report on f7523a6. Downloaded artifact
+16259407931; recomputed archive SHA-256
+`c6713fe2b3c28bcf23902550305e8fa31c660245eaa2400da67fda7c83bda6ec`.
+Its archived-free-vcf.json bytes exactly match the local report, SHA-256
+`baae075be098ea6f3003ba2e5f6e184210d0a8176441339bb743f43fc68fc264`.
+22 positions, 4378 legal roots, 3477 positive witnesses, 34091 cache
+misses. T033 closed for that exact report. Other hosted gates on f7523a6
+were pending at review. The earlier formatting repair 672cbe1 passed
+all hosted gates including independent pre-RC verification in run
+48249946917. No GUI/device or release acceptance.
+
+Add scripts/audit_expert_mixed.py. Retain one quiet-attack allowance
+through an arbitrary forcing prefix within the selected horizon. At the
+quiet AND node, require a VCF continuation for every legal defense,
+including counterattack. Reuse the independent geometric verifier and
+reject altered forced replies, incomplete/duplicate defense sets,
+counterwins and horizon violations. Per-root work cap combines mixed
+and VCF cache misses and selected candidate/reply visits; it is not an
+exact CPU-instruction or time cap. Exhausted searches are unknown.
+Caches are bounded and explicitly cleared after each root. No production
+engine calls, game writes or automatic policy changes.
+
+Four local Python tests passed, including an explicit forcing-prefix
+then quiet AND certificate. Nine opponent plies, 12000 work units per
+root. Two local archived audits (26–36 and 38–46) cover 11 positions,
+2090 legal roots and 2056 positive VCF refutations; all remaining 34
+roots were checked using mixed search, zero additional refutations and
+zero budget exhaustion. Historical choices remained unrefuted.
+Early report: 3087 baseline cache misses, 7081 mixed work units, SHA-256
+`21a6f96b3908e940b040452e7d5e22cf0fb1db839e835ba6e2290acbded212e0`.
+Late report: 10633 baseline cache misses, 5028 mixed work units, SHA-256
+`401815fb9a6b16be35914f6df14cae1f544848cf06e8c81e204d621592c37d7f`.
+Fixture hash remains
+`1024babda40c7d103c09f1975950e0bb1b222c656b91d51dd0432760400aa3e1`.
+
+| Expert ply | Legal | VCF-refuted | Mixed-refuted | Unrefuted |
+|---:|---:|---:|---:|---:|
+| 26 | 200 | 199 | 0 | 1 |
+| 28 | 198 | 197 | 0 | 1 |
+| 30 | 196 | 195 | 0 | 1 |
+| 32 | 194 | 187 | 0 | 7 |
+| 34 | 192 | 187 | 0 | 5 |
+| 36 | 190 | 189 | 0 | 1 |
+| 38 | 188 | 187 | 0 | 1 |
+| 40 | 186 | 180 | 0 | 6 |
+| 42 | 184 | 179 | 0 | 5 |
+| 44 | 182 | 178 | 0 | 4 |
+| 46 | 180 | 178 | 0 | 2 |
+
+The mixed diagnostic is selective, Free-only, at most one quiet move.
+Unrefuted does not prove safety or identify the first avoidable loss.
+No additional evidence of a tactical mistake within the measured
+scope. Next prioritize an explicitly bounded proactive threat ordering
+experiment in Rust, compare against Expert II without changing the
+default policy until measured, and retain tactical regression gates.
+No strength improvement, release, version change, CPU quota or merge.

@@ -125,3 +125,13 @@ quiet attack followed by VCF against every legal defender reply. Preserve
 all certificates and distinguish VCF-refuted, VCT-refuted, unrefuted and
 budget_unknown. This restricted Free diagnostic does not prove safety or
 cover quiet moves after a forcing prefix. Do not treat it as GUI grading.
+
+## Mixed forcing-prefix VCT audit
+
+Run `python scripts/audit_expert_mixed.py self-test`, then run
+`python scripts/audit_expert_mixed.py analyze --plies 9 --start 26 --end 36 --work-limit 12000 --out reports/archived-free-mixed-early.json`
+and repeat with `--start 38 --end 46 --out reports/archived-free-mixed-late.json`.
+Use fresh output paths. Independent geometric certificates cover the
+forcing prefix and every legal reply to the one quiet attack. Work
+budget exhaustion is unknown; an unrefuted result is not a safety proof.
+This is diagnostic evidence only, not production engine or GUI UAT.
