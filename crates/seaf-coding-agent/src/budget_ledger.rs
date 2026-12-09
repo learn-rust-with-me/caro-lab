@@ -131,7 +131,7 @@ impl Ledger {
 
     pub fn status(&self)->Value{
         json!({"schema":"seaf-budget-ledger/1","limit":self.limit,"remaining":self.remaining,
-            "pending":self.pending,"frozen":self.frozen,"can_reserve":self.pending.is_none()&&!self.frozen&&self.next+1<MAX_EVENTS,
+            "pending":self.pending,"frozen":self.frozen,"can_reserve":self.pending.is_none()&&!self.frozen&&self.remaining.valid_limit()&&self.next+1<MAX_EVENTS,
             "event_count":self.next,"head_sha256":self.head,"billing_cap_guaranteed":false})
     }
 

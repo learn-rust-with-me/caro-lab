@@ -1,6 +1,6 @@
 //! SEAF v0.8: host-confirmed, review-only sandbox evidence. Rootless Linux only
 //! for execution. No Git writes, promotion, release, or general command API.
-mod staging;
+pub(crate) mod staging;
 #[cfg(target_os = "linux")]
 mod podman;
 
