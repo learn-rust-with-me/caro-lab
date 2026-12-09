@@ -20,10 +20,10 @@ read -r m < /sys/fs/cgroup/memory.max
 read -r swap < /sys/fs/cgroup/memory.swap.max
 read -r p < /sys/fs/cgroup/pids.max
 read -r quota period < /sys/fs/cgroup/cpu.max
-[ "$m" -gt 0 ] && [ "$m" -le "$mem" ]
-[ "$swap" -ge 0 ] && [ "$swap" -le 67108864 ]
-[ "$p" -gt 0 ] && [ "$p" -le "$pids" ]
-[ "$quota" -gt 0 ] && [ "$period" -gt 0 ] && [ "$quota" -le "$((cpus * period))" ]
+[ "$m" -gt 0 ] && [ "$m" -le "$mem" ] || exit 90
+[ "$swap" -ge 0 ] && [ "$swap" -le 67108864 ] || exit 90
+[ "$p" -gt 0 ] && [ "$p" -le "$pids" ] || exit 90
+[ "$quota" -gt 0 ] && [ "$period" -gt 0 ] && [ "$quota" -le "$((cpus * period))" ] || exit 90
 awk '$2=="/" && $4 ~ /(^|,)ro(,|$)/ {ok=1} END {exit !ok}' /proc/mounts
 awk '$2=="/input" && $4 ~ /(^|,)ro(,|$)/ {ok=1} END {exit !ok}' /proc/mounts
 for nic in /sys/class/net/*; do
@@ -103,7 +103,7 @@ fn args(config: &Config, input: &Path, name: &str, step: Step) -> Result<Vec<Str
     let fixed = [
         "run", "--rm", "--pull=never", "--network=none", "--userns=keep-id",
         "--read-only", "--read-only-tmpfs=false", "--cap-drop=all",
-        "--security-opt=no-new-privileges", "--cgroupns=private", "--pid=private",
+        "--security-opt=no-new-privileges", "--cgroups=enabled", "--cgroupns=private", "--pid=private",
         "--ipc=private", "--uts=private", "--http-proxy=false", "--env-host=false",
         "--image-volume=ignore", "--no-healthcheck", "--systemd=false", "--log-driver=none",
         "--ulimit=core=0:0", "--ulimit=nofile=1024:1024",
@@ -166,5 +166,6 @@ mod tests {
         assert!(args(&c, Path::new("/tmp/a:/host"), "seaf-test", Step::Test).is_err());
         assert!(SCRIPT.contains("cargo test --locked --offline"));
         assert!(SCRIPT.contains("memory.max"));
+        assert_eq!(SCRIPT.matches("|| exit 90").count(), 4);
     }
 }
