@@ -1,0 +1,42 @@
+# Temporary evidence-only job for a reviewed consolidation branch.
+# It never pushes or opens a PR. Remove after the formatting proposal is applied.
+name: SEAF consolidation format proposal
+on:
+  push:
+    branches: ['feat/seaf-consolidation']
+    paths:
+      - '**/*.rs'
+      - 'scripts/seaf-format-evidence.py'
+      - '.github/workflows/seaf-format-proposal.yml'
+permissions:
+  contents: read
+jobs:
+  proposal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install reviewed formatting toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt
+      - name: Produce mechanical formatting proposal
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          cargo +1.100.1 fmt --all
+          git diff --check
+          git diff --stat
+          git diff --binary HEAD -- '*.rs' > "$RUNNER_TEMP/seaf-rustfmt.patch"
+          python3 scripts/seaf-format-evidence.py
+      - name: Preserve formatting patch as review evidence
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: seaf-format-${{ github.sha }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seaf-rustfmt.patch
+          if-no-files-found: error
+          retention-days: 14
