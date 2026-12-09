@@ -294,10 +294,7 @@ impl Pool {
                     "Missing scheduled match",
                 ));
             }
-            match self
-                .results
-                .recv_timeout(Duration::from_millis(50))
-            {
+            match self.results.recv_timeout(Duration::from_millis(50)) {
                 Ok((worker, idx, game)) => {
                     if worker >= self.jobs.len()
                         || self.idle.contains(&worker)
