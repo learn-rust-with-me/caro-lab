@@ -1,6 +1,5 @@
 //! Recoverable two-slot checkpoints; human and observed bot matches are persisted.
 use crate::{
-    analysis,
     engine::{self, Board, Rule, N},
     Game,
 };
@@ -67,7 +66,7 @@ impl Session {
         })
     }
     fn validate(&self) -> Option<(Board, Rule)> {
-        let r = analysis::rule(&serde_json::json!({"rule":self.rule}))?;
+        let r = caro_core::parse_rule(&self.rule)?;
         if self.match_id.is_empty()
             || !(1..=3).contains(&self.level)
             || !(1..=2).contains(&self.first_color)

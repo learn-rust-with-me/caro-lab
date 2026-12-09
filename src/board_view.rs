@@ -12,8 +12,6 @@ struct BoardView {
     danger: Vec<usize>,
     legal: Vec<usize>,
     light: bool,
-    recommendation: Option<(usize, usize)>,
-    rating: Option<(usize, iced_design_framework::rating::Rating)>,
 }
 impl canvas::Program<Msg> for BoardView {
     type State = ();
@@ -149,50 +147,6 @@ impl canvas::Program<Msg> for BoardView {
                 }
             }
         }
-        if let Some((from, to)) = self
-            .recommendation
-            .filter(|(a, b)| a != b && *a < N * N && *b < N * N)
-        {
-            let point = |p: usize| {
-                Point::new(
-                    26. + (p % N) as f32 * c + c / 2.,
-                    26. + (p / N) as f32 * c + c / 2.,
-                )
-            };
-            let a = point(from);
-            let b = point(to);
-            let dx = b.x - a.x;
-            let dy = b.y - a.y;
-            let len = (dx * dx + dy * dy).sqrt();
-            let ux = dx / len;
-            let uy = dy / len;
-            let d = c * 0.25;
-            let stroke = Stroke::default()
-                .with_color(Color::from_rgb8(34, 197, 94))
-                .with_width(2.5);
-            f.stroke(&Path::line(a, b), stroke);
-            for sign in [-1., 1.] {
-                f.stroke(
-                    &Path::line(
-                        b,
-                        Point::new(
-                            b.x - d * ux + sign * d * uy * 0.6,
-                            b.y - d * uy - sign * d * ux * 0.6,
-                        ),
-                    ),
-                    stroke,
-                );
-            }
-        }
-        if let Some((p, rating)) = self.rating.filter(|(p, _)| *p < N * N && c >= 12.) {
-            let (_, color) = rating.badge();
-            let radius = (c * 0.22).min(10.0);
-            let center = Point::new(
-                26. + (p % N) as f32 * c + c - radius - 1.,
-                26. + (p / N) as f32 * c + radius + 1.,
-            );
-            draw_rating(&mut f, center, radius, rating, color);
-        }
         vec![f.into_geometry()]
     }
     fn update(
@@ -232,125 +186,6 @@ impl canvas::Program<Msg> for BoardView {
         }
     }
 }
-// Font-independent geometry for all ten rating badges.
-fn draw_rating(
-    f: &mut Frame,
-    center: Point,
-    r: f32,
-    rating: iced_design_framework::rating::Rating,
-    color: Color,
-) {
-    use iced_design_framework::rating::Rating::*;
-    f.fill(&Path::circle(center, r), color);
-    let point = |x: f32, y: f32| Point::new(center.x + x * r, center.y + y * r);
-    let stroke = Stroke::default()
-        .with_color(Color::WHITE)
-        .with_width((r * 0.19).max(0.8));
-    let line = |f: &mut Frame, a: (f32, f32), b: (f32, f32)| {
-        f.stroke(&Path::line(point(a.0, a.1), point(b.0, b.1)), stroke)
-    };
-    let poly = |f: &mut Frame, pts: &[(f32, f32)]| {
-        for pair in pts.windows(2) {
-            line(f, pair[0], pair[1]);
-        }
-    };
-    let dot = |f: &mut Frame, x: f32| f.fill(&Path::circle(point(x, 0.57), r * 0.10), Color::WHITE);
-    let bang = |f: &mut Frame, x: f32| {
-        line(f, (x, -0.62), (x, 0.18));
-        dot(f, x);
-    };
-    let question = |f: &mut Frame, x: f32, w: f32| {
-        poly(
-            f,
-            &[
-                (x - w, -0.36),
-                (x - w * 0.65, -0.58),
-                (x + w * 0.65, -0.58),
-                (x + w, -0.36),
-                (x + w * 0.7, -0.10),
-                (x, 0.12),
-                (x, 0.26),
-            ],
-        );
-        dot(f, x);
-    };
-    match rating {
-        Best => {
-            let star = Path::new(|p| {
-                for i in 0..10 {
-                    let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.;
-                    let d = if i % 2 == 0 { 0.82 } else { 0.36 };
-                    let q = point(a.cos() * d, a.sin() * d);
-                    if i == 0 {
-                        p.move_to(q);
-                    } else {
-                        p.line_to(q);
-                    }
-                }
-                p.close();
-            });
-            f.fill(&star, Color::WHITE);
-        }
-        Good => poly(f, &[(-0.60, 0.), (-0.18, 0.40), (0.61, -0.40)]),
-        Excellent => {
-            poly(
-                f,
-                &[
-                    (-0.64, 0.58),
-                    (-0.64, -0.12),
-                    (-0.36, -0.12),
-                    (-0.36, 0.58),
-                    (-0.64, 0.58),
-                ],
-            );
-            poly(
-                f,
-                &[
-                    (-0.36, -0.12),
-                    (-0.05, -0.66),
-                    (0.15, -0.66),
-                    (0.15, -0.17),
-                    (0.61, -0.17),
-                    (0.48, 0.58),
-                    (-0.36, 0.58),
-                ],
-            );
-        }
-        Book => {
-            poly(
-                f,
-                &[
-                    (0., -0.42),
-                    (-0.65, -0.58),
-                    (-0.65, 0.47),
-                    (0., 0.62),
-                    (0.65, 0.47),
-                    (0.65, -0.58),
-                    (0., -0.42),
-                    (0., 0.62),
-                ],
-            );
-        }
-        Miss => {
-            line(f, (-0.48, -0.48), (0.48, 0.48));
-            line(f, (-0.48, 0.48), (0.48, -0.48));
-        }
-        Brilliant => {
-            bang(f, -0.27);
-            bang(f, 0.27);
-        }
-        Great => bang(f, 0.),
-        Mistake => question(f, 0., 0.42),
-        Blunder => {
-            question(f, -0.34, 0.25);
-            question(f, 0.34, 0.25);
-        }
-        Inaccuracy => {
-            question(f, -0.34, 0.25);
-            bang(f, 0.43);
-        }
-    }
-}
 fn cell_size(bounds: Rectangle) -> f32 {
     ((bounds.width.min(bounds.height) - 27.).max(0.) / N as f32).floor()
 }
@@ -376,37 +211,6 @@ pub(super) fn view(game: &Game, b: Board, last: Option<usize>, cell: f32) -> Ele
     } else {
         vec![]
     };
-    let recommendation = game.replay.and_then(|(id, n)| {
-        game.deep
-            .as_ref()
-            .filter(|(i, _)| *i == id)
-            .and_then(|(_, r)| r.rows.get(n))
-            .and_then(Option::as_ref)
-            .map(|m| (m.pos, m.best))
-    });
-    let rating = game.replay.and_then(|(id, n)| {
-        n.checked_sub(1)
-            .and_then(|i| {
-                game.analysis
-                    .as_ref()
-                    .filter(|(k, _)| *k == id)
-                    .and_then(|(_, a)| a.rows.get(i))
-            })
-            .map(|m| (m.pos, m.rating))
-    });
-    let current = if live && game.live_review.enabled && !game.self_play && !game.headless {
-        crate::live_review::latest_player_rating(game)
-    } else {
-        None
-    };
-    let rating = rating.or_else(|| current.map(|r| (r.pos, r.rating)));
-    let recommendation = recommendation.or_else(|| {
-        current
-            .filter(|r| {
-                game.live_review.arrows && last == Some(r.pos) && r.best < N * N && b[r.best] == 0
-            })
-            .map(|r| (r.pos, r.best))
-    });
     let size = 27. + N as f32 * cell;
     Canvas::new(BoardView {
         b,
@@ -416,8 +220,6 @@ pub(super) fn view(game: &Game, b: Board, last: Option<usize>, cell: f32) -> Ele
         danger,
         legal,
         light: game.light,
-        recommendation,
-        rating,
     })
     .width(size)
     .height(size)

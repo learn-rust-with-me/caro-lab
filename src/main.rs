@@ -1,14 +1,11 @@
 mod coach;
 use coach::coach;
-mod analysis;
 mod arena_view;
 mod batch_checkpoint;
 mod board_view;
-mod deep_review;
 mod diversity;
 mod engine;
 mod history_view;
-mod live_review;
 mod preferences;
 mod selfplay;
 mod session;
@@ -25,24 +22,11 @@ enum Msg {
     WatchStart,
     WatchSpeed(u64),
     WatchAuto,
-    LiveToggle,
-    LiveArrows,
-    LiveChart,
-    LiveChartSelect,
-    LiveRated(live_review::Key, Option<live_review::Rated>),
     HistoryReady(u64, Result<history_view::Snapshot, String>),
     Workers(usize),
     ConfirmNew,
     CancelNew,
     HistoryPage(i32),
-    DeepInspect(usize),
-    DeepDone(u64, usize, deep_review::Review),
-    ReviewSelect(usize),
-    ReviewGuess(usize),
-    CancelReview,
-    Inspect(usize),
-    CloseAnalysis,
-    InspectPly(usize, usize),
     ThemeToggle,
     Settings,
     Language,
@@ -84,7 +68,6 @@ struct Game {
     watch_stopped: bool,
     watch_results: [u64; 3],
     batch_count: u32,
-    live_review: live_review::Live,
     pending_history: Option<Value>,
     preferences_retry: std::time::Instant,
     workers: usize,
@@ -100,13 +83,6 @@ struct Game {
     preferences: preferences::Preferences,
     checkpoint: Option<session::Session>,
     checkpoint_tick: std::time::Instant,
-    deep: Option<(usize, deep_review::Review)>,
-    review_pending: bool,
-    review_epoch: u64,
-    review_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    review_selected: usize,
-    review_guess: Option<usize>,
-    analysis: Option<(usize, analysis::Audit)>,
     light: bool,
     settings_open: bool,
     english: bool,
@@ -171,7 +147,6 @@ impl Default for Game {
             watch_stopped: false,
             watch_results: [0; 3],
             batch_count: 10,
-            live_review: live_review::Live::new(),
             pending_history: None,
             preferences_retry: std::time::Instant::now(),
             workers: caro_selfplay::workers(),
@@ -187,13 +162,6 @@ impl Default for Game {
             preferences: Default::default(),
             checkpoint: None,
             checkpoint_tick: std::time::Instant::now(),
-            deep: None,
-            review_pending: false,
-            review_epoch: 0,
-            review_cancel: Default::default(),
-            review_selected: 0,
-            review_guess: None,
-            analysis: None,
             light: false,
             settings_open: true,
             english: false,
@@ -316,8 +284,6 @@ fn main() -> iced::Result {
 impl Game {
     fn install_history_page(&mut self, rows: Vec<(i64, Value)>, target: usize) {
         self.replay = None;
-        self.analysis = None;
-        self.deep = None;
         self.history_first = rows.first().map(|r| r.0);
         self.history_last = rows.last().map(|r| r.0);
         self.history_len = rows.len();
@@ -331,11 +297,7 @@ impl Game {
         self.history_revision = self.history_revision.wrapping_add(1);
     }
     fn refresh_history(&mut self) -> Task<Msg> {
-        if self.history_loading
-            || self.batch_running
-            || self.review_pending
-            || self.pending_history.is_some()
-        {
+        if self.history_loading || self.batch_running || self.pending_history.is_some() {
             return Task::none();
         }
         self.history_loading = true;
@@ -352,10 +314,7 @@ impl Game {
     }
     fn finish_history(&mut self, revision: u64, result: Result<history_view::Snapshot, String>) {
         self.history_loading = false;
-        if revision != self.history_revision
-            || self.pending_history.is_some()
-            || self.review_pending
-        {
+        if revision != self.history_revision || self.pending_history.is_some() {
             self.history_dirty = true;
             return;
         }
@@ -652,10 +611,6 @@ impl Game {
     fn update(&mut self, m: Msg) -> Task<Msg> {
         // Completion must not be swallowed by confirmation or pending-write guards.
         let m = match m {
-            Msg::LiveRated(key, result) => {
-                self.live_review.finish(key, result);
-                return live_review::schedule(self);
-            }
             Msg::HistoryReady(revision, result) => {
                 self.finish_history(revision, result);
                 return Task::none();
@@ -725,14 +680,14 @@ impl Game {
                 }
             }
         }
-        Task::batch([task, live_review::schedule(self)])
+        task
     }
     fn update_inner(&mut self, m: Msg) -> Task<Msg> {
         self.tick();
         if self.confirm_new
             && !matches!(
                 &m,
-                Msg::ConfirmNew | Msg::CancelNew | Msg::Tick | Msg::Bot(..) | Msg::DeepDone(..)
+                Msg::ConfirmNew | Msg::CancelNew | Msg::Tick | Msg::Bot(..)
             )
         {
             return Task::none();
@@ -740,13 +695,7 @@ impl Game {
         if self.batch_running
             && !matches!(
                 &m,
-                Msg::DeepDone(..)
-                    | Msg::CancelReview
-                    | Msg::BatchDone(..)
-                    | Msg::StopSelf
-                    | Msg::Tick
-                    | Msg::ThemeToggle
-                    | Msg::Language
+                Msg::BatchDone(..) | Msg::StopSelf | Msg::Tick | Msg::ThemeToggle | Msg::Language
             )
         {
             return Task::none();
@@ -770,70 +719,6 @@ impl Game {
             return Task::none();
         }
         match m {
-            Msg::DeepInspect(i)
-                if i < self.records.len() && !self.history_loading && !self.review_pending =>
-            {
-                self.review_epoch += 1;
-                let e = self.review_epoch;
-                self.review_cancel = Default::default();
-                let cancel = self.review_cancel.clone();
-                let v = self.records[i].clone();
-                self.review_pending = true;
-                self.deep = None;
-                self.page = 3;
-                return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            deep_review::cached_run(&v, &cancel, 250)
-                        })
-                        .await
-                        .unwrap_or_else(|_| deep_review::Review {
-                            rows: vec![],
-                            warning: "Worker failed".into(),
-                        })
-                    },
-                    move |r| Msg::DeepDone(e, i, r),
-                );
-            }
-            Msg::DeepDone(e, i, r) if e == self.review_epoch => {
-                self.review_pending = false;
-                self.review_selected = r.rows.iter().position(Option::is_some).unwrap_or(0);
-                self.review_guess = None;
-                self.deep = Some((i, r));
-            }
-            Msg::CancelReview => {
-                self.review_cancel
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-            }
-            Msg::ReviewSelect(i) => {
-                self.review_selected = i;
-                self.review_guess = None;
-            }
-            Msg::ReviewGuess(p) => self.review_guess = Some(p),
-            Msg::Inspect(i) if i < self.records.len() => {
-                self.deep = None;
-                self.analysis = Some((i, analysis::audit(&self.records[i])));
-                self.page = 3;
-            }
-            Msg::CloseAnalysis => {
-                self.analysis = None;
-                self.deep = None;
-            }
-            Msg::InspectPly(i, n)
-                if (self.done || self.limit == 0)
-                    && i < self.records.len()
-                    && n <= self.records[i]["moves"].as_array().map_or(0, |a| a.len()) =>
-            {
-                self.page = 0;
-                self.replay = Some((i, n));
-            }
-            Msg::LiveToggle => {
-                self.live_review.enabled = !self.live_review.enabled;
-                self.live_review.error = false;
-            }
-            Msg::LiveArrows => self.live_review.arrows = !self.live_review.arrows,
-            Msg::LiveChart => self.live_review.chart = !self.live_review.chart,
-            Msg::LiveChartSelect => {}
             Msg::Workers(n) => self.workers = n.clamp(1, caro_selfplay::worker_limit()),
             Msg::ThemeToggle => self.light = !self.light,
             Msg::Settings => self.settings_open = !self.settings_open,
@@ -903,27 +788,22 @@ impl Game {
             Msg::BatchCount(n) if matches!(n, 1 | 10 | 100) => self.batch_count = n,
             Msg::Batch(count)
                 if !self.history_loading
-                    && !self.review_pending
                     && self.self_play
                     && self.headless
                     && !batch_checkpoint::pending() =>
             {
                 return self.start_batch(count, false)
             }
-            Msg::ResumeBatch
-                if !self.history_loading && !self.review_pending && batch_checkpoint::pending() =>
-            {
+            Msg::ResumeBatch if !self.history_loading && batch_checkpoint::pending() => {
                 return self.start_batch(0, true)
             }
             Msg::BatchDone(e, s) if e == self.epoch => {
                 self.batch_running = false;
                 self.invalidate_history();
-                self.analysis = None;
-                self.deep = None;
                 self.replay = None;
                 self.notice = s;
             }
-            Msg::HistoryPage(d) if !self.review_pending && !self.history_loading => {
+            Msg::HistoryPage(d) if !self.history_loading => {
                 if self.history_dirty {
                     return self.refresh_history();
                 }
@@ -1153,7 +1033,7 @@ impl Game {
             action(
                 Icon::Chart,
                 "Phân tích",
-                "Elo và chiến thuật",
+                "Thống kê ván đấu và AI Coach",
                 self.page == 3,
                 Some(Msg::Page(3))
             ),
@@ -1181,83 +1061,19 @@ impl Game {
             }
         }
         let board = board_view::view(self, b, moves.last().copied(), cell_size);
-        let show_live =
-            self.live_review.enabled && self.replay.is_none() && !self.self_play && !self.headless;
         let mut log = column![].spacing(3).width(Length::Fill);
-        if show_live && self.live_review.chart {
-            let samples = self
-                .live_review
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| ui::chart::Sample {
-                    label: format!("{} {}", i + 1, coord(r.pos)),
-                    value: r.score as f64,
-                    id: None,
-                })
-                .collect();
-            log = log.push(ui::chart::line(samples, |_| Msg::LiveChartSelect));
-        }
         log = log.push(
             row![
-                muted("#").width(30),
-                muted("Quân").width(38),
-                muted("Ô").width(32),
-                muted("Đánh giá")
+                muted("#").width(42),
+                muted("Quân").width(54),
+                muted("Ô").width(Length::Fill)
             ]
             .spacing(4),
         );
-        let rated_position = if show_live {
-            live_review::latest_player_rating(self).map(|r| r.pos)
-        } else {
-            None
-        };
         for (i, p) in moves.iter().enumerate().rev() {
-            let rating: Element<'_, Msg> = if show_live {
-                if !live_review::visible_ply(self, i) {
-                    muted("–").into()
-                } else if let Some(r) = self.live_review.rows.get(i) {
-                    iced::widget::tooltip(
-                        row![
-                            r.rating.icon(),
-                            text(if self.english {
-                                r.rating.label()
-                            } else {
-                                r.rating.label_vi()
-                            })
-                            .size(12)
-                        ]
-                        .spacing(4)
-                        .align_y(Alignment::Center),
-                        text(format!("{}: {}", r.rating.label(), r.note)).size(12),
-                        iced::widget::tooltip::Position::Left,
-                    )
-                    .into()
-                } else {
-                    muted("…").into()
-                }
-            } else if let Some((id, _)) = self.replay {
-                if let Some(r) = self
-                    .analysis
-                    .as_ref()
-                    .filter(|(k, _)| *k == id)
-                    .and_then(|(_, a)| a.rows.get(i))
-                {
-                    iced::widget::tooltip(
-                        r.rating.icon(),
-                        text(r.note.clone()).size(12),
-                        iced::widget::tooltip::Position::Left,
-                    )
-                    .into()
-                } else {
-                    muted("–").into()
-                }
-            } else {
-                muted("–").into()
-            };
             log = log.push(ui::log_row(
                 row![
-                    muted(format!("{:03}", i + 1)).width(30),
+                    muted(format!("{:03}", i + 1)).width(42),
                     text(mark((i % 2 + 1) as u8))
                         .color(if i % 2 == 0 {
                             if self.light {
@@ -1272,13 +1088,12 @@ impl Game {
                                 Color::from_rgb8(251, 113, 133)
                             }
                         })
-                        .width(38),
-                    text(coord(*p)).size(14).width(32),
-                    rating
+                        .width(54),
+                    text(coord(*p)).size(14).width(Length::Fill)
                 ]
                 .spacing(4)
                 .align_y(Alignment::Center),
-                rated_position == Some(*p),
+                i + 1 == moves.len(),
             ));
         }
 
@@ -1287,31 +1102,23 @@ impl Game {
         if self.page == 2 {
             for (i, v) in self.records[..self.history_len].iter().enumerate().rev() {
                 archive = archive.push(
-                    row![
-                        button(
-                            text(format!(
-                                "{} #{} {} {}",
-                                v["date"].as_str().unwrap_or("?"),
-                                self.history_summary.total.saturating_sub(
-                                    (history_page * 50 + self.history_len - 1 - i) as u64
-                                ),
-                                v["mode"].as_str().unwrap_or("?"),
-                                match v["winner"].as_u64() {
-                                    Some(1) => "X thắng",
-                                    Some(2) => "O thắng",
-                                    _ => "Hòa",
-                                }
-                            ))
-                            .size(12)
-                        )
-                        .on_press(Msg::Replay(i)),
-                        control("Phân tích", false).on_press(Msg::Inspect(i)),
-                        control("Deep review", false).on_press_maybe(
-                            (!self.history_loading && !self.review_pending)
-                                .then_some(Msg::DeepInspect(i))
-                        )
-                    ]
-                    .spacing(8),
+                    button(
+                        text(format!(
+                            "{} #{} {} {}",
+                            v["date"].as_str().unwrap_or("?"),
+                            self.history_summary.total.saturating_sub(
+                                (history_page * 50 + self.history_len - 1 - i) as u64
+                            ),
+                            v["mode"].as_str().unwrap_or("?"),
+                            match v["winner"].as_u64() {
+                                Some(1) => "X thắng",
+                                Some(2) => "O thắng",
+                                _ => "Hòa",
+                            }
+                        ))
+                        .size(12),
+                    )
+                    .on_press(Msg::Replay(i)),
                 );
             }
         }
@@ -1459,7 +1266,7 @@ impl Game {
                 id: Some(self.history_len + j),
             })
             .collect();
-        let bars = ui::chart::line(samples, Msg::Inspect);
+        let bars = ui::chart::line(samples, Msg::Replay);
 
         let clocks = row![
             control("Không giờ", self.limit == 0).on_press(Msg::Time(0)),
@@ -1586,44 +1393,10 @@ impl Game {
         }
         let tracker = panel(
             column![
-                row![Icon::Chart.view(), text("Nhật ký & đánh giá").size(18)]
+                row![Icon::Clock.view(), text("Nhật ký").size(18)]
                     .spacing(8)
                     .align_y(Alignment::Center),
                 muted(format!("{} lượt", moves.len())),
-                control(
-                    if self.self_play {
-                        "Live rating: không áp dụng"
-                    } else if self.live_review.enabled {
-                        "Live: bật"
-                    } else {
-                        "Live: tắt"
-                    },
-                    self.live_review.enabled && !self.self_play
-                )
-                .on_press_maybe((!self.self_play).then_some(Msg::LiveToggle)),
-                if show_live {
-                    column![
-                        active_panel(
-                            column![
-                                muted(if self.pvp {
-                                    "Đánh giá cả hai người chơi"
-                                } else {
-                                    "Chỉ đánh giá nước đi của bạn"
-                                }),
-                                live_review::bar(self)
-                            ]
-                            .spacing(8),
-                            true
-                        ),
-                        row![
-                            control("Biểu đồ", self.live_review.chart).on_press(Msg::LiveChart),
-                            control("Mũi tên", self.live_review.arrows).on_press(Msg::LiveArrows)
-                        ]
-                        .spacing(4)
-                    ]
-                } else {
-                    column![]
-                },
                 scrollable(container(log).padding([0, 2]))
                     .width(Length::Fill)
                     .height(Length::Fill),
@@ -1705,9 +1478,8 @@ impl Game {
                         } else {
                             "Chọn một ván để xem lại từng nước đi"
                         }),
-                        control("Làm mới", false).on_press_maybe(
-                            (!self.history_loading && !self.review_pending).then_some(Msg::Page(2))
-                        ),
+                        control("Làm mới", false)
+                            .on_press_maybe((!self.history_loading).then_some(Msg::Page(2))),
                         row![
                             control("Trang trước", false).on_press_maybe(
                                 (!self.history_loading && history_page > 0)
@@ -1732,23 +1504,6 @@ impl Game {
                 )
                 .width(Length::Fill)
                 .into(),
-                3 if self.review_pending => panel(
-                    column![
-                        text("Deep review đang chạy").size(24),
-                        muted("Tìm kiếm nền, giới hạn 250 ms mỗi nước"),
-                        control("Hủy", false).on_press(Msg::CancelReview)
-                    ]
-                    .spacing(12),
-                )
-                .into(),
-                3 if self.deep.is_some() => {
-                    let (i, r) = self.deep.as_ref().unwrap();
-                    deep_review::view(*i, r, self.review_selected, self.review_guess, self.light)
-                }
-                3 if self.analysis.is_some() => {
-                    let (i, a) = self.analysis.as_ref().unwrap();
-                    analysis::view(&self.records[*i], a, *i)
-                }
                 3 => column![
                     metrics,
                     panel(
@@ -2031,5 +1786,30 @@ mod coach_request_tests {
         let _ = game.update(Msg::Advice(epoch, "Old result".into()));
         assert!(!game.coach_pending);
         assert_eq!(game.advice, "Request pending");
+    }
+}
+
+#[cfg(test)]
+mod replay_only_tests {
+    use super::*;
+
+    #[test]
+    fn replay_steps_do_not_change_live_board_or_history() {
+        let mut game = Game::default();
+        game.install_history_page(vec![(1, json!({"moves":[112,113,127]}))], 0);
+        let board = game.b;
+        let history = game.history.clone();
+        let _ = game.update_inner(Msg::Replay(0));
+        assert_eq!(game.replay, Some((0, 3)));
+        let _ = game.update_inner(Msg::Step(-1));
+        assert_eq!(game.replay, Some((0, 2)));
+        let _ = game.update_inner(Msg::Step(-99));
+        assert_eq!(game.replay, Some((0, 0)));
+        let _ = game.update_inner(Msg::Step(99));
+        assert_eq!(game.replay, Some((0, 3)));
+        let _ = game.update_inner(Msg::Live);
+        assert!(game.replay.is_none());
+        assert_eq!(game.b, board);
+        assert_eq!(game.history, history);
     }
 }
