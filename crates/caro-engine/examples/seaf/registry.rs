@@ -1,12 +1,17 @@
 //! Durable, local, revision-scoped experiment registry. No network or production writes.
 //! Generation records and seed reservations use exclusive creation, not overwrite.
-use super::{audit, create_json, run, weights, Config, Value, Weights};
+use super::{arena, audit, create_json, run_until, weights, Config, Opening, Value, Weights};
+use std::collections::BTreeSet;
+use std::time::Instant;
+#[path = "learning.rs"]
+mod learning;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const SCHEMA: u32 = 1;
 const MAX_GENERATIONS: usize = 256;
+const MAX_RUNS: usize = 1024;
 const BASE: Weights = Weights { attack: 100, defense: 100 };
 
 fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -163,22 +168,37 @@ fn generation_record(state: &State, seed: u64, reviewer: &str, challenger: Weigh
     })
 }
 
-fn run_registered(root: &Path, args: &[String]) -> Result<Value, String> {
-    let state = load(root)?;
-    let (generation, champion) = state.current();
+fn prepare(root: &Path, state: &State, args: &[String]) -> Result<Config, String> {
+    let (_, champion) = state.current();
     let seed = args[0].parse::<u64>().map_err(|_| "invalid seed")?;
     let dir = seed_dir(root, seed);
     let mut command = vec![dir.join("evidence").to_string_lossy().into_owned(),
         state.source.clone(), seed.to_string()];
     command.extend_from_slice(&args[1..]);
     command.extend([champion.attack.to_string(), champion.defense.to_string()]);
-    let config = Config::parse(&command)?;
+    Config::parse(&command)
+}
+
+fn run_registered(root: &Path, args: &[String]) -> Result<Value, String> {
+    let state = load(root)?;
+    let config = prepare(root, &state, args)?;
+    let history = reservations(root, &state)?;
+    if let Some(reason) = new_run_blocker(&config, state.current().0, &history)? {
+        return Err(reason.into());
+    }
+    run_prepared(root, &state, &config, None)
+}
+
+fn run_prepared(root: &Path, state: &State, config: &Config, deadline: Option<Instant>) -> Result<Value, String> {
+    let generation = state.current().0;
+    let seed = config.seed;
+    let dir = seed_dir(root, seed);
     // Reserve the seed before running. A crash or failed experiment still consumes it.
     fs::create_dir(&dir).map_err(|e| format!("cannot reserve seed {seed}: {e}"))?;
-    create_json(&dir.join("reservation.json"), &reservation(&config, generation))
+    create_json(&dir.join("reservation.json"), &reservation(config, generation))
         .map_err(|e| e.to_string())?;
-    run(&config).map_err(|e| e.to_string())?;
-    let verified = audit::verify(&config)?;
+    run_until(config, deadline).map_err(|e| e.to_string())?;
+    let verified = audit::verify(config)?;
     Ok(json!({"seed": seed, "generation": generation, "status": "verified",
         "report": verified, "production_changed": false}))
 }
@@ -199,6 +219,13 @@ fn approve(root: &Path, seed: u64, reviewer: &str) -> Result<Value, String> {
     if report["decision"] != "eligible_for_human_review" {
         return Err("experiment did not pass the independent review gate".into());
     }
+    let (config, _) = read_config(root, seed, &state)?;
+    // Do not approve a legacy experiment whose opening pool overlaps other
+    // registered reservations. Already recorded generations remain readable.
+    let history = reservations(root, &state)?;
+    if pool_overlap(&config, &history, Some(seed))? {
+        return Err("approval blocked: opening overlap or repeated board".into());
+    }
     let challenger = decode_weights(&report["challenger"])?;
     let record = generation_record(&state, seed, reviewer, challenger);
     // Concurrent approvals for the same generation cannot both create this file.
@@ -213,6 +240,9 @@ fn list(root: &Path) -> Result<Value, String> {
     let mut dirs = Vec::new();
     for entry in fs::read_dir(root.join("runs")).map_err(|e| e.to_string())? {
         dirs.push(entry.map_err(|e| e.to_string())?.path());
+        if dirs.len() > MAX_RUNS {
+            return Err("registry run limit exceeded".into());
+        }
     }
     dirs.sort();
     let mut runs = Vec::new();
@@ -249,16 +279,105 @@ fn list(root: &Path) -> Result<Value, String> {
     }))
 }
 
-pub fn command(args: &[String]) -> Result<Value, String> {
-    let usage = "usage: seaf registry init ROOT SOURCE_SHA | run ROOT SEED LEVEL TRAIN_PAIRS HOLDOUT_PAIRS | list ROOT | approve ROOT SEED REVIEWER";
-    match args.first().map(String::as_str) {
-        Some("init") if args.len() == 3 => init(Path::new(&args[1]), &args[2]),
-        Some("run") if args.len() == 6 => run_registered(Path::new(&args[1]), &args[2..]),
-        Some("list") if args.len() == 2 => list(Path::new(&args[1])),
-        Some("approve") if args.len() == 4 => {
-            let seed = args[2].parse::<u64>().map_err(|_| "invalid seed")?;
-            approve(Path::new(&args[1]), seed, &args[3])
+
+/// One cooperative writer/reader lock for registry CLI v0.3 processes.
+/// A crash leaves the lock present: operator must inspect it before recovery.
+struct RegistryLock(PathBuf);
+impl RegistryLock {
+    fn acquire(root: &Path) -> Result<Self, String> {
+        ensure_dir(root)?;
+        let path = root.join(".seaf-v03.lock");
+        create_json(&path, &json!({"pid": std::process::id(), "version": 3}))
+            .map_err(|e| format!("registry busy or stale lock: {e}"))?;
+        Ok(Self(path))
+    }
+}
+impl Drop for RegistryLock {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_file(&self.0) {
+            eprintln!("cannot remove registry lock: {error}");
         }
+    }
+}
+
+fn reservations(root: &Path, state: &State) -> Result<Vec<(Config, usize)>, String> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(root.join("runs")).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let seed = path.file_name().and_then(|s| s.to_str())
+            .and_then(|s| s.strip_prefix("seed-")).and_then(|s| s.parse::<u64>().ok())
+            .filter(|seed| seed_dir(root, *seed) == path)
+            .ok_or("unexpected run entry; inspect registry before continuing")?;
+        entries.push(read_config(root, seed, state)?);
+        if entries.len() > MAX_RUNS {
+            return Err("registry run limit exceeded".into());
+        }
+    }
+    entries.sort_by_key(|(config, _)| config.seed);
+    Ok(entries)
+}
+
+fn keys(config: &Config) -> Result<BTreeSet<Opening>, String> {
+    Ok(arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?
+        .into_iter().map(arena::position_key).collect())
+}
+
+fn pool_overlap(config: &Config, history: &[(Config, usize)], exclude: Option<u64>) -> Result<bool, String> {
+    let proposed = keys(config)?;
+    if proposed.len() != config.train_pairs + config.holdout_pairs {
+        return Ok(true);
+    }
+    for (previous, _) in history {
+        if Some(previous.seed) != exclude && !proposed.is_disjoint(&keys(previous)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// One level-three holdout exposure per experimental generation. A missing
+/// or inconsistent completed report could have exposed the holdout, so fail closed.
+fn level3_blocked(generation: usize, history: &[(Config, usize)]) -> bool {
+    history.iter().filter(|(c, g)| *g == generation && c.level == 3).any(|(c, _)| {
+        audit::verify(c).map_or(true, |report| report.get("holdout").is_some())
+    })
+}
+
+fn new_run_blocker(config: &Config, generation: usize, history: &[(Config, usize)]) -> Result<Option<&'static str>, String> {
+    if history.len() >= MAX_RUNS {
+        return Ok(Some("registry_run_limit"));
+    }
+    if history.iter().any(|(old, _)| old.seed == config.seed) {
+        return Ok(Some("seed_already_reserved"));
+    }
+    if config.level == 3 && level3_blocked(generation, history) {
+        return Ok(Some("level3_holdout_already_exposed_or_uncertain"));
+    }
+    if pool_overlap(config, history, None)? {
+        return Ok(Some("opening_pool_overlap"));
+    }
+    Ok(None)
+}
+
+pub fn command(args: &[String]) -> Result<Value, String> {
+    let usage = "usage: seaf registry init ROOT SOURCE_SHA | run ROOT SEED LEVEL TRAIN_PAIRS HOLDOUT_PAIRS | list ROOT | approve ROOT SEED REVIEWER | learn ROOT FIRST_SEED LEVEL TRAIN_PAIRS HOLDOUT_PAIRS MAX_ROUNDS MAX_GAMES MAX_SECONDS PATIENCE";
+    if args.first().is_some_and(|arg| arg == "init") && args.len() == 3 {
+        return init(Path::new(&args[1]), &args[2]);
+    }
+    let root = Path::new(args.get(1).ok_or(usage)?);
+    match (args.first().map(String::as_str), args.len()) {
+        (Some("run"), 6) | (Some("list"), 2) | (Some("approve"), 4) | (Some("learn"), 10) => {}
+        _ => return Err(usage.into()),
+    }
+    let _lock = RegistryLock::acquire(root)?;
+    match args[0].as_str() {
+        "run" => run_registered(root, &args[2..]),
+        "list" => list(root),
+        "approve" => {
+            let seed = args[2].parse::<u64>().map_err(|_| "invalid seed")?;
+            approve(root, seed, &args[3])
+        }
+        "learn" => learning::run_session(root, &args[2..]),
         _ => Err(usage.into()),
     }
 }
@@ -268,9 +387,9 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    struct TestDir(PathBuf);
+    pub(super) struct TestDir(pub(super) PathBuf);
     impl TestDir {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             static SEQ: AtomicU64 = AtomicU64::new(0);
             let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                 .unwrap().as_nanos();
@@ -282,7 +401,7 @@ mod tests {
         fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
     }
 
-    const SHA: &str = "0123456789012345678901234567890123456789";
+    pub(super) const SHA: &str = "0123456789012345678901234567890123456789";
 
     #[test]
     fn interrupted_run_consumes_seed_and_cannot_be_approved() {
@@ -314,6 +433,31 @@ mod tests {
         fs::write(&report, altered.to_string()).unwrap();
         assert_eq!(list(&root.0).unwrap()["runs"][0]["status"], "invalid");
         assert!(approve(&root.0, 5, "reviewer").is_err());
+    }
+
+    #[test]
+    fn exclusive_lock_blocks_concurrent_commands() {
+        let root = TestDir::new();
+        init(&root.0, SHA).unwrap();
+        let lock = RegistryLock::acquire(&root.0).unwrap();
+        assert!(RegistryLock::acquire(&root.0).is_err());
+        drop(lock);
+        assert!(RegistryLock::acquire(&root.0).is_ok());
+    }
+
+    #[test]
+    fn prior_uncertain_level3_reservation_blocks_new_level3() {
+        let root = TestDir::new();
+        init(&root.0, SHA).unwrap();
+        let state = load(&root.0).unwrap();
+        let first = prepare(&root.0, &state, &["42", "3", "1", "32"].map(str::to_owned)).unwrap();
+        let dir = seed_dir(&root.0, 42);
+        fs::create_dir(&dir).unwrap();
+        create_json(&dir.join("reservation.json"), &reservation(&first, 0)).unwrap();
+        let history = reservations(&root.0, &state).unwrap();
+        let next = prepare(&root.0, &state, &["43", "3", "1", "32"].map(str::to_owned)).unwrap();
+        assert_eq!(new_run_blocker(&next, 0, &history).unwrap(), Some("level3_holdout_already_exposed_or_uncertain"));
+        assert!(pool_overlap(&first, &history, None).unwrap());
     }
 
     #[test]
