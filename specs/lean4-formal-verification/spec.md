@@ -56,3 +56,6 @@ FR-024: Independently verify actual baseline choose outputs for immediate, VCF a
 FR-026: Model exact 64-bit wrapping mix/Zobrist, incremental placement and undo; prove XOR update on sparse sequences, without assuming hash injectivity. Probe identity requires full canonical board, side, key and equal depth under fixed root-local search context.
 FR-027: Prove fail-soft cache-hit clipping correctness conditional on valid Exact/Lower/Upper bounds, strict-window bound classification for Phase 5 reference alpha-beta, and reference cache reuse. Do not infer full production alpha-beta refinement from these contracts.
 FR-028: Exercise actual private production zobrist/next_hash and Search::visit with injected collisions, wrong key/side/depth, extreme values and noncutting bounds; compare warm-cache search with full traversal of the same ranked finite tree. Require 2933 new guards, four Rust unit tests (including explicit exporter), positive/negative collision control and all existing gates. No production behavior or dependency changes. Packed Expert table is a separate Phase 7B target.
+
+## Phase 7B common model
+FR-029: Import exact accepted PackedTable.lean from b10341d, preserving theorem statements. Actual packed-table Rust evidence remains on Expert; no claim the legacy engine uses packed storage. Require exact candidate legacy CI before promotion.

@@ -57,3 +57,6 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 3. Exercise actual Rust private search using a one-node budget to isolate the probe and explicit injected collisions. Compare warm cache to independent full traversal of the same ranked tree; generate 2933 guards.
 4. Require exact kernel/axiom and workspace/security gates, plus retained positive/negative control. Expected integration cumulative guards 24006.
 5. Phase 7B: packed BoardKey injectivity/roundtrip and bounded open-addressing table refinement on the compatible Expert baseline; then Phase 8 Aeneas.
+
+## Phase 7B promotion
+Accepted Expert b10341d (28479 guards). Copy only the exact compatible mathematical model and acceptance evidence into a separate integration candidate; require all 24006 legacy generated guards and kernel/axiom/Rust gates on the exact candidate. Do not import Expert engine or its private test API into legacy source.

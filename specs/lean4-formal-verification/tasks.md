@@ -97,5 +97,12 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T058 Author BitVec hash/undo, collision/side/depth, bound and reuse theorems (kernel/axiom PASS on e2ee010, run 48272484725).
 - [x] T059 Add test-only actual private hash/probe fixtures and warm-cache versus full ranked-tree traversal.
 - [x] T060 Wire 2933 differential guards, four Rust tests, collision negative control and retained artifacts.
-- [ ] T061 Verify exact candidate kernel, axiom audit, 24006 guards and Rust workspace/security; promote only after success.
-- [ ] T062 Phase 7B verify packed BoardKey and bounded open-addressing Table on Expert-compatible source; no unrelated merge.
+- [x] T061 Accept a5d0333: Lean 48272780539 and Rust 48272780564 PASS, 24006 guards.
+- [x] T062 Fast-forward integration/lean4 to a5d0333.
+
+## Phase 7B — accepted Expert and compatible model promotion
+- [x] T063–T068 Implement Expert packed model, actual storage and cache tests.
+- [x] T069–T071 Repair Lean elaboration without weakening gates; accept b10341d: Lean 48282437018 and Rust 48282436995 PASS, 28479 guards.
+- [x] T072 Copy exact accepted PackedTable.lean model and acceptance records to isolated common candidate; no Expert production changes.
+- [ ] T073 Verify exact common candidate (24006 legacy guards, all fixed Lean model guards) and fast-forward integration only on full CI success.
+- [ ] T074 Phase 8 pinned Aeneas extraction and direct primitive proofs on Expert-compatible candidate.

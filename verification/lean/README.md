@@ -46,4 +46,7 @@ See [PHASE-6B2.md](PHASE-6B2.md). Rule-aware replay and VCT policy verification 
 See [PHASE-6B3.md](PHASE-6B3.md). Phase 6B.3.1 passed exact CI at df67aa6 and was fast-forward promoted to integration/lean4 (21073 guards). [Phase 6B.3.2 Expert](PHASE-6B3-EXPERT.md) passed exact CI at df2b68c (21090 guards); adapter remains on the isolated Expert baseline.
 
 ## Phase 7A
-See [PHASE-7.md](PHASE-7.md). Kernel/axiom PASS on initial source e2ee010; complete candidate CI pending. Bitvector hash/update proofs, strict cache identity and fail-soft bound contracts, real private TT path and warm-cache differential tests. No production behavior change. Checkpoint LEAN4_PHASE7A_TT_CI_PENDING.
+See [PHASE-7.md](PHASE-7.md). Accepted a5d0333: 24006 guards, promoted to integration/lean4. Bitvector hash/update proofs, strict cache identity and fail-soft bound contracts, real private TT path and warm-cache differential tests. No production behavior change. 
+
+## Phase 7B — accepted Expert, common model candidate
+See [PHASE-7B.md](PHASE-7B.md). Expert b10341d passed all 28479 guards. This branch imports the exact accepted PackedTable.lean model and records acceptance. Expert-specific Rust fixtures and engine remain isolated; integration must pass its own exact CI (24006 generated guards plus fixed model guards). Checkpoint LEAN4_PHASE7B_COMMON_CI_PENDING.

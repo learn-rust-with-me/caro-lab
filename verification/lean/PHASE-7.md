@@ -1,6 +1,6 @@
 # Phase 7A — Transposition table verification
 
-Status: source candidate on feat/lean4-phase7-tt-verification, based on
+Status: accepted on feat/lean4-phase7-tt-verification, based on
 df67aa6af08502b04ee0bca9a5e62daed0e8b604 (6B.3.1, accepted and promoted). The legacy actual
 table in caro-engine/src/lib.rs uses HashMap<u64, Entry> and verifies full
 board and side before using the entry. Exact depth is required for value
@@ -62,3 +62,14 @@ Initial candidate e2ee010b1ee14caaca2babbd5ebf65e288d3af33:
 Lean 48272484725 kernel/axiom step passed; full differential and Rust
 workspace 48272484650 acceptance pending at record time. Subsequent
 candidate changes require their own exact-source verification.
+
+## Acceptance record — Phase 7A
+Exact commit a5d03337db653b182845a45a339106d7699c2f57: Lean run
+48272780539 and Rust run 48272780564 completed successfully. Kernel,
+1015 audited declarations, all 24006 guards (2933 new), four TT tests,
+collision negative control, Linux/Windows, dependency audit and Gitleaks
+passed. Artifact 16269000838, 184860 bytes, reported digest
+sha256:fdb85d1865fcbf086262615533fb1645ae4d5adf9416ef33c4c03baecaff1836.
+Metadata verified; archive bytes not independently downloaded/hashed.
+Fast-forward integration/lean4 from df67aa6 to a5d0333 confirmed. Skipped
+conditional UAT/release jobs not counted as passes. No master merge.

@@ -11,3 +11,4 @@ import CaroVerify.Vct
 import CaroVerify.MultiRule
 import CaroVerify.EngineMapping
 import CaroVerify.Transposition
+import CaroVerify.PackedTable
