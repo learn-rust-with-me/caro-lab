@@ -342,7 +342,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn async_snapshot_scheduler_uses_desktop_types_and_fake_store() {
         use caro_storage::snapshot_writer::{DriveEvent, SnapshotKind, SnapshotScheduler};

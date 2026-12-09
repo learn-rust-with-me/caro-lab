@@ -659,10 +659,7 @@ mod tests {
         let mut s = state();
         s.generation = u64::MAX;
         s.saved_generation = u64::MAX;
-        assert_eq!(
-            s.offer_session(&None),
-            Err(OfferError::GenerationExhausted)
-        );
+        assert_eq!(s.offer_session(&None), Err(OfferError::GenerationExhausted));
         assert!(s.desired_session.is_some());
         assert!(s.is_clean());
     }
@@ -757,12 +754,7 @@ mod tests {
         s.offer_preferences(&"first".into()).unwrap();
         s.offer_session(&None).unwrap();
         let prefs = begin(&mut s, 1, ZERO, false);
-        let result = s.complete(
-            1,
-            &prefs,
-            Err(io::ErrorKind::InvalidData.into()),
-            ZERO,
-        );
+        let result = s.complete(1, &prefs, Err(io::ErrorKind::InvalidData.into()), ZERO);
         assert!(matches!(
             result,
             DriveEvent::Retry(PREFS, RetryInfo { ready_at: None, .. })
@@ -822,7 +814,8 @@ mod tests {
     #[test]
     fn panic_preserves_unknown_flight_and_disallows_restart() {
         let (mut scheduler, worker) =
-            SnapshotScheduler::spawn(Some(Sample(1, 100)), String::new(), ZERO, PanicStore).unwrap();
+            SnapshotScheduler::spawn(Some(Sample(1, 100)), String::new(), ZERO, PanicStore)
+                .unwrap();
         scheduler.offer_session(&None).unwrap();
         assert_eq!(scheduler.drive(ZERO, false), DriveEvent::Submitted(SESSION));
         assert!(worker.join().is_err());
