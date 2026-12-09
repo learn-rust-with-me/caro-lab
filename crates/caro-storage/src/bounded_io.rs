@@ -152,7 +152,9 @@ mod tests {
             .query_row("SELECT ?1", ["é"], |row| sqlite_text(row, 0, 1))
             .is_err());
         assert!(db
-            .query_row("SELECT CAST(X'FF' AS TEXT)", [], |row| sqlite_text(row, 0, 10))
+            .query_row("SELECT CAST(X'FF' AS TEXT)", [], |row| sqlite_text(
+                row, 0, 10
+            ))
             .is_err());
         assert!(db
             .query_row("SELECT X'7B7D'", [], |row| sqlite_text(row, 0, 10))

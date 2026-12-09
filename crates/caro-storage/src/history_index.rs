@@ -225,10 +225,7 @@ impl HistoryIndex {
             while let Some(row) = rows.next().map_err(err)? {
                 let seq: i64 = row.get(0).map_err(err)?;
                 let payload = bounded_io::sqlite_text(row, 1, MAX_PAYLOAD).map_err(err)?;
-                fold(
-                    &mut state,
-                    parse_record(&payload)?,
-                )?;
+                fold(&mut state, parse_record(&payload)?)?;
                 cursor = seq;
             }
         }
@@ -257,7 +254,10 @@ impl HistoryIndex {
             .map_err(err)?;
         let rows = q
             .query_map(params![after, limit.clamp(1, 100) as i64], |r| {
-                Ok((r.get::<_, i64>(0)?, bounded_io::sqlite_text(r, 1, MAX_PAYLOAD)?))
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    bounded_io::sqlite_text(r, 1, MAX_PAYLOAD)?,
+                ))
             })
             .map_err(err)?;
         let mut result: Vec<(i64, Value)> = rows
@@ -285,7 +285,12 @@ impl HistoryIndex {
         let rows = q
             .query_map(
                 params![before.unwrap_or(i64::MAX), limit.clamp(1, 100) as i64],
-                |r| Ok((r.get::<_, i64>(0)?, bounded_io::sqlite_text(r, 1, MAX_PAYLOAD)?)),
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        bounded_io::sqlite_text(r, 1, MAX_PAYLOAD)?,
+                    ))
+                },
             )
             .map_err(err)?;
         rows.map(|row| {
@@ -460,7 +465,9 @@ mod tests {
         assert!(index.fold_cached("test", 0u64, |_, _| Ok(())).is_err());
         let kind: String = index
             .db
-            .query_row("SELECT typeof(payload) FROM summary_cache", [], |row| row.get(0))
+            .query_row("SELECT typeof(payload) FROM summary_cache", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(kind, "blob");
         drop(index);

@@ -7,3 +7,5 @@
 - [x] T005 Add 10 regression tests.
 - [ ] T006 Exact-head strict CI and security verified.
 - [ ] T007 Summary semantic/aggregate limits, remaining paths and real-device UAT.
+
+Run 48262243305 on 57fa195 failed both platform jobs and strict_source on nine Rustfmt hunks across five files; Resolve, Audit, Gitleaks and independent original Clippy (exit 0) passed. Apply the exact formatting corrections. No test pass inferred until subsequent exact-head verification.

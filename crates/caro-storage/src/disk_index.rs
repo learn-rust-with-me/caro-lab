@@ -100,8 +100,7 @@ mod tests {
         assert!(d.remember_payload("a", "x", "day", &huge).is_err());
         assert!(d.payload("a", "x").unwrap().is_none());
         d.remember_payload("a", "x", "day", "{}").unwrap();
-        d.db
-            .execute("UPDATE event_payloads SET payload=?1", [&huge])
+        d.db.execute("UPDATE event_payloads SET payload=?1", [&huge])
             .unwrap();
         assert!(d.payload("a", "x").is_err());
         drop(d);

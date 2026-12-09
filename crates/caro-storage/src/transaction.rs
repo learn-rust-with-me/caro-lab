@@ -352,16 +352,16 @@ mod tests {
         let s = HistoryStore::open(&d).unwrap();
         s.stage(&sample()).unwrap();
         let payload = "x".repeat(MAX_RECORD);
-        s.db
-            .execute("UPDATE history_commits SET payload=?1", [&payload])
+        s.db.execute("UPDATE history_commits SET payload=?1", [&payload])
             .unwrap();
         assert!(s.recover().is_err());
         assert!(s.stage(&sample()).is_err());
         assert_eq!(s.integrity().unwrap().pending, 1);
         assert!(!d.join("history/2026-12-08.jsonl").exists());
-        let stored: i64 = s
-            .db
-            .query_row("SELECT length(payload) FROM history_commits", [], |r| r.get(0))
+        let stored: i64 =
+            s.db.query_row("SELECT length(payload) FROM history_commits", [], |r| {
+                r.get(0)
+            })
             .unwrap();
         assert_eq!(stored, MAX_RECORD as i64);
         drop(s);

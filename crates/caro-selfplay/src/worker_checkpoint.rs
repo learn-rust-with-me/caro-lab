@@ -22,7 +22,12 @@ pub(crate) fn directory(root: &Path, run: &str) -> io::Result<PathBuf> {
     let checkpoints = root.join("checkpoints");
     let workers = checkpoints.join("workers");
     let dir = workers.join(run);
-    for path in [root, checkpoints.as_path(), workers.as_path(), dir.as_path()] {
+    for path in [
+        root,
+        checkpoints.as_path(),
+        workers.as_path(),
+        dir.as_path(),
+    ] {
         crate::storage::check_data_directory(path)?;
     }
     Ok(dir)
