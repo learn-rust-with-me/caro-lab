@@ -14,3 +14,5 @@
 No source-complete milestone implies executed tests or release approval.
 
 Six new tests (five TaskController, one typed Shutdown accounting); existing tests adapted. T004–T008 are source-complete, not execution-verified. T009/T010 remain open.
+
+Run 48252628009 at c832858 passed Resolve, Cargo Audit and Gitleaks. Both platform verify jobs stopped at three Rustfmt differences. Independent strict_source reported original_format_exit=1 and original_clippy_exit=0; the original gate failed. Exact corrections committed in 7e2a7e0ddb6ae42e0f77c65ea1e8c393bbf05e5b. Combined strict CI acceptance remains open.

@@ -144,3 +144,27 @@ synchronous message guard/pending-history ordering is intentionally
 retained; completion handling under persistent I/O failure and
 serialized async I/O are follow-up design tasks. GUI/latency and
 V14.38 reconciliation remain open.
+
+## Phase 3.1 — Cloud Coach security boundary
+
+Task Controller baseline c832858 failed exact run 48252628009 at
+three Rustfmt differences. Resolve, Audit and Gitleaks passed;
+independent strict_source original Clippy exited 0, but original
+format exited 1. Exact correction 7e2a7e0 is separate. No previous
+test pass inferred; combined strict acceptance remains pending.
+
+Harden the optional explicit network coach: fixed HTTPS with normal
+certificate verification and no redirects, sensitive environment-only
+authorization, bounded credential/model validation, 10-second connect
+and 30-second total timeout. Status-only errors, no error-body read or
+automatic retry. Check Content-Length and stream into a 64 KiB bounded
+accumulation, then validate nonempty advice <=12 KiB with LF/TAB as
+allowed controls. The JSON body contains only model, fixed token cap,
+instructions and current board/rule/turn. Eleven deterministic offline
+tests; no real API calls. See [security boundary](V14-39-CLOUD-SECURITY.md)
+for assumptions and limitations. Transport allocation and parser memory
+are not hard-capped by this accumulator. Existing configured proxy,
+TaskController stale IDs, ticket drain, offline hints and persistence
+are unchanged. Path/storage and completion-on-write-failure review
+remain the next security slices. No new dependency, lockfile, engine,
+schema, version, CPU quota, PR, master merge or release.
