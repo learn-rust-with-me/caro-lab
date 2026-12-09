@@ -8,6 +8,7 @@ mod board_view;
 mod deep_review;
 mod diversity;
 mod engine;
+mod history_controller;
 mod history_view;
 mod preferences;
 mod selfplay;
@@ -83,14 +84,7 @@ struct Game {
     preferences_retry: std::time::Instant,
     workers: usize,
     confirm_new: bool,
-    history_page: usize,
-    history_first: Option<i64>,
-    history_last: Option<i64>,
-    history_len: usize,
-    history_dirty: bool,
-    history_loading: bool,
-    history_revision: u64,
-    history_summary: history_view::Summary,
+    catalog: history_controller::HistoryController,
     preferences: preferences::Preferences,
     checkpoint: Option<session::Session>,
     checkpoint_tick: std::time::Instant,
@@ -124,7 +118,6 @@ struct Game {
     coach_pending: bool,
     hint: Option<usize>,
     epoch: u64,
-    records: Vec<Value>,
     replay: Option<(usize, usize)>,
     notice: String,
     limit: u64,
@@ -171,14 +164,7 @@ impl Default for Game {
             preferences_retry: std::time::Instant::now(),
             workers: caro_selfplay::workers(),
             confirm_new: false,
-            history_page: 0,
-            history_first: None,
-            history_last: None,
-            history_len: 0,
-            history_dirty: true,
-            history_loading: false,
-            history_revision: 0,
-            history_summary: history_view::Summary::default(),
+            catalog: Default::default(),
             preferences: Default::default(),
             checkpoint: None,
             checkpoint_tick: std::time::Instant::now(),
@@ -212,7 +198,6 @@ impl Default for Game {
             coach_pending: false,
             hint: None,
             epoch: 0,
-            records: vec![],
             replay: None,
             notice: String::new(),
             limit: 0,
@@ -312,82 +297,6 @@ fn main() -> iced::Result {
     Ok(())
 }
 impl Game {
-    fn install_history_page(&mut self, rows: Vec<(i64, Value)>, target: usize) {
-        self.replay = None;
-        self.analysis = None;
-        self.deep = None;
-        self.history_first = rows.first().map(|r| r.0);
-        self.history_last = rows.last().map(|r| r.0);
-        self.history_len = rows.len();
-        self.history_page = target;
-        self.records = rows.into_iter().rev().map(|(_, v)| v).collect();
-        self.records
-            .extend(self.history_summary.chart.iter().map(|(v, _)| v.clone()));
-    }
-    fn invalidate_history(&mut self) {
-        self.history_dirty = true;
-        self.history_revision = self.history_revision.wrapping_add(1);
-    }
-    fn refresh_history(&mut self) -> Task<Msg> {
-        if self.history_loading
-            || self.batch_running
-            || self.review_pending
-            || self.pending_history.is_some()
-        {
-            return Task::none();
-        }
-        self.history_loading = true;
-        let revision = self.history_revision;
-        let ticket = self.shutdown.ticket();
-        Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    let _ticket = ticket;
-                    history_view::snapshot()
-                })
-                .await
-                .map_err(|e| format!("History worker: {e}"))?
-                .map_err(|e| e.to_string())
-            },
-            move |result| Msg::HistoryReady(revision, result),
-        )
-    }
-    fn finish_history(&mut self, revision: u64, result: Result<history_view::Snapshot, String>) {
-        self.history_loading = false;
-        if revision != self.history_revision
-            || self.pending_history.is_some()
-            || self.review_pending
-        {
-            self.history_dirty = true;
-            return;
-        }
-        match result {
-            Ok(snapshot) => {
-                self.history_summary = snapshot.summary;
-                self.install_history_page(snapshot.rows, 0);
-                self.history_dirty = false;
-            }
-            Err(e) => {
-                self.history_dirty = true;
-                self.notice = format!("History catalog: {e}");
-            }
-        }
-    }
-    fn change_history_page(&mut self, target: usize) -> std::io::Result<()> {
-        if self.history_dirty || self.history_loading {
-            return Ok(());
-        }
-        let rows = if target > self.history_page {
-            history_view::page(self.history_last)?
-        } else {
-            history_view::previous(
-                self.history_first
-                    .ok_or_else(|| std::io::Error::other("Missing page cursor"))?,
-            )?
-        };
-        self.install_history_page(rows, target);
-        Ok(())
-    }
     fn turn(&self) -> u8 {
         (self.history.len() % 2 + 1) as u8
     }
@@ -881,13 +790,13 @@ impl Game {
         }
         match m {
             Msg::DeepInspect(i)
-                if i < self.records.len() && !self.history_loading && !self.review_pending =>
+                if i < self.catalog.records().len() && !self.catalog.loading() && !self.review_pending =>
             {
                 self.review_epoch += 1;
                 let e = self.review_epoch;
                 self.review_cancel = Default::default();
                 let cancel = self.review_cancel.clone();
-                let v = self.records[i].clone();
+                let v = self.catalog.records()[i].clone();
                 self.review_pending = true;
                 self.deep = None;
                 self.page = 3;
@@ -922,9 +831,9 @@ impl Game {
                 self.review_guess = None;
             }
             Msg::ReviewGuess(p) => self.review_guess = Some(p),
-            Msg::Inspect(i) if i < self.records.len() => {
+            Msg::Inspect(i) if i < self.catalog.records().len() => {
                 self.deep = None;
-                self.analysis = Some((i, analysis::audit(&self.records[i])));
+                self.analysis = Some((i, analysis::audit(&self.catalog.records()[i])));
                 self.page = 3;
             }
             Msg::CloseAnalysis => {
@@ -933,8 +842,8 @@ impl Game {
             }
             Msg::InspectPly(i, n)
                 if (self.done || self.limit == 0)
-                    && i < self.records.len()
-                    && n <= self.records[i]["moves"].as_array().map_or(0, |a| a.len()) =>
+                    && i < self.catalog.records().len()
+                    && n <= self.catalog.records()[i]["moves"].as_array().map_or(0, |a| a.len()) =>
             {
                 self.page = 0;
                 self.replay = Some((i, n));
@@ -946,7 +855,7 @@ impl Game {
             Msg::ChartWindow(n) => self.chart_window = n,
             Msg::Page(p) => {
                 self.page = p;
-                if (p == 2 || p == 3) && self.history_dirty {
+                if (p == 2 || p == 3) && self.catalog.dirty() {
                     return self.refresh_history();
                 }
             }
@@ -1009,7 +918,7 @@ impl Game {
             }
             Msg::BatchCount(n) if matches!(n, 1 | 10 | 100) => self.batch_count = n,
             Msg::Batch(count)
-                if !self.history_loading
+                if !self.catalog.loading()
                     && !self.review_pending
                     && self.self_play
                     && self.headless
@@ -1018,7 +927,7 @@ impl Game {
                 return self.start_batch(count, false)
             }
             Msg::ResumeBatch
-                if !self.history_loading && !self.review_pending && batch_checkpoint::pending() =>
+                if !self.catalog.loading() && !self.review_pending && batch_checkpoint::pending() =>
             {
                 return self.start_batch(0, true)
             }
@@ -1030,12 +939,13 @@ impl Game {
                 self.replay = None;
                 self.notice = s;
             }
-            Msg::HistoryPage(d) if !self.review_pending && !self.history_loading => {
-                if self.history_dirty {
+            Msg::HistoryPage(d) if !self.review_pending && !self.catalog.loading() => {
+                if self.catalog.dirty() {
                     return self.refresh_history();
                 }
-                let target = self.history_page.saturating_add_signed(d as isize);
-                if target != self.history_page && (target as u64) * 50 < self.history_summary.total
+                let target = self.catalog.page().saturating_add_signed(d as isize);
+                if target != self.catalog.page()
+                    && (target as u64) * 50 < self.catalog.summary().total
                 {
                     if let Err(e) = self.change_history_page(target) {
                         self.notice = format!("History page: {e}");
@@ -1208,16 +1118,20 @@ impl Game {
                     move |a| Msg::Advice(e, a),
                 );
             }
-            Msg::Replay(i) if (self.done || self.limit == 0) && i < self.records.len() => {
+            Msg::Replay(i) if (self.done || self.limit == 0) && i < self.catalog.records().len() => {
                 self.page = 0;
                 self.replay = Some((
                     i,
-                    self.records[i]["moves"].as_array().map_or(0, |a| a.len()),
+                    self.catalog.records()[i]["moves"]
+                        .as_array()
+                        .map_or(0, |a| a.len()),
                 ))
             }
             Msg::Step(d) => {
                 if let Some((i, n)) = self.replay {
-                    let max = self.records[i]["moves"].as_array().map_or(0, |a| a.len());
+                    let max = self.catalog.records()[i]["moves"]
+                        .as_array()
+                        .map_or(0, |a| a.len());
                     self.replay = Some((i, (n as i32 + d).clamp(0, max as i32) as usize))
                 }
             }
@@ -1225,64 +1139,6 @@ impl Game {
             _ => {}
         }
         Task::none()
-    }
-}
-
-#[cfg(test)]
-mod history_refresh_tests {
-    use super::*;
-    #[test]
-    fn stale_history_result_is_not_installed() {
-        let mut game = Game {
-            history_loading: true,
-            ..Default::default()
-        };
-        let revision = game.history_revision;
-        game.invalidate_history();
-        game.finish_history(
-            revision,
-            Ok(history_view::Snapshot {
-                summary: history_view::Summary {
-                    total: 42,
-                    ..Default::default()
-                },
-                rows: vec![],
-            }),
-        );
-        assert!(game.history_dirty);
-        assert!(!game.history_loading);
-        assert_eq!(game.history_summary.total, 0);
-    }
-    #[test]
-    fn failed_refresh_preserves_previous_summary() {
-        let mut game = Game::default();
-        game.history_summary.total = 9;
-        game.history_loading = true;
-        game.finish_history(game.history_revision, Err("disk error".into()));
-        assert_eq!(game.history_summary.total, 9);
-        assert!(game.history_dirty);
-        assert!(!game.history_loading);
-    }
-    #[test]
-    fn current_refresh_installs_snapshot() {
-        let mut game = Game {
-            history_loading: true,
-            ..Default::default()
-        };
-        game.finish_history(
-            game.history_revision,
-            Ok(history_view::Snapshot {
-                summary: history_view::Summary {
-                    total: 1,
-                    ..Default::default()
-                },
-                rows: vec![(1, json!({"match_id":"sample"}))],
-            }),
-        );
-        assert!(!game.history_dirty);
-        assert!(!game.history_loading);
-        assert_eq!(game.history_len, 1);
-        assert_eq!(game.records[0]["match_id"], "sample");
     }
 }
 

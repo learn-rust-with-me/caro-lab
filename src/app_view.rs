@@ -81,7 +81,7 @@ impl Game {
         if let Some((i, n)) = self.replay {
             b = [0; N * N];
             moves.clear();
-            if let Some(a) = self.records[i]["moves"].as_array() {
+            if let Some(a) = self.catalog.records()[i]["moves"].as_array() {
                 for (j, v) in a.iter().take(n).enumerate() {
                     if let Some(p) = v.as_u64().map(|p| p as usize).filter(|&p| p < N * N) {
                         b[p] = (j % 2 + 1) as u8;
@@ -128,17 +128,17 @@ impl Game {
         }
 
         let mut archive = column![].spacing(4);
-        let history_page = self.history_page;
+        let history_page = self.catalog.page();
         if self.page == 2 {
-            for (i, v) in self.records[..self.history_len].iter().enumerate().rev() {
+            for (i, v) in self.catalog.records()[..self.catalog.page_len()].iter().enumerate().rev() {
                 archive = archive.push(
                     row![
                         button(
                             text(format!(
                                 "{} #{} {} {}",
                                 v["date"].as_str().unwrap_or("?"),
-                                self.history_summary.total.saturating_sub(
-                                    (history_page * 50 + self.history_len - 1 - i) as u64
+                                self.catalog.summary().total.saturating_sub(
+                                    (history_page * 50 + self.catalog.page_len() - 1 - i) as u64
                                 ),
                                 v["mode"].as_str().unwrap_or("?"),
                                 match v["winner"].as_u64() {
@@ -152,7 +152,7 @@ impl Game {
                         .on_press(Msg::Replay(i)),
                         control("Phân tích", false).on_press(Msg::Inspect(i)),
                         control("Deep review", false).on_press_maybe(
-                            (!self.history_loading && !self.review_pending)
+                            (!self.catalog.loading() && !self.review_pending)
                                 .then_some(Msg::DeepInspect(i))
                         )
                     ]
@@ -160,7 +160,7 @@ impl Game {
                 );
             }
         }
-        let stats = self.history_summary.stats;
+        let stats = self.catalog.summary().stats;
         let status = if self.self_play && !self.headless && self.watch_stopped {
             "Đã dừng Bot × Bot".into()
         } else if self.self_play && self.paused && self.history.is_empty() {
@@ -288,12 +288,14 @@ impl Game {
             }
         }
         let samples = self
-            .history_summary
+            .catalog
+            .summary()
             .chart
             .iter()
             .enumerate()
             .skip(
-                self.history_summary
+                self.catalog
+                    .summary()
                     .chart
                     .len()
                     .saturating_sub(self.chart_window),
@@ -305,7 +307,7 @@ impl Game {
                     v["date"].as_str().unwrap_or("?")
                 ),
                 value: *value,
-                id: Some(self.history_len + j),
+                id: Some(self.catalog.page_len() + j),
             })
             .collect();
         let bars = ui::chart::line(samples, Msg::Inspect);
@@ -455,17 +457,17 @@ impl Game {
         let metrics = row![
             panel(
                 column![
-                    muted(if self.history_dirty {
+                    muted(if self.catalog.dirty() {
                         "ELO (chưa cập nhật)"
                     } else {
                         "ELO LUYỆN TẬP"
                     }),
                     text(format!(
                         "{:.0}",
-                        if self.history_dirty && self.history_summary.total == 0 {
+                        if self.catalog.dirty() && self.catalog.summary().total == 0 {
                             1200.
                         } else {
-                            self.history_summary.elo
+                            self.catalog.summary().elo
                         }
                     ))
                     .size(32),
@@ -477,8 +479,8 @@ impl Game {
             panel(
                 column![
                     muted("VÁN ĐÃ LƯU"),
-                    text(self.history_summary.total.to_string()).size(32),
-                    muted(format!("Self-play: {}", self.history_summary.selfplay))
+                    text(self.catalog.summary().total.to_string()).size(32),
+                    muted(format!("Self-play: {}", self.catalog.summary().selfplay))
                 ]
                 .spacing(8)
             )
@@ -513,30 +515,30 @@ impl Game {
                 2 => panel(
                     column![
                         text("Kho ván đấu").size(24),
-                        muted(if self.history_loading {
+                        muted(if self.catalog.loading() {
                             "Đang cập nhật lịch sử..."
-                        } else if self.history_dirty {
+                        } else if self.catalog.dirty() {
                             "Dữ liệu mới: chọn Làm mới để cập nhật"
                         } else {
                             "Chọn một ván để xem lại từng nước đi"
                         }),
                         control("Làm mới", false).on_press_maybe(
-                            (!self.history_loading && !self.review_pending).then_some(Msg::Page(2))
+                            (!self.catalog.loading() && !self.review_pending).then_some(Msg::Page(2))
                         ),
                         row![
                             control("Trang trước", false).on_press_maybe(
-                                (!self.history_loading && history_page > 0)
+                                (!self.catalog.loading() && history_page > 0)
                                     .then_some(Msg::HistoryPage(-1))
                             ),
                             text(format!(
                                 "Trang {} / {}",
                                 history_page + 1,
-                                self.history_summary.total.saturating_sub(1) / 50 + 1
+                                self.catalog.summary().total.saturating_sub(1) / 50 + 1
                             )),
                             control("Trang sau", false).on_press_maybe(
-                                (!self.history_loading
+                                (!self.catalog.loading()
                                     && (((history_page + 1) * 50) as u64)
-                                        < self.history_summary.total)
+                                        < self.catalog.summary().total)
                                     .then_some(Msg::HistoryPage(1))
                             )
                         ]
@@ -562,7 +564,7 @@ impl Game {
                 }
                 3 if self.analysis.is_some() => {
                     let (i, a) = self.analysis.as_ref().unwrap();
-                    analysis::view(&self.records[*i], a, *i)
+                    analysis::view(&self.catalog.records()[*i], a, *i)
                 }
                 3 => column![
                     metrics,

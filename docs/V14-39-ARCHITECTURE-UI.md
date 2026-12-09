@@ -58,3 +58,30 @@ pagination/cache, analysis, preferences and batch coordination.
 Do not change engine strength, checkpoint or journal schemas, version,
 CPU quota, existing feature branches or master in the initial slice.
 The audit is static; priorities are proposals, not measured defects.
+
+## Phase 2 — history controller slice
+
+Presentation extraction baseline 687b578 passed exact-head CI 48246940793:
+five applicable jobs successful; eleven conditional skips. Manual GUI
+equivalence is not verified.
+
+The separate V14.38 branch advanced to 36ec72d. Its hosted matchup
+job 148112595902 passed on that exact source: Expert five wins, one
+loss, no draw/unfinished in six fixed paired-color matches. The loss
+was Free as O. It reached completed depth 13 on three of 75 Expert
+turns; the analysis printed one no_one_ply_defense candidate. This
+does not prove the earliest losing move or general playing strength.
+See artifact 16257073651; only job logs reviewed, not archive bytes.
+V14.38 pre-RC/whole-run acceptance and integration remain separate.
+
+Move GUI catalog fields and record storage into HistoryController;
+private cursors and revision/loading/dirty transitions, read-only
+accessors for UI. Keep live history/replay/explicit analysis in Game.
+Extract existing history coordination and pure page installation.
+Retain exact row/summary chart index mapping, cancellation/refresh
+ticket lifetime, guards, errors and selection reset. Synchronous SQLite
+pagination and existing session/prefs writes remain unchanged. Move
+three refresh tests and add four regression tests for page/chart order,
+replay reset, blocked completion and dirty/loading guards. No engine,
+data schema, dependency or version change. Phase 2 second slice
+source-complete; strict CI and desktop verification still open.
