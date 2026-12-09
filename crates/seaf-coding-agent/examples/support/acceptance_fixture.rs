@@ -46,9 +46,12 @@ fn isolation_observed_in_container() {
 "#;
 
 pub fn new_dir(p:&Path)->std::io::Result<()> {
-    let mut b=fs::DirBuilder::new();
-    #[cfg(unix)] {use std::os::unix::fs::DirBuilderExt;b.mode(0o700);}
-    b.create(p)
+    #[cfg(unix)] {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(p)
+    }
+    #[cfg(not(unix))]
+    fs::create_dir(p)
 }
 pub fn write(p:&Path,data:&str)->std::io::Result<()> {
     let mut o=OpenOptions::new();o.write(true).create_new(true);

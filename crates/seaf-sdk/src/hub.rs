@@ -9,9 +9,13 @@ use std::{fs::{self,File,OpenOptions},io::{self,Read,Write},path::{Path,PathBuf}
 
 const MAX_SAMPLES:usize=128;
 fn private_dir(path:&Path)->Result<()>{
-    let mut d=fs::DirBuilder::new();
-    #[cfg(unix)]{use std::os::unix::fs::DirBuilderExt;d.mode(0o700);}
-    d.create(path)?;Ok(())
+    #[cfg(unix)] {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(path)?;
+    }
+    #[cfg(not(unix))]
+    fs::create_dir(path)?;
+    Ok(())
 }
 fn fresh(path:&Path)->io::Result<File>{
     let mut o=OpenOptions::new();o.create_new(true).read(true).write(true);

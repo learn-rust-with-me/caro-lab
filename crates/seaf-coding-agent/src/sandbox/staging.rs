@@ -3,7 +3,9 @@
 use super::{Error, Result};
 use crate::{spec::{Implementation, PlanBundle}, Snapshot};
 use ring::digest::{Context, SHA256};
-use std::{collections::BTreeMap, fs::{self, File, OpenOptions}, io::{Read, Write}, path::Path};
+use std::{collections::BTreeMap, fs::{self, File}, io::Read, path::Path};
+#[cfg(target_os = "linux")]
+use std::{fs::OpenOptions, io::Write};
 
 const MAX_FILES: usize = 20_000;
 const MAX_BYTES: usize = 128 * 1024 * 1024;
@@ -137,6 +139,7 @@ impl Tree {
         }).collect()
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn write(&self, dest: &Path) -> Result<()> {
         super::private_dir(dest)?;
         for (path, entry) in &self.files {

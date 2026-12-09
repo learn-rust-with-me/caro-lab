@@ -58,7 +58,7 @@ fn sample(rng: &mut Rng, case: usize) -> (Board, usize) {
         let p = rng.pick(N * N);
         board[p] = (1 + rng.pick(2)) as u8;
     }
-    let p = if case % 4 == 0 {
+    let p = if case.is_multiple_of(4) {
         // Deliberately include exact-five and overline positions rather than
         // relying solely on uniformly scattered stones.
         let x = 4 + rng.pick(7);
@@ -68,7 +68,7 @@ fn sample(rng: &mut Rng, case: usize) -> (Board, usize) {
             ((y as i32 + k * dy) * N as i32 + x as i32 + k * dx) as usize
         };
         let side = (1 + rng.pick(2)) as u8;
-        let left = if case % 8 == 0 { 3 } else { 2 };
+        let left = if case.is_multiple_of(8) { 3 } else { 2 };
         for k in -left..=2 {
             if k != 0 {
                 board[pos(k)] = side;

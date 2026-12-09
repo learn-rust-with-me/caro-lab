@@ -5,9 +5,12 @@ pub(crate) mod staging;
 pub(crate) mod podman;
 
 use crate::spec::{Implementation, PlanBundle};
+#[cfg(target_os = "linux")]
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Serialize;
-use std::{fmt, fs::{self, File, OpenOptions}, io::{self, Read, Write}, path::Path};
+use std::{fmt, fs::{self, File}, io::{self, Read}, path::Path};
+#[cfg(target_os = "linux")]
+use std::{fs::OpenOptions, io::Write};
 use staging::Tree;
 
 #[derive(Debug)]
@@ -90,16 +93,17 @@ pub fn inspect(export: &Path, plan: &PlanBundle, implementation: &Implementation
 }
 
 pub(crate) fn private_dir(path: &Path) -> Result<()> {
-    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
+        fs::DirBuilder::new().mode(0o700).create(path)?;
     }
-    builder.create(path)?;
+    #[cfg(not(unix))]
+    fs::create_dir(path)?;
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -115,8 +119,10 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 pub(crate) enum Step { Scan, Build, Test }
+#[cfg(target_os = "linux")]
 impl Step {
     pub(crate) fn name(self) -> &'static str {
         match self { Self::Scan => "scan", Self::Build => "build", Self::Test => "test" }
