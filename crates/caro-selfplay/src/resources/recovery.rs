@@ -28,7 +28,8 @@ pub(crate) fn pressure_error() -> io::Error {
 
 fn is_pressure(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::OutOfMemory
-        && e.get_ref().is_some_and(|cause| cause.is::<MemoryPressure>())
+        && e.get_ref()
+            .is_some_and(|cause| cause.is::<MemoryPressure>())
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -246,7 +247,12 @@ mod tests {
     #[test]
     fn missing_samples_exhaust_without_infinite_wait() {
         let mut waits = 0;
-        let result = wait_with(&AtomicBool::new(false), || None, |_| waits += 1, MAX_SAMPLES);
+        let result = wait_with(
+            &AtomicBool::new(false),
+            || None,
+            |_| waits += 1,
+            MAX_SAMPLES,
+        );
         assert_eq!(result, WaitOutcome::Exhausted);
         assert_eq!(waits, (MAX_SAMPLES - 1) * 10);
     }
@@ -418,10 +424,7 @@ mod tests {
                         false,
                         &cancel,
                         &progress,
-                        crate::BatchOptions {
-                            resume,
-                            workers: 1,
-                        },
+                        crate::BatchOptions { resume, workers: 1 },
                     )
                 },
                 || crate::pending(&root),
