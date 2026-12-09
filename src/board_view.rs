@@ -423,6 +423,30 @@ pub(super) fn view(game: &Game, b: Board, last: Option<usize>, cell: f32) -> Ele
     .height(size)
     .into()
 }
+pub(super) fn replay_board(
+    b: Board,
+    last: Option<usize>,
+    win: Vec<usize>,
+    light: bool,
+    cell: f32,
+) -> Element<'static, Msg> {
+    let size = 27. + N as f32 * cell;
+    Canvas::new(BoardView {
+        b,
+        last,
+        hint: None,
+        win,
+        danger: vec![],
+        legal: vec![],
+        light,
+        recommendation: None,
+        rating: None,
+    })
+    .width(size)
+    .height(size)
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,12 +1,12 @@
 # Tasks
 
 - [x] T001 Verify repository, create branch from master, record constitution/spec/plan.
-- [ ] T002 Implement bounded expert engine, legal threat prioritization and selective deep search.
-- [ ] T003 Add tactical regression tests and expert diagnostic benchmark.
-- [ ] T004 Route only interactive level 3 to expert, cancel obsolete worker.
-- [ ] T005 Implement validated replay state with boundary tests.
-- [ ] T006 Implement board-first history, compact selector, slider and controls.
-- [ ] T007 Persist design-system page override and UAT checklist.
+- [x] T002 Implement bounded expert engine, legal threat prioritization and selective deep search.
+- [x] T003 Add tactical regression tests and expert diagnostic benchmark.
+- [x] T004 Route only interactive level 3 to expert, cancel obsolete worker.
+- [x] T005 Implement validated replay state with boundary tests.
+- [x] T006 Implement board-first history, compact selector, slider and controls.
+- [x] T007 Persist design-system page override and UAT checklist.
 - [ ] T008 Run CI, fix failures and capture results.
 - [ ] T009 Run paired strength/depth benchmark and Windows/Linux UI acceptance.
 - [ ] T010 Converge spec and evidence; open review, do not merge master.
