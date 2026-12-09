@@ -49,7 +49,7 @@ theorem check_all_exact (check : Nat → Certificate → Bool)
         simpa [checkAll] using h
       have ht := ih cs hh.2.2
       refine ⟨?_, ?_⟩
-      · simp only [List.map_cons, Prod.fst]
+      · simp only [List.map_cons]
         rw [ht.1, hh.1]
       · intro p hp
         simp only [List.mem_cons] at hp
