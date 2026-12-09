@@ -47,7 +47,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           archive=gitleaks_8.30.1_linux_x64.tar.gz
-          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-max-time 120 --connect-timeout 15 --max-time 60 \
             --output "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive"
           printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check
           tar -xzf "$archive" gitleaks
@@ -200,7 +200,9 @@ jobs:
   strict_source:
     # Independent from extended runtime evidence: formatting failure must not
     # prevent crash/stress benchmarks from running. No write token or auto-push.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    # The consolidation branch must pass the existing strict gate as well as
+    # baseline CI; preserve the original failure even if a repair is proposed.
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/dev/v14.37-storage-recovery' || github.ref == 'refs/heads/feat/seaf-consolidation')) || (github.event_name == 'pull_request' && github.head_ref == 'feat/seaf-consolidation' && github.base_ref == 'master')
     needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 45

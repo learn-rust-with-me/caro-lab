@@ -1,0 +1,59 @@
+{
+  "schema": "seaf-sdk-registry/1",
+  "applications": [
+    {
+      "id": "caro-lab",
+      "rules": [
+        {
+          "metric": "missed-threats",
+          "unit": "count",
+          "direction": "above",
+          "threshold": 0,
+          "priority": 100,
+          "objective": "Reduce missed immediate threats while preserving legal move generation and independent regression acceptance.",
+          "source_paths": [
+            "crates/caro-engine/src/search.rs"
+          ]
+        },
+        {
+          "metric": "search-latency-p95",
+          "unit": "milliseconds",
+          "direction": "above",
+          "threshold": 1500,
+          "priority": 60,
+          "objective": "Investigate level-three search latency using equal-strength and fixed-workload tests.",
+          "source_paths": [
+            "crates/caro-engine/src/search.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai-book-translator",
+      "rules": [
+        {
+          "metric": "untranslated-segments",
+          "unit": "count",
+          "direction": "above",
+          "threshold": 0,
+          "priority": 100,
+          "objective": "Reduce untranslated segments without dropping source code, diagrams, or document structure.",
+          "source_paths": [
+            "src/translation.rs"
+          ]
+        },
+        {
+          "metric": "segment-retry-rate",
+          "unit": "basis-points",
+          "direction": "above",
+          "threshold": 500,
+          "priority": 60,
+          "objective": "Investigate retry rate and preserve translation integrity.",
+          "source_paths": [
+            "src/translation.rs"
+          ]
+        }
+      ]
+    }
+  ]
+}

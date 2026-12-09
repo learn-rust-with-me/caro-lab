@@ -1,0 +1,45 @@
+{
+  "version": "0.9.0",
+  "source": "iced-design-framework shared theme",
+  "color": {
+    "dark": {
+      "background": "#0A1420",
+      "surface": "#112231",
+      "text": "#E8EFF7",
+      "primary": "#2DD4BF",
+      "success": "#22C55E",
+      "danger": "#FB7185"
+    },
+    "light": {
+      "theme": "Iced Theme::Light",
+      "surface": "#F8FAFC",
+      "border": "#CBD5E1"
+    }
+  },
+  "spacing": {
+    "base": 4,
+    "small": 8,
+    "component": 12,
+    "section": 16
+  },
+  "typography": {
+    "heading": 28,
+    "section": 18,
+    "body": 15,
+    "caption": 12,
+    "code": 13
+  },
+  "layout": {
+    "sidebar": 208,
+    "actionHeight": 44,
+    "windowWidth": 1320,
+    "windowHeight": 860,
+    "minWidth": 1000,
+    "minHeight": 650
+  },
+  "interaction": {
+    "motion": "none",
+    "reportTrust": "explicit text",
+    "defaultMode": "read-only"
+  }
+}

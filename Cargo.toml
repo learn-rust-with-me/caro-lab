@@ -22,5 +22,5 @@ caro-selfplay = { path = "crates/caro-selfplay" }
 caro-review = { path = "crates/caro-review" }
 
 [workspace]
-members = ["crates/iced-design-framework", "crates/caro-core", "crates/caro-engine", "crates/caro-storage", "crates/caro-review", "crates/caro-selfplay"]
+members = ["crates/seaf-sdk", "crates/seaf-dashboard", "crates/seaf-coding-agent", "crates/seaf-ai-provider", "crates/seaf-core", "crates/iced-design-framework", "crates/caro-core", "crates/caro-engine", "crates/caro-storage", "crates/caro-review", "crates/caro-selfplay"]
 resolver = "2"

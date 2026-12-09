@@ -1,0 +1,20 @@
+{
+  "schema": "seaf-sdk-observation/1",
+  "application": "caro-lab",
+  "sample_id": "synthetic-01",
+  "source_revision_claimed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "observed_at": 1,
+  "evidence_sha256_claimed": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "measurements": [
+    {
+      "metric": "missed-threats",
+      "unit": "count",
+      "value": 5
+    },
+    {
+      "metric": "search-latency-p95",
+      "unit": "milliseconds",
+      "value": 1800
+    }
+  ]
+}

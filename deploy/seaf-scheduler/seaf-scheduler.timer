@@ -1,0 +1,13 @@
+# Example only; install and enable explicitly after manual UAT.
+[Unit]
+Description=SEAF bounded evolution schedule
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+Persistent=false
+Unit=seaf-scheduler.service
+
+[Install]
+WantedBy=timers.target

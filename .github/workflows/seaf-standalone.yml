@@ -1,0 +1,60 @@
+name: SEAF standalone SDK evidence
+on:
+  push:
+    branches: ['feat/seaf-*', 'main', 'master']
+    paths:
+      - 'crates/seaf-*/**'
+      - 'deploy/seaf-sdk-workspace/**'
+      - 'scripts/seaf-standalone-check.sh'
+      - '.github/workflows/seaf-standalone.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'docs/SEAF-SDK.md'
+  pull_request:
+    paths:
+      - 'crates/seaf-*/**'
+      - 'deploy/seaf-sdk-workspace/**'
+      - 'scripts/seaf-standalone-check.sh'
+      - '.github/workflows/seaf-standalone.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'docs/SEAF-SDK.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seaf-standalone-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+jobs:
+  standalone:
+    name: Headless SDK (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install reviewed toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Extract, verify dependency identities, and test SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python --version
+          bash scripts/seaf-standalone-check.sh "$RUNNER_TEMP/seaf-standalone"
+      - name: Upload exact-source standalone evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: seaf-standalone-${{ matrix.os }}-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seaf-standalone/evidence/
+          if-no-files-found: warn
+          retention-days: 14

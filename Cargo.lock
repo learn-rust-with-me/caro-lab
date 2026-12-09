@@ -458,6 +458,7 @@ name = "caro-engine"
 version = "0.14.18"
 dependencies = [
  "caro-core",
+ "seaf-core",
  "serde_json",
 ]
 
@@ -3632,6 +3633,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "seaf-ai-provider"
+version = "0.5.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "seaf-coding-agent"
+version = "0.6.0"
+dependencies = [
+ "reqwest",
+ "ring",
+ "seaf-ai-provider",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "seaf-core"
+version = "0.4.0"
+
+[[package]]
+name = "seaf-sdk"
+version = "0.18.0"
+dependencies = [
+ "ring",
+ "seaf-ai-provider",
+ "seaf-coding-agent",
+ "seaf-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "self_cell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3642,6 +3682,18 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+
+[[package]]
+name = "seaf-dashboard"
+version = "0.9.0"
+dependencies = [
+ "iced",
+ "iced-design-framework",
+ "ring",
+ "seaf-coding-agent",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "serde"

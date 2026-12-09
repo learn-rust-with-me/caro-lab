@@ -1,0 +1,12 @@
+# Tasks
+- [x] Confirm v0.2 CI push 48221915989 and PR 48221922829 succeeded.
+- [x] Extract dependency-free core scoring and universal runner.
+- [x] Define five application integration traits and bounded validation.
+- [x] Integrate real Caro example and preserve evidence schema and replay audit.
+- [x] Add second non-game adapter and regression tests.
+- [x] Add workspace member and local dev-dependency lock entries.
+- [x] Document usage and limitations.
+- [ ] Confirm v0.3 exact-head CI.
+- [ ] Confirm v0.4 exact-head locked CI and run adapter demo.
+- [ ] Independent level-three strength evaluation and production integration review.
+- [ ] v0.5 AI provider abstraction.

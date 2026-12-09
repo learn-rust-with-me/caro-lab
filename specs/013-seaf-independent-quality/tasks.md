@@ -1,0 +1,11 @@
+# Tasks
+- [x] Confirm PR #16 and PR #17 exact-head push and PR CI success.
+- [x] Bind actual Git candidate and session/export identity.
+- [x] Verify pinned suite and Ed25519 signed evidence.
+- [x] Implement independent board replay, paired score/sign screen and descriptive Elo.
+- [x] Add regression and resource-performance gates.
+- [x] Add worker adapter, CLI, offline tests and evaluator protocol.
+- [ ] Confirm exact-head CI of this branch.
+- [ ] Build and validate an independent isolated evaluator and run real paired benchmark.
+- [ ] Real sandbox/provider/GUI and quality acceptance, protected remote PR workflow.
+- [ ] Signed release and rollback acceptance.

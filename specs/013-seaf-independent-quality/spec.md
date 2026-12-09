@@ -1,0 +1,3 @@
+# Independent Caro quality gate
+
+Verify signed evidence from an independently operated evaluator against a separately pinned predeclared suite and the exact local Git candidate and Handoff. Independently replay paired level-3 Free-rule games; reject illegal/incomplete histories and duplicate opening positions. Calculate score, exact one-sided paired sign screen and descriptive Elo. Require all baseline/candidate regressions and bounded performance deterioration. Return review-only status; no execution or release authority. Provide a bounded worker adapter and document the external evaluator contract. No new dependency.

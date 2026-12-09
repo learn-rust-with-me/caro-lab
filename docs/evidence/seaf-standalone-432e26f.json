@@ -1,0 +1,34 @@
+{
+  "schema": "seaf-standalone-verified-evidence/1",
+  "source_commit": "432e26f0df64d67517b30952a6dbc3b5bab622ab",
+  "run_id": 48254532977,
+  "parent_git_blob_sha1": "f3749fa096f19e6773cccbb1b59952fd8511487e",
+  "standalone_lock_sha256": "9bbc9627fd4787e236b73839e4bae4c7b059d538c553ad5a5ef51c178f7cdd43",
+  "parent_external_packages": 532,
+  "standalone_external_packages": 130,
+  "local_packages": 4,
+  "verified_artifacts": [
+    {
+      "os": "ubuntu-24.04",
+      "id": 16261005342,
+      "zip_sha256": "c29c208bc4c1794a5d62789c89c5aa2105d43d78727149124f9aa6c56ad222e0",
+      "passed": 91,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "os": "windows-2022",
+      "id": 16260567059,
+      "zip_sha256": "016aafbefd54672e2b208c0a3025301d6394d1386c9834e9c4d6f43b27d633ab",
+      "passed": 69,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "parent_lock_crlf_normalized_equal": true,
+  "external_identities_preserved": true,
+  "internal_acceptance_hashes_verified": true,
+  "artifact_signatures_verified": false,
+  "runtime_uat_executed": false,
+  "release_eligible": false
+}

@@ -1,0 +1,11 @@
+# Tasks
+- [x] Confirm v0.6 push 48224777249 and PR 48224790377 succeeded.
+- [x] Add serialized patch/plan revalidation and digest confirmation.
+- [x] Add bounded staging, whole-tree hashing and baseline/candidate separation.
+- [x] Add rootless Podman runtime and fixed scan/build/test stages.
+- [x] Add resource checks, timeout, scoped cleanup and evidence.
+- [x] Add offline unit tests, CLI and operator guide.
+- [ ] Verify v0.7/v0.8 exact-head CI.
+- [ ] Provision trusted image and run real Linux VM acceptance, resource and isolation tests.
+- [ ] Independent held-out tests and production release gate.
+- [ ] v0.9 dashboard integration.
