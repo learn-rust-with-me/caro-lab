@@ -3659,6 +3659,18 @@ name = "seaf-core"
 version = "0.4.0"
 
 [[package]]
+name = "seaf-sdk"
+version = "0.18.0"
+dependencies = [
+ "ring",
+ "seaf-ai-provider",
+ "seaf-coding-agent",
+ "seaf-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "self_cell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
