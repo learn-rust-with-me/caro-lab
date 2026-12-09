@@ -695,11 +695,7 @@ impl Game {
         if self.batch_running
             && !matches!(
                 &m,
-                Msg::BatchDone(..)
-                    | Msg::StopSelf
-                    | Msg::Tick
-                    | Msg::ThemeToggle
-                    | Msg::Language
+                Msg::BatchDone(..) | Msg::StopSelf | Msg::Tick | Msg::ThemeToggle | Msg::Language
             )
         {
             return Task::none();
@@ -1106,26 +1102,23 @@ impl Game {
         if self.page == 2 {
             for (i, v) in self.records[..self.history_len].iter().enumerate().rev() {
                 archive = archive.push(
-                    row![
-                        button(
-                            text(format!(
-                                "{} #{} {} {}",
-                                v["date"].as_str().unwrap_or("?"),
-                                self.history_summary.total.saturating_sub(
-                                    (history_page * 50 + self.history_len - 1 - i) as u64
-                                ),
-                                v["mode"].as_str().unwrap_or("?"),
-                                match v["winner"].as_u64() {
-                                    Some(1) => "X thắng",
-                                    Some(2) => "O thắng",
-                                    _ => "Hòa",
-                                }
-                            ))
-                            .size(12)
-                        )
-                        .on_press(Msg::Replay(i))
-                    ]
-                    .spacing(8),
+                    button(
+                        text(format!(
+                            "{} #{} {} {}",
+                            v["date"].as_str().unwrap_or("?"),
+                            self.history_summary.total.saturating_sub(
+                                (history_page * 50 + self.history_len - 1 - i) as u64
+                            ),
+                            v["mode"].as_str().unwrap_or("?"),
+                            match v["winner"].as_u64() {
+                                Some(1) => "X thắng",
+                                Some(2) => "O thắng",
+                                _ => "Hòa",
+                            }
+                        ))
+                        .size(12)
+                    )
+                    .on_press(Msg::Replay(i)),
                 );
             }
         }

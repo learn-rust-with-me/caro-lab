@@ -20,8 +20,7 @@ mod integration_tests {
         append(&p, &v).unwrap();
         let loaded = load(&d);
         assert_eq!(loaded, vec![v]);
-        let review =
-            crate::deep_review::run(&loaded[0], &std::sync::atomic::AtomicBool::new(false), 1);
+        let review = caro_review::run(&loaded[0], &std::sync::atomic::AtomicBool::new(false), 1);
         assert_eq!(review.rows.len(), moves.len());
         assert!(review.warning.is_empty());
         std::fs::remove_dir_all(d).unwrap();
