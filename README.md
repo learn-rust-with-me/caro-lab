@@ -59,11 +59,11 @@ Canvas board, live batch progress, light/dark toggle, keyboard shortcuts (Ctrl+N
 
 Independent workspace crate `iced-design-framework`, local SVG icons and tooltips, interactive Elo line chart, per-match tactical audit. See [V10 changes](docs/V10-CHANGES.md) for validation commands and limitations.
 
-## V11 Move Ratings
+## Historical V11 Move Ratings (removed from desktop)
 Ten original vector badges inspired by common game review notation; see `crates/iced-design-framework/assets/ratings/`. Open History / Analysis to review each ply, tooltip and counts for X/O. Tactical checks take precedence over recorded opening book and local ordering score. Heuristic thresholds 90/70/40 percent are experimental, not calibrated. No live board badge or deep search rating yet. Existing history is read without migration. Renju remains experimental. Build and tests have not been run in this environment.
 
-## V12 Advanced Game Review
-See [V12 review documentation](docs/V12-REVIEW.md). Open History > Deep review.
+## Historical V12 Advanced Game Review (removed from desktop)
+See [V12 review documentation](docs/V12-REVIEW.md). Historical implementation only; this UI entry is no longer available.
 
 ## V13 UI refinement
 See [V13 UI notes](docs/V13-UI.md). Existing history can be copied from the previous project data directory.
@@ -151,7 +151,7 @@ History summary and Elo are cached in SQLite with a sequence cursor. Full catalo
 
 ### V14.27: Live Move Evaluation
 
-In the match arena, use **Live: bật/tắt** in the move log. Hover the rating icon for an explanation. Optional **Biểu đồ** and **Mũi tên** show the heuristic score trend and alternative to the last move. Timed matches are rated after completion; self-play is excluded. See `docs/V14-27-STATUS.md` for limitations and testing status.
+Historical feature (removed in V14.38): automatic move rating, heuristic trend, and recommendation arrows in the match arena have been removed. The **Nhật ký** panel now shows move number, X/O and coordinate only, including during replay. Explicit per-move tactical ratings and Deep Review are also removed from the desktop app. History and the match-result Elo chart open plain replay. Developer review crates remain for regression tests. See `docs/V14-27-STATUS.md` for the former implementation.
 
 ## V14.28 Studio UI
 
@@ -172,3 +172,7 @@ See [V14.35 status](docs/V14-35-STATUS.md) for CPU monitoring, observed-match re
 ## V14.36 — Build Stabilization
 
 See [V14.36 status and commands](docs/V14-36-STATUS.md). Rust 1.100.1 is pinned. First-time lockfile bootstrap uses `scripts/quality-gate.ps1 -Baseline -Bootstrap` (Windows) or `bash scripts/quality-gate.sh --baseline --bootstrap` (Linux). Existing lockfile upgrades may require `cargo update --workspace` and review. Strict verification requires `Cargo.lock`, `cargo fmt --all` remediation, and clean Clippy; `-Extended` / `--extended` includes benchmarks. Reports are retained locally and in CI artifacts. Rust build and tests remain unverified in the authoring environment.
+
+## Owner decision — remove desktop move evaluation
+
+Live and historical per-move ratings, deep review, score trends, badges, recommendation arrows and associated GUI worker/cache paths are removed. Plain replay, game-result statistics/Elo, Hint and optional current-position Coach remain. Internal engine evaluation and developer-only verification tools remain unchanged. Existing history and cache files are not deleted. Do not reintroduce move-grading UI through later PR integration.

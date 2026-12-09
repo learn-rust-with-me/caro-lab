@@ -13,7 +13,6 @@ impl Game {
             && self.headless
             && !running
             && !self.history_loading
-            && !self.review_pending
             && !crate::batch_checkpoint::pending();
         let watched = self.self_play && !self.headless && !self.done;
         let workers =
@@ -85,7 +84,6 @@ impl Game {
                     control("Khôi phục Self-play", false).on_press_maybe(
                         (!running
                             && !self.history_loading
-                            && !self.review_pending
                             && crate::batch_checkpoint::pending())
                         .then_some(Msg::ResumeBatch)
                     )
