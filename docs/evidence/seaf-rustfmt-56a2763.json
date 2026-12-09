@@ -1,0 +1,37 @@
+{
+  "schema": "seaf-rustfmt-remediation/1",
+  "source_commit": "56a2763bf8995a42481445f99c67cff24b0f640f",
+  "format_commit": "27d2ba18363678de19ec7ba04a768455203e695c",
+  "workflow_run": 48260416365,
+  "job_id": 148152582606,
+  "artifact_id": 16262732491,
+  "artifact_zip_sha256": "f2ed56121d83bfa0113e147acbb9ba96fe9574552401b1eb5bc4721f33f47c49",
+  "patch_sha256": "1c489fdabdfbb3cded77dec78bb760093474baf93bf3559359b4b7f3614a3570",
+  "patch_bytes": 874675,
+  "changed_rust_files": 59,
+  "formatted_source_bytes": 626188,
+  "old_blob_ids_verified": 59,
+  "new_sha256_verified": 59,
+  "new_blob_ids_verified": 59,
+  "committed_blob_ids_verified": 59,
+  "insertions": 11362,
+  "deletions": 4438,
+  "corrected_source_log_redactions": 1,
+  "correction_verified_against_artifact": true,
+  "baseline_clippy_strict_push": {
+    "run": 48260416362,
+    "job": 148153658104,
+    "original_exit": 0
+  },
+  "baseline_clippy_strict_pr": {
+    "run": 48260426724,
+    "job": 148153646042,
+    "original_exit": 0
+  },
+  "baseline_strict_format_exit": 1,
+  "standalone_and_lean_ci_baseline_passed": true,
+  "final_ci_confirmed": false,
+  "independent_review_complete": false,
+  "runtime_uat_executed": false,
+  "release_eligible": false
+}

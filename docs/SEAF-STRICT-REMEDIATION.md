@@ -45,3 +45,30 @@ All changes require fresh exact-head Rust workspace, strict source,
 standalone SDK and Lean 4 CI. Independent security review and runtime
 acceptance remain pending. No master merge, no release, no dependency or
 lockfile changes.
+
+
+## Formatting proposal applied
+
+Run 48260416365 completed successfully using pinned Rustfmt. Verified ZIP
+artifact 16262732491 (SHA-256 recorded in docs/evidence/seaf-rustfmt-56a2763.json).
+The patch is 874675 bytes, 59 modified Rust files, 11362 additions and 4438
+deletions. Reconstructed source records contain 626188 bytes. One log
+record was masked by GitHub; restored the literal Rust format expression
+from the independently downloaded patch, then checked exact expected hashes.
+No credential value was retrieved or changed.
+
+Checked all 59 original blob IDs against source commit 56a2763, all 59
+formatted SHA-256 and Git blob IDs against the workflow manifest, then
+all 59 committed file blob IDs against the manifest at formatting commit
+27d2ba18363678de19ec7ba04a768455203e695c. The commit compare matches the
+expected file set and diff counts; no manifest, dependency, lockfile,
+or non-Rust file changed in the formatting commit.
+
+Both strict source jobs at 56a2763 report original_clippy_exit=0;
+original_format_exit=1. Gitleaks push/PR, audit, standalone and Lean
+workflows passed at 56a2763. These are prior-head results, not proof of
+success at the formatted head. The temporary log transport script and
+workflow are removed now that the verified format commit is available.
+The existing strict_source gate remains enabled unchanged. Exact final
+head CI, independent reviewer approval and live runtime UAT remain
+required. No merge or release.
