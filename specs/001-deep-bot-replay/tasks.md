@@ -40,3 +40,9 @@
 - [x] T028 Record 300-game result, deterministic repeat success, precise deadline overruns and parity decision.
 - [x] T029 Apply the four remaining rustfmt hunks from exact-head CI.
 - [ ] T030 Verify strict source on new head; manual replay UAT remains outstanding.
+
+## Phase 3.0 — Experimental PNS
+- [x] T031 Specify a separate, bounded Free/Exact proof-number solver; no default gameplay integration.
+- [x] T032 Implement AND/OR tree, proof/disproof propagation, most-proving frontier selection, bounded resources and sound defender reductions.
+- [x] T033 Add tactical, exhaustion, cancellation and incomplete-branch tests; add proof diagnostic example to CI.
+- [ ] T034 Verify strict source, workspace and proof diagnostics on exact head; add independent deeper-proof certificate validation before any playing-engine integration.

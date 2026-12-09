@@ -5,6 +5,7 @@ use super::{
 use caro_core::{at, DIR};
 use std::collections::HashMap;
 
+pub mod proof;
 mod threat;
 
 const MATE: i64 = 50_000_000;

@@ -28,10 +28,13 @@ jobs:
           set -euo pipefail
           mkdir -p reports/expert
           cargo run --locked --release -p caro-engine --example expert_benchmark | tee reports/expert/depth.txt
+          cargo run --locked --release -p caro-engine --example proof_benchmark | tee reports/expert/proof.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: expert-depth
-          path: reports/expert/depth.txt
+          path: |
+            reports/expert/depth.txt
+            reports/expert/proof.txt
           if-no-files-found: error
           retention-days: 14
   tournament:
