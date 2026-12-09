@@ -8,3 +8,7 @@
 - [x] Remove temporary transport workflow and script after use.
 - [ ] Confirm exact-head strict source, workspace, standalone and Lean CI.
 - [ ] Independent review, runtime acceptance and explicit merge approval.
+
+- [x] Verify all five triggered workflows on reconciled head 534a1ea, including strict-source logs and downloaded standalone artifacts on both OS (standalone push not triggered).
+- [x] Extend standalone workflow path coverage to root Cargo.toml and archived SDK documentation; retain existing gates.
+- [ ] Confirm all six workflows on the new workflow-coverage head; record independent review and runtime UAT separately.

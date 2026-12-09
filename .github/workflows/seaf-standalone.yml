@@ -7,14 +7,18 @@ on:
       - 'deploy/seaf-sdk-workspace/**'
       - 'scripts/seaf-standalone-check.sh'
       - '.github/workflows/seaf-standalone.yml'
+      - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'docs/SEAF-SDK.md'
   pull_request:
     paths:
       - 'crates/seaf-*/**'
       - 'deploy/seaf-sdk-workspace/**'
       - 'scripts/seaf-standalone-check.sh'
       - '.github/workflows/seaf-standalone.yml'
+      - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'docs/SEAF-SDK.md'
   workflow_dispatch:
 permissions:
   contents: read
