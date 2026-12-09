@@ -53,7 +53,7 @@ pub(crate) fn allowed_path(path: &str) -> bool {
     // This is a narrow allowlist, not semantic secret detection.
     !dirs.iter().copied().chain(std::iter::once(stem)).any(|s|
         ["secret", "credential", "auth", "security", "policy", "token", "build", "signing", "release", "seaf"]
-            .iter().any(|word| s.contains(word)))
+            .iter().any(|&word| s.contains(word)))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
