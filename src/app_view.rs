@@ -138,26 +138,23 @@ impl Game {
                 .rev()
             {
                 archive = archive.push(
-                    row![
-                        button(
-                            text(format!(
-                                "{} #{} {} {}",
-                                v["date"].as_str().unwrap_or("?"),
-                                self.catalog.summary().total.saturating_sub(
-                                    (history_page * 50 + self.catalog.page_len() - 1 - i) as u64
-                                ),
-                                v["mode"].as_str().unwrap_or("?"),
-                                match v["winner"].as_u64() {
-                                    Some(1) => "X thắng",
-                                    Some(2) => "O thắng",
-                                    _ => "Hòa",
-                                }
-                            ))
-                            .size(12)
-                        )
-                        .on_press(Msg::Replay(i))
-                    ]
-                    .spacing(8),
+                    button(
+                        text(format!(
+                            "{} #{} {} {}",
+                            v["date"].as_str().unwrap_or("?"),
+                            self.catalog.summary().total.saturating_sub(
+                                (history_page * 50 + self.catalog.page_len() - 1 - i) as u64
+                            ),
+                            v["mode"].as_str().unwrap_or("?"),
+                            match v["winner"].as_u64() {
+                                Some(1) => "X thắng",
+                                Some(2) => "O thắng",
+                                _ => "Hòa",
+                            }
+                        ))
+                        .size(12)
+                    )
+                    .on_press(Msg::Replay(i)),
                 );
             }
         }
@@ -527,9 +524,8 @@ impl Game {
                         } else {
                             "Chọn một ván để xem lại từng nước đi"
                         }),
-                        control("Làm mới", false).on_press_maybe(
-                            (!self.catalog.loading()).then_some(Msg::Page(2))
-                        ),
+                        control("Làm mới", false)
+                            .on_press_maybe((!self.catalog.loading()).then_some(Msg::Page(2))),
                         row![
                             control("Trang trước", false).on_press_maybe(
                                 (!self.catalog.loading() && history_page > 0)

@@ -80,7 +80,10 @@ impl Game {
         self.catalog.revision = self.catalog.revision.wrapping_add(1);
     }
     pub(super) fn refresh_history(&mut self) -> Task<Msg> {
-        if self.catalog.loading || self.tasks.batch_running() || self.persistence.has_pending_history() {
+        if self.catalog.loading
+            || self.tasks.batch_running()
+            || self.persistence.has_pending_history()
+        {
             return Task::none();
         }
         self.catalog.loading = true;
@@ -241,9 +244,10 @@ mod tests {
     #[test]
     fn pending_write_keeps_previous_catalog() {
         let mut game = Game {
-            persistence: crate::persistence_controller::PersistenceController::with_pending_for_test(
-                json!({"match_id":"pending"}),
-            ),
+            persistence:
+                crate::persistence_controller::PersistenceController::with_pending_for_test(
+                    json!({"match_id":"pending"}),
+                ),
             ..Default::default()
         };
         game.catalog.summary.total = 9;
@@ -261,6 +265,26 @@ mod tests {
         assert_eq!(game.catalog.summary().total, 9);
         assert!(game.catalog.dirty());
         assert!(!game.catalog.loading());
+    }
+
+    #[test]
+    fn replay_steps_do_not_change_live_board_or_history() {
+        let mut game = Game::default();
+        game.install_history_page(vec![(1, json!({"moves":[112,113,127]}))], 0);
+        let board = game.b;
+        let history = game.history.clone();
+        let _ = game.update_inner(Msg::Replay(0));
+        assert_eq!(game.replay, Some((0, 3)));
+        let _ = game.update_inner(Msg::Step(-1));
+        assert_eq!(game.replay, Some((0, 2)));
+        let _ = game.update_inner(Msg::Step(-99));
+        assert_eq!(game.replay, Some((0, 0)));
+        let _ = game.update_inner(Msg::Step(99));
+        assert_eq!(game.replay, Some((0, 3)));
+        let _ = game.update_inner(Msg::Live);
+        assert!(game.replay.is_none());
+        assert_eq!(game.b, board);
+        assert_eq!(game.history, history);
     }
 
     #[test]

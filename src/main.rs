@@ -580,11 +580,7 @@ impl Game {
         if self.tasks.batch_running()
             && !matches!(
                 &m,
-                Msg::BatchDone(..)
-                    | Msg::StopSelf
-                    | Msg::Tick
-                    | Msg::ThemeToggle
-                    | Msg::Language
+                Msg::BatchDone(..) | Msg::StopSelf | Msg::Tick | Msg::ThemeToggle | Msg::Language
             )
         {
             return Task::none();
@@ -682,10 +678,7 @@ impl Game {
             {
                 return self.start_batch(count, false)
             }
-            Msg::ResumeBatch
-                if !self.catalog.loading()
-                    && batch_checkpoint::pending() =>
-            {
+            Msg::ResumeBatch if !self.catalog.loading() && batch_checkpoint::pending() => {
                 return self.start_batch(0, true)
             }
             Msg::BatchDone(e, s) if self.tasks.finish_batch(e) => {

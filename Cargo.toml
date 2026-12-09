@@ -10,7 +10,6 @@ serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt", "time"] }
 chrono = "0.4"
 caro-storage = { path = "crates/caro-storage" }
-caro-review = { path = "crates/caro-review" }
 
 iced-design-framework = { path = "crates/iced-design-framework" }
 
@@ -18,6 +17,9 @@ caro-core = { path = "crates/caro-core" }
 caro-engine = { path = "crates/caro-engine" }
 
 caro-selfplay = { path = "crates/caro-selfplay" }
+
+[dev-dependencies]
+caro-review = { path = "crates/caro-review" }
 
 [workspace]
 members = ["crates/iced-design-framework", "crates/caro-core", "crates/caro-engine", "crates/caro-storage", "crates/caro-review", "crates/caro-selfplay"]

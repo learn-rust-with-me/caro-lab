@@ -82,10 +82,8 @@ impl Game {
                     ]
                     .spacing(8),
                     control("Khôi phục Self-play", false).on_press_maybe(
-                        (!running
-                            && !self.catalog.loading()
-                            && crate::batch_checkpoint::pending())
-                        .then_some(Msg::ResumeBatch)
+                        (!running && !self.catalog.loading() && crate::batch_checkpoint::pending())
+                            .then_some(Msg::ResumeBatch)
                     )
                 ]
                 .spacing(10)
