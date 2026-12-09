@@ -309,9 +309,10 @@ pub fn solve(
         || limits.max_depth == 0
         || limits.max_nodes == 0
         || control.is_some_and(|c| c.stopped())
-        || board.iter().enumerate().any(|(p, &s)| {
-            s > 2 || (s != 0 && win(&board, p, s, rule))
-        })
+        || board
+            .iter()
+            .enumerate()
+            .any(|(p, &s)| s > 2 || (s != 0 && win(&board, p, s, rule)))
     {
         return unknown;
     }
@@ -414,9 +415,7 @@ mod tests {
                 let mut reply = after;
                 reply[q] = 2;
                 assert!(!win(&reply, q, 2, rule));
-                assert!((0..N * N).any(|f| super::super::wins_after(
-                    &reply, f, 1, rule, false
-                )));
+                assert!((0..N * N).any(|f| super::super::wins_after(&reply, f, 1, rule, false)));
             }
         }
     }

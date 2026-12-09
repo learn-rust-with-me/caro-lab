@@ -78,3 +78,8 @@ Keep existing interactive expert path unchanged. VCT is not established as stron
 - Export only the proved attacker strategy. Replay from the original board with caro-core legality and win checks only. Enumerate every legal defense; omitted replies must demonstrably allow an immediate legal win. No dependence on cache, heuristic ranking or proof-number arithmetic. Validate unique reply cells, nonterminal initial board, terminal win, maximum ply, work cap and cancellation/deadline.
 - Positive PNS results are now conditional on a successful replay with matching depth and root move; otherwise return Unknown and no certificate. Default verification budget 1,000,000 checks, absolute 2,000,000; shares search deadline, separate from PNS node cap. Both proof and verifier remain Free/Exact only and outside gameplay. New tests include actual five-ply certificate replay and mutated omitted reply, manual certificate and malformed/counter-win/duplicate/exhaustion cases. CI diagnostics record certificate status and checks.
 - New code not yet validated; strict source, all regression benchmarks and GUI UAT remain required.
+
+## Phase 3.0 strict quality follow-up
+
+- Original strict source job 148023988928: Clippy exit 0, rustfmt exit 1; proposed patch had two formatting-only hunks in proof.rs. Both exact hunks applied to the descendant with matching source context. Also compacted the new verifier legality call; current-head rustfmt and Clippy remain to be checked.
+- Prior 300-game regression had not finished when the certificate commit was pushed; several jobs were cancelled by concurrency. Do not reuse prior partial jobs as completed evidence. The current workflow will re-run the full regression.

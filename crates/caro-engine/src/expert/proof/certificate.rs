@@ -76,13 +76,7 @@ impl Verifier<'_> {
     ) -> Option<u8> {
         self.tick()?;
         if remaining == 0
-            || !legal_for(
-                board,
-                cert.position,
-                self.attacker,
-                self.rule,
-                no_center,
-            )
+            || !legal_for(board, cert.position, self.attacker, self.rule, no_center)
         {
             return None;
         }
