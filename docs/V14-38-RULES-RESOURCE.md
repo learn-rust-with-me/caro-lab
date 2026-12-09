@@ -211,3 +211,37 @@ No engine, journal, dependency or lockfile change. Phase 3 and Phase 4
 acceptance require combined exact-head strict CI. Real target-device
 measurements remain deferred. Phase 5 (engine memory budget) is next;
 no new PR, merge, or release.
+
+## Phase 5 — bounded engine table memory
+
+See [Phase 5 spec](../specs/003-v14-38-engine-memory-budget/spec.md).
+The previous Phase 4 run 48225404561 passed audit, resolve and secret scan,
+but stopped at one Rustfmt difference before compiling. Corrected that
+formatting in its own commit. Continue source work without waiving gates.
+
+Replace the growing legacy and Expert transposition HashMaps with a
+root-local bounded table. A valid board uses 450 packed bits (eight u64
+words); every lookup checks the exact key, complete packed board and side.
+Store at most 32,768 distinct keys in a power-of-two slot array, with at
+most 50% occupancy. Allocate once using fallible reservation; actual
+Vec capacity times slot size must be <=8 MiB per table. Smaller visit
+budgets use smaller arrays. Freeze both insertion and replacement when
+the logical cap is reached, as in the original map. No eviction or
+search-limit changes. Under successful allocation, logical cache behavior
+is intended to preserve the legacy deterministic search; CI and actual
+comparative runs are required to confirm this.
+
+On reservation failure legacy returns no move so the batch caller stops
+without substituting a different search result. Expert may continue with
+an empty table and keeps its existing bounded search/defensive fallback.
+This is not a process-wide OOM guarantee: OS overcommit, allocator
+metadata, stack, vectors, Renju memoization, GUI and storage are excluded.
+Two batch search tables have at most 16 MiB slot payload in aggregate.
+VCF/VCT keeps its existing recursion and node limits without adding a
+persistent proof cache. Expert benchmark reports table_allocated,
+table_bytes and table_entries (zero/false when skipped or unavailable).
+
+Five deterministic codec, collision, saturation, reference-map and
+budget tests added. No CPU quota, dependency, persisted schema or
+engine-version change. Phase 5 source complete; CI, strength regression
+and measured 8 GiB device performance still open. Phase 6 is next.

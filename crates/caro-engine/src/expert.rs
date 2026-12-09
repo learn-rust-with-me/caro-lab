@@ -1,9 +1,8 @@
 //! Bounded interactive expert search. Batch/self-play keeps its legacy engine.
 use super::{
     at, legal_for, next_hash, ranked, score, win, zobrist, Board, Bound, Entry, Rule, Scores,
-    SearchControl, SearchStyle, DIR, N, PROFILES,
+    SearchControl, SearchStyle, Table, DIR, MAX_ENTRIES, N, PROFILES,
 };
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -17,7 +16,6 @@ const INNER_WIDTH: usize = 12;
 const THREAT_WIDTH: usize = 6;
 const THREAT_FLOOR: i64 = 35_000;
 const Q_DEPTH: i8 = 8;
-const TABLE_LIMIT: usize = 32_768;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ExpertLimits {
@@ -44,6 +42,9 @@ pub struct ExpertResult {
     pub proof_nodes: u64,
     pub proven_win: bool,
     pub refuted_root_moves: usize,
+    pub table_allocated: bool,
+    pub table_bytes: usize,
+    pub table_entries: usize,
 }
 
 /// Add gap-aware five-cell windows without changing the legacy evaluator.
@@ -145,7 +146,7 @@ struct Expert<'a> {
     limit: u64,
     nodes: u64,
     tactical_nodes: u64,
-    table: HashMap<u64, Entry>,
+    table: Table,
 }
 
 impl Expert<'_> {
@@ -181,11 +182,7 @@ impl Expert<'_> {
         let alpha0 = alpha;
         let mut preferred = None;
         if depth > 0 {
-            if let Some(e) = self
-                .table
-                .get(&key)
-                .filter(|e| e.board == *b && e.side == side)
-            {
+            if let Some(e) = self.table.get(key, b, side) {
                 preferred = Some(e.best);
                 if e.depth == depth as u8 {
                     match e.bound {
@@ -292,7 +289,7 @@ impl Expert<'_> {
                 break;
             }
         }
-        if depth > 0 && self.table.len() < TABLE_LIMIT {
+        if depth > 0 && self.table.len() < MAX_ENTRIES {
             let bound = if best <= alpha0 {
                 Bound::Upper
             } else if best >= beta {
@@ -302,14 +299,7 @@ impl Expert<'_> {
             };
             self.table.insert(
                 key,
-                Entry {
-                    board: *b,
-                    side,
-                    depth: depth as u8,
-                    value: best,
-                    bound,
-                    best: best_move,
-                },
+                Entry::new(b, side, depth as u8, best, bound, best_move),
             );
         }
         Some(best)
@@ -410,13 +400,16 @@ pub fn search_expert(
         result.proof_nodes = solver.nodes;
     }
     let key = zobrist(&b, side);
+    let limit = total_limit - result.proof_nodes;
+    let table = Table::try_new(MAX_ENTRIES.min(limit as usize));
+    result.table_allocated = table.is_some();
     let mut search = Expert {
         rule: r,
         control,
-        limit: total_limit - result.proof_nodes,
+        limit,
         nodes: 0,
         tactical_nodes: 0,
-        table: HashMap::new(),
+        table: table.unwrap_or_default(),
     };
     for depth in 1..=limits.max_depth.clamp(1, 13) {
         if search.stopped() {
@@ -488,6 +481,8 @@ pub fn search_expert(
     }
     result.nodes = search.nodes + result.proof_nodes;
     result.tactical_nodes = search.tactical_nodes;
+    result.table_bytes = search.table.allocated_bytes();
+    result.table_entries = search.table.len();
     if control.is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
         result.best_move = None;
     }

@@ -3,13 +3,15 @@
 - [x] T001 Verify branch, closed PR and Phase 4 CI.
 - [x] T002 Record specification, plan and owner no-quota decision.
 - [x] T003 Correct the exact Phase 4 formatting difference separately.
-- [ ] T004 Implement packed full-board verification and fallible bounded table (FR-001/002/003).
-- [ ] T005 Integrate legacy search with deterministic retention and explicit allocation-failure handling (FR-003/005).
-- [ ] T006 Integrate Expert table and allocation diagnostics (FR-003/004).
-- [ ] T007 Extend benchmark CSV and add deterministic regression tests (FR-004/006).
-- [ ] T008 Review unchanged proof bounds, schema and checkpoint contract (FR-005).
+- [x] T004 Implement packed full-board verification and fallible bounded table (FR-001/002/003).
+- [x] T005 Integrate legacy search with deterministic retention and explicit allocation-failure handling (FR-003/005).
+- [x] T006 Integrate Expert table and allocation diagnostics (FR-003/004).
+- [x] T007 Extend benchmark CSV and add deterministic regression tests (FR-004/006).
+- [x] T008 Review unchanged proof bounds, schema and checkpoint contract (FR-005).
 - [ ] T009 Exact-head strict CI for all accumulated changes (FR-007).
 - [ ] T010 Converge against requirements; document acceptance evidence.
 - [ ] T011 Actual 8 GiB RSS/throughput/strength measurements (Phase 8, deferred).
 
 No new PR or master merge. Do not mark CI or benchmark complete without evidence.
+
+T004–T008 are source-complete, not CI-passed. Allocation-failure paths are reviewed but no actual OOM was induced. T009/T010 remain open.

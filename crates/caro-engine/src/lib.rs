@@ -2,6 +2,8 @@ use caro_core::{at, DIR};
 pub use caro_core::{legal, legal_for, win, winning_line, Board, Rule, N};
 pub mod diversity;
 pub mod expert;
+mod transposition;
+use transposition::{Entry, Table, MAX_ENTRIES};
 fn score(b: &Board, p: usize, s: u8, r: Rule) -> i64 {
     let (x, y) = ((p % N) as i32, (p / N) as i32);
     DIR.iter()
@@ -165,19 +167,11 @@ fn eval(b: &Board, scores: &Scores, s: u8, r: Rule, profile: Profile, seed: u64)
 // Root-perspective minimax keeps asymmetric evaluation consistent at every depth.
 // A table is scoped to one root, rule, profile and seed. Full board verification
 // prevents a hash collision from changing the result.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Bound {
     Exact,
     Lower,
     Upper,
-}
-struct Entry {
-    board: Board,
-    side: u8,
-    depth: u8,
-    value: i64,
-    bound: Bound,
-    best: usize,
 }
 fn zobrist(b: &Board, s: u8) -> u64 {
     b.iter()
@@ -192,7 +186,7 @@ fn next_hash(key: u64, p: usize, s: u8) -> u64 {
 }
 struct Search<'a> {
     control: Option<&'a SearchControl<'a>>,
-    table: std::collections::HashMap<u64, Entry>,
+    table: Table,
     nodes: u64,
     limit: u64,
     root: u8,
@@ -227,11 +221,7 @@ impl Search<'_> {
         }
         let (a0, b0) = (alpha, beta);
         let mut preferred = None;
-        if let Some(e) = self
-            .table
-            .get(&key)
-            .filter(|e| e.board == *b && e.side == s)
-        {
+        if let Some(e) = self.table.get(key, b, s) {
             preferred = Some(e.best);
             if e.depth == depth {
                 match e.bound {
@@ -309,18 +299,9 @@ impl Search<'_> {
         } else {
             Bound::Exact
         };
-        if self.table.len() < 32_768 {
-            self.table.insert(
-                key,
-                Entry {
-                    board: *b,
-                    side: s,
-                    depth,
-                    value: best,
-                    bound,
-                    best: best_move,
-                },
-            );
+        if self.table.len() < MAX_ENTRIES {
+            self.table
+                .insert(key, Entry::new(b, s, depth, best, bound, best_move));
         }
         Some(best)
     }
@@ -392,11 +373,14 @@ pub fn choose_controlled<'a>(
     let mut scores = Scores::new(&b, r);
     let max_depth = if level == 3 { 4 } else { 1 };
     let mut best = moves.first().copied();
+    let limit = if level == 3 { 30_000 } else { 2_000 };
+    // Do not silently alter deterministic batch choices on allocation failure.
+    let table = Table::try_new(MAX_ENTRIES.min(limit as usize))?;
     let mut search = Search {
         control,
-        table: Default::default(),
+        table,
         nodes: 0,
-        limit: if level == 3 { 30_000 } else { 2_000 },
+        limit,
         root: s,
         width: if level == 3 { 6 } else { 5 },
         r,

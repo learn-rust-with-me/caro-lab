@@ -13,3 +13,5 @@
 - [ ] T011 Phase 8 real 8 GiB load/throughput measurements (deferred).
 
 T004–T008 are source-complete, not CI-passed. T009/T010 remain open.
+
+Run 48225404561 stopped at one Rustfmt difference; a separate style commit corrects it. Source continuation into Phase 5 does not waive Phase 4 acceptance.

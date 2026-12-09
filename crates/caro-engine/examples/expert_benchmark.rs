@@ -11,7 +11,7 @@ fn main() {
         &[0, 30, 1, 32, 2, 34, 3, 36],
     ];
     println!(
-        "position,engine,elapsed_ms,move,completed_depth,nodes,tactical_nodes,proof_nodes,proven_win,refuted_root_moves"
+        "position,engine,elapsed_ms,move,completed_depth,nodes,tactical_nodes,proof_nodes,proven_win,refuted_root_moves,table_allocated,table_bytes,table_entries"
     );
     for (i, moves) in cases.iter().enumerate() {
         let mut b: Board = [0; N * N];
@@ -22,7 +22,7 @@ fn main() {
         let start = Instant::now();
         let legacy = choose(b, side, 3, Rule::Free, false).expect("legacy move");
         assert!(legal_for(&b, legacy, side, Rule::Free, false));
-        println!("{i},legacy,{},{legacy},,,,,,", start.elapsed().as_millis());
+        println!("{i},legacy,{},{legacy},,,,,,,,,", start.elapsed().as_millis());
 
         let start = Instant::now();
         let cancel = AtomicBool::new(false);
@@ -41,14 +41,17 @@ fn main() {
         let p = result.best_move.expect("expert move");
         assert!(legal_for(&b, p, side, Rule::Free, false));
         println!(
-            "{i},expert,{},{p},{},{},{},{},{},{}",
+            "{i},expert,{},{p},{},{},{},{},{},{},{},{},{}",
             start.elapsed().as_millis(),
             result.completed_depth,
             result.nodes,
             result.tactical_nodes,
             result.proof_nodes,
             result.proven_win,
-            result.refuted_root_moves
+            result.refuted_root_moves,
+            result.table_allocated,
+            result.table_bytes,
+            result.table_entries
         );
     }
 }
