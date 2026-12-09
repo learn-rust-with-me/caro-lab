@@ -17,3 +17,11 @@ cargo test --locked -p caro-engine
 cargo run --locked --release -p caro-engine --example expert_benchmark
 cargo run --locked --release -p caro-engine --example expert_tournament -- 0 50 150 > tournament.csv
 ```
+
+## Verified Phase 1 baseline (exact commit 2372326b95bc7847642af544523423a2f5faeaa6)
+
+- [Workspace run 48217364155](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48217364155): cargo audit, Gitleaks, lockfile resolution, Linux and Windows verify successful. Both verify jobs reported BASELINE_ONLY; format check advisory failure. Strict source and GUI UAT were skipped, not passed.
+- [Expert run 48217364128](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48217364128): tactical tests, five shards and aggregate successful. 8 core + 30 engine unit tests passed. No illegal/missing move failure.
+- Aggregate: 100 games / 50 pairs, 72 wins, 28 losses, 0 draws, score 72.00%; mean completed selective depth 6.92 ply, max 15; max VCF proof 15 ply. Shared 150 ms budget; logged max turn 150 ms, zero recorded over-budget turns (millisecond resolution).
+- 8-second position sample: opening p99, depth 14, 350000 nodes, 5216 ms; midgame p84 and forced-four p109, VCF 3 ply, 2 nodes each, elapsed 0 ms at integer-millisecond resolution.
+- Strength artifact ID 16242893576, GitHub metadata digest sha256:810634eb7af17f1879f92ca07323c8d457811d1f3c2a1ff35075ae2718e7e141. Depth artifact ID 16244575310. Results transcribed from job logs; ZIP bytes not independently downloaded or hashed. These results apply only to the exact baseline commit, not future changes.

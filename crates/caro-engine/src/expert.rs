@@ -3,6 +3,8 @@ use super::{legal_for, next_hash, score, win, zobrist, Board, Bound, Entry, Rule
 use caro_core::{at, DIR};
 use std::collections::HashMap;
 
+mod threat;
+
 const MATE: i64 = 50_000_000;
 const INF: i64 = 100_000_000;
 const TABLE_CAP: usize = 32_768;
@@ -30,6 +32,8 @@ pub struct Result {
     pub nodes: u64,
     /// Length of a verified forcing-four win, when found.
     pub forcing_depth: Option<u8>,
+    /// Verified five-ply double-three/fork threat proof (separate from VCF).
+    pub threat_depth: Option<u8>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -37,6 +41,7 @@ struct Pattern {
     rank: i64,
     win: bool,
     fours: u8,
+    threes: u8,
 }
 
 // Every five-cell window containing p, including broken patterns (XX_XX,
@@ -50,6 +55,7 @@ fn pattern(b: &Board, p: usize, s: u8, rule: Rule) -> Pattern {
         rank: base,
         win: base >= 10_000_000,
         fours: 0,
+        threes: 0,
     };
     let (x, y) = ((p % N) as i32, (p / N) as i32);
     for (dx, dy) in DIR {
@@ -81,6 +87,7 @@ fn pattern(b: &Board, p: usize, s: u8, rule: Rule) -> Pattern {
         }
         let count = finishing.count_ones() as u8;
         result.fours += count;
+        result.threes += u8::from(three);
         result.rank += i64::from(count) * 90_000 + if three { 9_000 } else { 0 };
     }
     if result.fours >= 2 {
@@ -446,12 +453,40 @@ pub fn choose(
     limits: Limits,
     control: Option<&SearchControl<'_>>,
 ) -> Result {
+    choose_impl(b, side, rule, nc, limits, control, true)
+}
+
+/// Ablation baseline: previous expert search, without the double-three proof.
+pub fn choose_vcf_only(
+    b: Board,
+    side: u8,
+    rule: Rule,
+    nc: bool,
+    limits: Limits,
+    control: Option<&SearchControl<'_>>,
+) -> Result {
+    choose_impl(b, side, rule, nc, limits, control, false)
+}
+
+fn choose_impl(
+    b: Board,
+    side: u8,
+    rule: Rule,
+    nc: bool,
+    limits: Limits,
+    control: Option<&SearchControl<'_>>,
+    enable_threats: bool,
+) -> Result {
     if !(1..=2).contains(&side) || control.is_some_and(|c| c.stopped()) {
         return Result::default();
     }
     let cache = Cache::new(&b, rule);
     if let Some(&p) = wins(&b, &cache, side, rule, nc).first() {
-        return Result { position: Some(p), completed_depth: 0, nodes: 0, forcing_depth: Some(1) };
+        return Result {
+            position: Some(p),
+            forcing_depth: Some(1),
+            ..Result::default()
+        };
     }
     let enemy = wins(&b, &cache, 3 - side, rule, nc);
     let mut moves = if enemy.is_empty() {
@@ -483,6 +518,14 @@ pub fn choose(
         result.forcing_depth = Some(length);
         result.nodes = search.nodes;
         return result;
+    }
+    if enable_threats {
+        if let Some(p) = threat::find(&mut search, &b, &cache, nc, depth_limit) {
+            result.position = Some(p);
+            result.threat_depth = Some(5);
+            result.nodes = search.nodes;
+            return result;
+        }
     }
     let key = zobrist(&b, side);
     for depth in 1..=depth_limit {
@@ -607,7 +650,10 @@ mod tests {
                 for q in 0..N * N {
                     let a = c.get(q, s);
                     let f = fresh.get(q, s);
-                    assert_eq!((a.rank, a.win, a.fours), (f.rank, f.win, f.fours));
+                    assert_eq!(
+                        (a.rank, a.win, a.fours, a.threes),
+                        (f.rank, f.win, f.fours, f.threes)
+                    );
                 }
             }
         }

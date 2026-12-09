@@ -10,3 +10,14 @@
 - [ ] T008 Run CI, fix failures and capture results.
 - [ ] T009 Run paired strength/depth benchmark and Windows/Linux UI acceptance.
 - [ ] T010 Converge spec and evidence; open review, do not merge master.
+
+## Phase 1 verified baseline 2372326
+- [x] T011 Linux/Windows baseline CI, security, 100-game tournament and depth evidence captured in evidence.md.
+- [ ] T012 Strict rustfmt/Clippy and manual UI acceptance (still outstanding).
+
+## Phase 2 — conservative VCT fork proof
+- [x] T013 Add scoped five-ply double-three proof with every defender reply checked; separate proof telemetry, cancellation and budgets; Free/Exact only.
+- [x] T014 Add positive/negative/exhaustion tactical fixtures and diagnostic position.
+- [ ] T015 Run exact-head tests, repeat paired comparison against legacy and VCF-only ablation, measure latency and proof frequency.
+- [ ] T016 Enable and converge strict source proposal; no auto-push by workflow.
+- [ ] T017 General VCT and Proof Number Search (future work, not implemented).
