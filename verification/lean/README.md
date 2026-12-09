@@ -9,6 +9,7 @@ The baseline is master commit cf6b80969503a7549d32642b32ed496b258a8c7b, specific
 From repository root:
 ```sh
 cd verification/lean
+lake update
 lake build
 cd ../..
 cargo run --locked --quiet -p caro-core --example lean_fixtures > /tmp/CaroRustFixtures.lean
@@ -16,7 +17,7 @@ cd verification/lean
 lake env lean /tmp/CaroRustFixtures.lean
 ```
 
-CI builds the imported library, audits axiom dependencies (only propext, Classical.choice, Quot.sound), generates deterministic executable checks from the actual Rust API, checks them against an independent bounded Lean board model and runs a false-check negative control. The action and audit tool are pinned. No generated fixtures are trusted as theorem axioms. The scalar and simple board safety theorems quantify over their stated inputs; the board geometry comparison is finite testing, not an equivalence proof. A clean CI run is required before acceptance. The workflow does not configure branch protection.
+CI generates the dependency-free Lake manifest with the pinned toolchain before the action runs. It builds the imported library, audits axiom dependencies (only propext, Classical.choice, Quot.sound), generates deterministic executable checks from the actual Rust API, checks them against an independent bounded Lean board model and runs a false-check negative control. The action and audit tool are pinned. No generated fixtures are trusted as theorem axioms. The scalar and simple board safety theorems quantify over their stated inputs; the board geometry comparison is finite testing, not an equivalence proof. A clean CI run is required before acceptance. The workflow does not configure branch protection.
 
 ## Reuse and next phases
 Use specs/lean4-formal-verification as a Spec Kit-style specification, plan and task baseline. Extend with formal Renju and Swap2 state contracts, mixed-direction and generated-board cases, replay/undo invariants, minimax and alpha-beta equivalence for a fixed search tree, and a separately pinned Aeneas extraction spike. Establish a reviewed mapping from implementation to the model before claiming verified Rust. AI-generated changes must pass the same proof and differential gates and remain human-reviewable.
