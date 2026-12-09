@@ -12,3 +12,6 @@ seaf-ai-provider = { path = "../seaf-ai-provider" }
 seaf-coding-agent = { path = "../seaf-coding-agent" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "time"] }

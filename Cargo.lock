@@ -3668,6 +3668,7 @@ dependencies = [
  "seaf-core",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
