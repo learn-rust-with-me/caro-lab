@@ -1,6 +1,215 @@
-# CARO LAB — V14.37 (0.14.37)
+# CARO LAB — Development Roadmap & Work Handoff
 
-**Current status:** RC1 automated acceptance passed 12/12 jobs in run 48041305674. Version 0.14.37 is prepared for final exact-version CI, not yet published. Personal Windows target-machine UAT is waived by the project owner; hosted Windows/Linux checks remain required. See the release gate record for limitations.
+> **BẮT ĐẦU TẠI ĐÂY / START HERE.** Đây là README điều phối phát triển chính thức của nhánh `dev/v14.39-architecture-ui`. Mọi phiên làm việc mới phải đọc mục checkpoint và thứ tự ưu tiên dưới đây, đối chiếu GitHub hiện tại rồi tiếp tục. Không cần dựa vào lịch sử chat. Các mô tả phiên bản cũ ở cuối file chỉ là lịch sử, không phải trạng thái hiện hành.
+
+## 1. Checkpoint — tiếp tục công việc
+
+**Cập nhật:** 2026-12-09 (Asia/Bangkok, UTC+7).
+
+| Trường | Giá trị |
+|---|---|
+| Repository | [learn-rust-with-me/caro-lab](https://github.com/learn-rust-with-me/caro-lab) |
+| Nhánh ổn định | `master` |
+| Nhánh phát triển chính | `dev/v14.39-architecture-ui` |
+| Nhánh song song | `dev/v14.38-rules-resource` |
+| Phiên bản đang phát triển | V14.39 |
+| Checkpoint | `V14.39_PHASE_3_4_CI_PASS_NEXT_3_5` |
+| Trạng thái | Phase 3.4 đã vượt strict CI trên baseline mã nguồn được kiểm thử |
+| Công việc tiếp theo | **Phase 3.5 — Async Persistence Worker** |
+| Spec Kit gần nhất | [017 — Task Completion Safety](specs/017-v14-39-task-completion-safety/) |
+| Spec Kit tiếp theo | Tạo đặc tả Phase 3.5, dự kiến `specs/018-v14-39-async-persistence-worker/` nếu số 018 chưa được dùng |
+| Baseline V14.39 đã kiểm thử | [152281a](https://github.com/learn-rust-with-me/caro-lab/commit/152281a9ac6529b7fa5a816c9ec5ed716a4ed790), [run 48265857542](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265857542) — 6 cổng áp dụng PASS |
+| Master tại thời điểm đối chiếu | [3c868a0](https://github.com/learn-rust-with-me/caro-lab/commit/3c868a08876b438578464b1446acec0e87b24731), [Rust CI](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172662) và [Lean 4 CI](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172676) PASS |
+| V14.38 tại thời điểm đối chiếu | [48b9ff4](https://github.com/learn-rust-with-me/caro-lab/commit/48b9ff42e318bdd798fd3a905d77e12db02d533d), [run 48254293743](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48254293743) — Hosted PASS |
+| Nghiệm thu còn thiếu | UAT GUI/8 GiB, tích hợp master/V14.38, kiểm thử sức mạnh rộng hơn, versioned RC |
+
+Các SHA/run ở đây là **bằng chứng lịch sử tại thời điểm ghi nhận**, không phải cam kết rằng HEAD hiện tại luôn PASS. Commit tài liệu README sau baseline cũng có SHA mới; phải kiểm tra CI của đúng HEAD trước khi triển khai/merge. Các job skipped không được tính là PASS. Không đánh dấu release hay UAT thành công từ hosted CI.
+
+### Việc cần làm khi mở hội thoại mới
+
+1. Kết nối đúng GitHub repository và đọc README của nhánh phát triển chính: [README hiện hành](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.39-architecture-ui/README.md). Nếu người dùng chỉ nói "tiếp tục", mặc định tiếp tục checkpoint này, trừ khi họ chỉ định nhánh khác.
+2. Kiểm tra HEAD thực tế của master, V14.39 và nhánh liên quan; kiểm tra working tree nếu có clone local. Xem CI đúng SHA, log job lỗi, PR mở và điều kiện nghiệm thu. Không dùng kết quả cũ để thay thế kiểm thử HEAD mới.
+3. Đọc [constitution](.specify/memory/constitution.md), spec/plan/tasks/checklist của phase hiện tại và mã nguồn liên quan. Các quy tắc branch trong constitution V14.38 mang phạm vi V14.38; chỉ chuyển nhánh/merge theo chỉ định chủ dự án và quy trình hiện hành.
+4. Nếu CI lỗi, sửa nguyên nhân trước; không nới lỏng lint/test/security. Nếu CI còn chạy, không tuyên bố PASS, không merge; tránh liên tục tạo commit chỉ để theo dõi CI. Có thể chuẩn bị đặc tả/đọc mã không ảnh hưởng candidate.
+5. Tiếp tục một lát cắt theo Spec Kit: specify → plan → tasks → implement → test → evidence. Tạo nhánh/commit đúng phạm vi, kiểm tra HEAD trước push, không force-push hoặc ghi đè thay đổi của người khác.
+6. Cuối mỗi lát cắt có thay đổi, cập nhật checkpoint, next action, đường dẫn spec, kết quả thật, rủi ro và điều kiện còn mở ngay trong README cùng commit công việc hoặc lần cập nhật tài liệu cần thiết. Ghi SHA của baseline đã test, không tự tham chiếu SHA của commit chứa README. Giữ bằng chứng CI chính xác và chỉ cập nhật trạng thái kiểm thử từ kết quả quan sát được. Tránh vòng lặp commit chỉ để ghi lại PASS của chính commit tài liệu.
+7. Báo cáo commit/PR/run ID, phần đã làm, phần chưa làm và next checkpoint. Không hứa thực hiện công việc ngầm khi chưa có hệ thống thực thi được thiết lập.
+
+Nếu làm việc với clone local, các lệnh **chỉ đọc trạng thái** sau giúp định hướng:
+
+```sh
+git fetch origin
+git status --short
+git show origin/master:README.md
+git show origin/dev/v14.39-architecture-ui:README.md
+git rev-parse origin/dev/v14.39-architecture-ui
+```
+
+Nếu dùng GitHub connector thay cho clone, đọc trực tiếp branch/ref/file và workflow jobs. Không giả định Rust toolchain, CLI Spec Kit hoặc quyền Git có sẵn; báo rõ giới hạn và dùng CI thật nếu cần.
+
+## 2. Quyết định cố định của chủ dự án
+
+- Rust + Iced; phát triển theo Spec Kit; hoạt động offline cho game và Self-play.
+- **Không đánh giá/chấm điểm từng nước đi trên giao diện hoặc nhật ký.** Không tái đưa live review, Deep Review, badge/rating, biểu đồ điểm từng nước, mũi tên đề xuất hay review worker GUI trở lại. Giữ replay, thống kê thắng/thua và Elo toàn ván, Hint chủ động và Coach thế cờ hiện tại; engine evaluator và công cụ kiểm thử nội bộ không bị xóa.
+- Mục tiêu máy RAM 8 GiB; không áp đặt hard CPU quota; giữ quản lý tài nguyên, giới hạn bộ nhớ và cancellation hợp tác. Không đánh đổi tính hợp lệ nước đi để tăng tốc.
+- Chỉ merge PR khi tất cả cổng CI và điều kiện nghiệm thu áp dụng của đúng HEAD đã thành công, kiểm tra base hiện tại, xung đột, phạm vi và quyền merge. Không coi draft/stacked/superseded PR là tự động đủ điều kiện. Không bỏ qua yêu cầu đánh giá độc lập hoặc UAT đặc thù. Không tự động merge nhánh V14.38/V14.39 chưa nghiệm thu.
+- Giữ nguyên dữ liệu lịch sử và checkpoint; không xóa, di chuyển hoặc migration âm thầm. Bảo vệ bí mật; không đưa API key, credential, dữ liệu thật vào repo/CI.
+- Không tự ý phát hành, tag, đổi version, rewrite history hoặc xóa nhánh. Không nới lỏng Cargo Audit, Gitleaks, Rustfmt, Clippy, test, locked build hay Lean 4 để vượt gate.
+
+## 3. Roadmap tổng thể V14.38 – V20
+
+| Phiên bản | Mục tiêu | Trạng thái |
+|---|---|---|
+| V14.38 | Rules Engine & Resource Management | Hosted PASS; UAT/RC và sức mạnh mở rộng còn thiếu |
+| V14.39 | Architecture, Security & UI/UX | Phase 3.4 CI PASS; tiếp theo 3.5 |
+| V15.0 | Advanced Search Engine | Kế hoạch |
+| V16.0 | MultiPV nội bộ, Engine Rating & Puzzle | Kế hoạch |
+| V17.0 | Self-learning Engine | Kế hoạch; nhánh thử nghiệm riêng |
+| V18.0 | Dataset & Training Pipeline | Kế hoạch |
+| V19.0 | AI Coach Studio | Kế hoạch |
+| V20.0 | Production Deployment | Kế hoạch |
+
+### V14.38 — Rules Engine & Resource Management
+
+Nhánh: [dev/v14.38-rules-resource](https://github.com/learn-rust-with-me/caro-lab/tree/dev/v14.38-rules-resource). Chi tiết: [roadmap](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.38-rules-resource/docs/V14-38-RULES-RESOURCE.md), [acceptance](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.38-rules-resource/docs/V14-38-ACCEPTANCE.md), [Spec 006](https://github.com/learn-rust-with-me/caro-lab/tree/dev/v14.38-rules-resource/specs/006-v14-38-benchmark-acceptance).
+
+| Phase | Hạng mục | Trạng thái tại baseline 48b9ff4 |
+|---|---|---|
+| 1 | Rules Engine Contract | Hosted PASS |
+| 2 | Rules Engine Test Suite | Hosted PASS |
+| 3 | CPU Throttling & Telemetry | Hosted PASS |
+| 4 | Adaptive Worker Pool | Hosted PASS |
+| 5 | Engine Memory Budget | Hosted PASS |
+| 6 | Memory Pressure Recovery | Hosted PASS |
+| 7 | Graceful Shutdown | Hosted PASS |
+| 8 | Benchmark & Release Acceptance | Hosted PASS; UAT/RC mở |
+
+Run 48254293743 đã PASS strict/security, benchmark Windows/Linux, các profile stress 100/1, 100/2 và 1000/2, matchup, kiểm chứng portable pre-RC và aggregate. Expert II đấu Legacy Level 3: 5 thắng, 0 hòa, 1 thua, 0 unfinished trong sáu ván ghép màu Free/Blocked/Exact. Mẫu nhỏ và khác ngân sách; không suy ra Elo hoặc bất bại. Các chẩn đoán VCF/VCT/mixed của ván thua không xác định được nước sai đầu tiên. Ưu tiên thí nghiệm proactive threat ordering có giới hạn trước khi đổi engine mặc định. Cần kiểm tra artifact đúng SHA, UAT GUI/8 GiB, benchmark rộng hơn, đồng bộ thay đổi đã nghiệm thu và chuẩn bị RC có phiên bản; không gọi portable pre-RC 0.14.37 là bản phát hành V14.38.
+
+### V14.39 — Architecture, Security & UI/UX
+
+Chi tiết: [Architecture roadmap](docs/V14-39-ARCHITECTURE-UI.md).
+
+| Phase | Hạng mục | Trạng thái tại baseline 152281a |
+|---|---|---|
+| 1 | Architecture Audit | Đã rà soát |
+| 2.1 | Presentation Refactoring | CI PASS |
+| 2.2 | History Controller | CI PASS |
+| 2.3 | Persistence Controller | CI PASS |
+| 2.4 | Task Controller | CI PASS |
+| 3.1 | Cloud Coach Security | CI PASS |
+| 3.2 | Filesystem & Path Security | CI PASS; giới hạn trust boundary |
+| 3.3a | Storage Input Validation | CI PASS |
+| 3.3b | SQLite & Self-play Input Boundaries | CI PASS |
+| 3.4 | Task Completion Safety | CI PASS |
+| 3.5 | Async Persistence Worker | **Tiếp theo** |
+| 3.6 | Fault Injection | Kế hoạch |
+| 3.7 | Security Acceptance | Kế hoạch |
+| 4 | UI/UX Design System | Kế hoạch |
+| 5 | Board Experience | Kế hoạch |
+| 6 | Match History & Replay | Kế hoạch |
+| 7 | Performance Optimization | Kế hoạch |
+| 8 | Release Acceptance | Kế hoạch |
+
+**Baseline 152281a:** run 48265857542 đã hoàn tất; Resolve, Cargo Audit, Gitleaks, strict_source, Windows Verify và Ubuntu Verify đều success. 10 job có điều kiện skipped. Phase 3.4 có 7 regression tests mới, Phase 3.3b có 10 regression tests mới. Tổng 45 trường hợp mới được bổ sung trong các lát cắt Security 3.1–3.4 (11 + 8 + 9 + 10 + 7; một số Unix-only). Các test và source gates áp dụng đã qua CI; không phải nghiệm thu GUI/thực tế. Chưa có async writer. Kết quả Bot chờ lưu chỉ giữ một slot volatile, không phải journal khôi phục sau crash. Giới hạn JSONL/session/pending 1 MiB, preferences 64 KiB, SQLite TEXT payload <= 1 MiB trừ LF, summary cache 65 MiB; không đồng nghĩa với giới hạn toàn bộ heap SQLite/serde. Path checks best-effort, chưa giải quyết hard link, TOCTOU, hostile concurrent replacement/ancestor alias và phân quyền toàn diện.
+
+#### Phase 3.5 — Async Persistence Worker: kế hoạch triển khai kế tiếp
+
+Đặc tả chính thức và test acceptance phải được tạo trước khi thay đổi mã; đây là kế hoạch, chưa có mã async worker đã nghiệm thu.
+
+| Task dự kiến | Nội dung / tiêu chí |
+|---|---|
+| T001 | Kiểm tra baseline CI, lập spec/plan/tasks/checklist và ownership map |
+| T002 | Bounded command queue; xác định dung lượng và overflow/backpressure rõ ràng |
+| T003 | Một worker ghi tuần tự; giữ ownership của store và project lock |
+| T004 | Request ID/generation và write acknowledgment; chỉ cập nhật saved snapshot sau xác nhận |
+| T005 | Retry theo loại lỗi, bounded waiting, không retry vô hạn không quan sát được |
+| T006 | Session/preferences snapshots; coalescing có chứng minh thứ tự, không bỏ tombstone |
+| T007 | History commit bền vững, idempotency, barrier; không drop pending record hoặc worker completion |
+| T008 | Graceful shutdown: dừng nhận việc, drain actual workers, flush theo hợp đồng và giữ lock đến khi an toàn |
+| T009 | Fault injection: full queue, duplicate/stale ack, ghi lỗi, cancel, crash/restart, shutdown |
+| T010 | Benchmark độ trễ GUI/worker và bộ nhớ, baseline đối chứng |
+| T011 | Exact-head strict CI và nghiệm thu theo phạm vi; UAT thật tách riêng |
+
+Luồng mục tiêu: Iced GUI → Persistence Controller → bounded command queue → single serialized writer → history/session/preferences → acknowledgment. Không để GUI chờ blocking I/O; không đưa queue không giới hạn hoặc giả định write completed trước durable acknowledgment. Giữ thứ tự lưu và recovery semantics đã được kiểm thử; nếu đổi semantics phải đặc tả/migration rõ ràng. Có thể tách nhiều commit nhỏ để kiểm thử.
+
+#### Phase 3.6–3.7 — Security acceptance
+
+- Fault injection cho SQLite, journal, worker, checkpoint, queue, lỗi ghi, cancel, duplicate ack, process crash và restart; không dùng dữ liệu thật.
+- Rà soát bounded aggregate memory, summary semantic validation, phần path/checkpoint còn hở, Windows reparse UAT và quyền truy cập.
+- Security regression, dependency/secret scan, exact-head Windows/Linux; phân biệt hosted với UAT. Không tuyên bố security certification toàn diện.
+- Tạo checkpoint tích hợp V14.38 đã nghiệm thu, master có Lean 4 và bản bỏ move evaluation; xử lý conflict theo contract, chạy lại tất cả cổng áp dụng trên tree hợp nhất.
+
+#### Phase 4–8 — UI, replay và nghiệm thu
+
+- Phase 4: UI/UX Pro Max, Rust Iced Design Framework, DESIGN.md, design-tokens.json, typography, spacing, màu, Dark/Light Mode, responsive layout, keyboard/focus và WCAG 2.2 AA nơi phù hợp. Chỉ tuyên bố đã dùng công cụ/skill nếu thật sự có và đã dùng.
+- Phase 5: bàn cờ X/O, kích thước ô, input geometry, chuột/bàn phím, lượt chơi và nước đi cuối; không move grading.
+- Phase 6: board-first history, tiến/lùi, về đầu/cuối, auto replay, stable match ID, validated cursor; không live/journal evaluation.
+- Phase 7: đo/tối ưu GUI latency, SQLite, memory, worker, search cancellation và Self-play.
+- Phase 8: regression, security audit, stress, UAT Windows/Linux, portable package, versioned RC, phê duyệt release.
+
+### V15.0 — Advanced Search Engine
+
+Kế hoạch theo thứ tự: (1) Threat Detection, (2) VCF, (3) VCT, (4) Principal Variation Search, (5) Proactive Defense & Move Ordering, (6) Transposition Table, (7) Iterative Deepening & Time Management, (8) Opening Book, (9) Tactical Regression Dataset, (10) Engine Strength Benchmark. Mục tiêu 10–15 ply trong thế cờ và ngân sách phù hợp; chỉ promote engine candidate khi có regression, benchmark đối chứng và resource evidence. Không đảm bảo luôn đạt depth hoặc bất bại.
+
+### V16.0 — MultiPV, Engine Rating & Puzzle
+
+Kế hoạch: MultiPV/alternative search diagnostics nội bộ; đo sức mạnh engine; tactical puzzle generator; puzzle training; difficulty calibration; training progress tracker; regression và acceptance. Rating chỉ ở cấp engine/toàn ván, không chấm điểm từng nước người chơi.
+
+### V17.0 — Self-learning Engine
+
+Kế hoạch: đa dạng khai cuộc Self-play → Learning Dataset → Evaluation Weight Optimization → Candidate Engine Generation → Arena Tournament → Champion–Challenger Evaluation → Automatic Promotion Gates → Engine Versioning & Rollback → Continuous Learning. Không tự thay champion nếu challenger chưa qua kiểm định. Không tự sửa mã/merge/phát hành ngoài thẩm quyền.
+
+### V18.0–V20.0
+
+| Version | Hạng mục dự kiến |
+|---|---|
+| V18.0 | Dataset Registry, Data Validation, Feature Extraction, Training Pipeline, Model Registry, AI Local |
+| V19.0 | AI Coach Studio, phân tích chiến thuật chủ động, bài tập, giáo trình cá nhân hóa, Local/Cloud AI; không move grading |
+| V20.0 | Production Architecture, Security Audit, Backup/Restore, đa nền tảng, cập nhật, Release Management |
+
+V15–V20 là roadmap dự kiến, không phải đặc tả đã chấp nhận.
+
+## 4. Nhánh song song, PR và tích hợp
+
+- [PR #8](https://github.com/learn-rust-with-me/caro-lab/pull/8) Lean 4 Formal Verification đã merge tại 62a48cb; master Lean CI PASS. Mở rộng formal contract/differential fixtures theo phạm vi, không suy diễn proof cho toàn bộ engine.
+- [PR #26](https://github.com/learn-rust-with-me/caro-lab/pull/26) Remove Move Evaluation đã merge tại 3c868a0; post-merge Rust/Lean PASS. Đây là quyết định bắt buộc giữ khi tích hợp các nhánh cũ.
+- [PR #27](https://github.com/learn-rust-with-me/caro-lab/pull/27) SEAF consolidated integration, draft; hợp nhất chuỗi #5, #7, #9–#25. Tại lần kiểm tra trước, Lean 4 và standalone SDK PASS, Rust workspace chạy; cần xác minh lại đúng HEAD, cập nhật tương thích master sau #26, independent security review, sandbox/runtime UAT. Không merge từng PR stacked đã được consolidation thay thế một cách tự động. Không tự đóng các PR cũ trước quyết định nghiệm thu.
+- PR #4 (adaptive bot learning) và #6 (deep bot/replay) là thử nghiệm riêng; cần kiểm tra sức mạnh, CI, conflict và no-move-evaluation trước merge. 
+- 22 PR open/draft tại lần rà soát gần nhất. Đây là snapshot, không phải danh sách vĩnh viễn; kiểm tra trực tiếp GitHub trong phiên mới.
+
+## 5. Thứ tự ưu tiên từ checkpoint
+
+| Ưu tiên | Việc |
+|---|---|
+| P0 | Kiểm tra exact HEAD/CI và PR đủ điều kiện; xử lý lỗi nếu có |
+| P1 | Phase 3.5 Async Persistence Worker theo Spec Kit |
+| P1 | Phase 3.6 Fault Injection |
+| P1 | Phase 3.7 Security Acceptance |
+| P1 | Tích hợp V14.38/V14.39/master và Lean 4 sau khi đủ điều kiện |
+| P2 | Phase 4 Design System → Phase 5 Board → Phase 6 Replay |
+| P2 | Phase 7 Performance → Phase 8 Release Acceptance |
+| P2 | V15.0 Advanced Search Engine, sau đó V16–V20 |
+
+## 6. Quality Gate và bằng chứng
+
+Rust 1.100.1 được pin trong baseline. Không thêm dependency/permission nếu không có lý do. Giữ Cargo.lock thật và dùng `--locked`. Kiểm tra scripts/workflows hiện hành trước khi chạy lệnh. Quality gates tối thiểu cho candidate liên quan: Rustfmt, Cargo Check, Test, strict Clippy, Cargo Audit, Gitleaks trên Windows/Linux; Lean 4, independent strict_source và benchmark/stress/package verification khi được yêu cầu bởi phạm vi. Không tính conditional skips thành PASS. Chạy đầy đủ lại trên tree tích hợp. UAT 8 GiB/GUI, sức mạnh, bảo mật thực tế và release authorization tách riêng.
+
+**Tài liệu bắt buộc theo phạm vi:** [Architecture roadmap](docs/V14-39-ARCHITECTURE-UI.md), [Cloud Security](docs/V14-39-CLOUD-SECURITY.md), [Spec 014](specs/014-v14-39-filesystem-security/), [Spec 015](specs/015-v14-39-storage-input-validation/), [Spec 016](specs/016-v14-39-storage-payload-boundaries/), [Spec 017](specs/017-v14-39-task-completion-safety/). Xem GitHub Actions để lấy exact-head evidence mới nhất.
+
+## 7. Prompt tiếp tục (dùng trong hội thoại mới)
+
+> Kết nối GitHub learn-rust-with-me/caro-lab. Đọc README.md trên nhánh dev/v14.39-architecture-ui (nếu nhánh phát triển chính đã đổi thì theo chỉ dẫn README của master). Kiểm tra HEAD, CI, PR và checkpoint thực tế; thực hiện công việc ưu tiên tiếp theo theo Spec Kit. Không tái tích hợp đánh giá nước đi; chỉ merge PR đủ điều kiện. Sau khi triển khai, cập nhật README với checkpoint, bằng chứng, blocker và công việc kế tiếp.
+
+---
+
+## Lịch sử dự án — các mốc trước đây
+
+Các phần sau được giữ lại để tra cứu lịch sử. Các mô tả feature, version và trạng thái CI cũ không ghi đè roadmap, quyết định chủ dự án hoặc checkpoint ở đầu README.
+
+### CARO LAB — V14.37 (0.14.37)
+
+**Historical V14.37 status:** RC1 automated acceptance passed 12/12 jobs in run 48041305674. Version 0.14.37 is prepared for final exact-version CI, not yet published. Personal Windows target-machine UAT is waived by the project owner; hosted Windows/Linux checks remain required. See the release gate record for limitations.
 
 - [Final acceptance checklist](docs/V14-37-FINAL-ACCEPTANCE.md)
 - [Draft V14.37 release notes and upgrade instructions](docs/V14-37-RELEASE-NOTES.md)
