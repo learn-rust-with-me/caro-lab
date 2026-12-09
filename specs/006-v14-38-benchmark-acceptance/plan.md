@@ -80,3 +80,12 @@ validation. Replay historical fixture, test horizon/counterwins/node caps
 and exact root counts, then run bounded full audit and retain JSON evidence
 in existing hosted matchup artifact. Investigate proactive VCT and quiet
 alternatives before any Expert policy change.
+
+## Selective VCT implementation
+
+Reuse the VCF auditor and independent geometric oracle. Select quiet
+attacks using two-own-stone five-cell windows. Check each legal defender
+reply with a bounded VCF search; independently validate the complete AND
+certificate. Test crossing threes, missing/duplicate replies, counterwins,
+horizon and budget exhaustion. Run five archived late positions with a
+4000-node per-root cap and save exact report in matchup CI.

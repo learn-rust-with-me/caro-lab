@@ -479,3 +479,51 @@ tuning. No improvement or winning guarantee claimed.
 The existing matchup job now runs the five auditor tests and saves the
 full archived certificate report alongside current-match evidence. New
 exact-head CI remains required. No release/merge/version change.
+
+### Selective VCT root audit — 2026-12-09
+
+The exact formatting repair 672cbe1 passed both platform quality gates,
+Strict Source and security in run 48249946917; the remaining benchmark
+and stress work was pending at initial review. T028 is satisfied by
+the all-target tests on that exact source.
+
+Add scripts/audit_expert_vct.py: first enumerate all root moves at the
+same VCF horizon; for roots without a VCF witness, select one quiet
+attacker move from an unobstructed five-cell window with two own stones,
+then check a VCF continuation after every legal defender reply. A
+separate geometric checker requires an exact complete reply set, rejects
+counterwins, missing/duplicate branches and horizon violations. A
+heuristic prefilter/order is not a completeness claim. Only positive
+proofs are accepted; exhausted per-root budget is budget_unknown.
+No production game or search-policy writes, dependencies or engine changes.
+
+Four local Python tests passed, including a crossing-threes example with
+a fully checked AND node and negative missing/duplicate-reply and
+counterwin checks. The archived fixture SHA-256 remains
+`1024babda40c7d103c09f1975950e0bb1b222c656b91d51dd0432760400aa3e1`.
+
+Measured local nine-opponent-ply audit, plies 38 through 46, per-root
+4000 VCF cache-miss cap: 5 positions, 920 legal roots, 902 independently
+validated VCF refutations; the remaining 18 roots were searched by
+selective VCT, with zero additional positive refutations and zero
+budget_unknown. VCF cache misses 10633; VCT cache misses 4082.
+The five historical moves remained unrefuted within this scope.
+
+| Expert ply | Legal | VCF-refuted | VCT-refuted | Unrefuted |
+|---:|---:|---:|---:|---:|
+| 38 | 188 | 187 | 0 | 1 |
+| 40 | 186 | 180 | 0 | 6 |
+| 42 | 184 | 179 | 0 | 5 |
+| 44 | 182 | 178 | 0 | 4 |
+| 46 | 180 | 178 | 0 | 2 |
+
+Full local report SHA-256:
+`b0d37a6d7addfa90382478f5a0a02455e7f1395fd6c5a7fa27348483c1b88737`.
+Unrefuted is not safe; the search does not allow a quiet move after a
+VCF prefix, multiple quiet moves, arbitrary attack candidates, or
+Renju/Blocked/Exact. At several roots existing counterthreats prevent
+a quiet attack. Next investigate mixed forcing prefixes and quiet
+continuations, earlier positions and proactive evaluation. Do not infer
+an identified first mistake or improved playing strength. CI runs the
+four tests and exact report in the existing matchup job. All new
+candidate gates and manual device acceptance remain required.

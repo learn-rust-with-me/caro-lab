@@ -618,6 +618,8 @@ jobs:
           python scripts/analyze_expert_matchup.py self-test
           python scripts/audit_expert_vcf.py self-test
           python scripts/audit_expert_vcf.py analyze --plies 9 --start 6 --end 48 --out reports/v14-38-matchup/archived-free-vcf.json
+          python scripts/audit_expert_vct.py self-test
+          python scripts/audit_expert_vct.py analyze --plies 9 --start 38 --end 46 --node-limit 4000 --out reports/v14-38-matchup/archived-free-vct.json
           cargo test --locked -p caro-engine --example expert_matchup
           cargo run --locked --release --quiet -p caro-engine --example expert_matchup > reports/v14-38-matchup/games.jsonl 2> reports/v14-38-matchup/run.log || {
             tail -n 80 reports/v14-38-matchup/run.log

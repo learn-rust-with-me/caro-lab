@@ -115,3 +115,13 @@ positive certificates are checked by a separate geometric oracle. Root
 coverage is exhaustive only for Free and the specified VCF horizon. An
 unrefuted move is not proven safe. A node-limit failure invalidates the
 whole audit. See the recorded measurements in V14-38-RULES-RESOURCE.md.
+
+## Selective VCT root audit
+
+Run `python scripts/audit_expert_vct.py self-test` and
+`python scripts/audit_expert_vct.py analyze --plies 9 --start 38 --end 46 --node-limit 4000 --out reports/archived-free-vct.json`
+with a fresh output path. After exhaustive same-horizon VCF, try a selected
+quiet attack followed by VCF against every legal defender reply. Preserve
+all certificates and distinguish VCF-refuted, VCT-refuted, unrefuted and
+budget_unknown. This restricted Free diagnostic does not prove safety or
+cover quiet moves after a forcing prefix. Do not treat it as GUI grading.

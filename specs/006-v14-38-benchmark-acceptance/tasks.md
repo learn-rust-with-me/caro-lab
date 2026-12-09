@@ -71,7 +71,7 @@ T021/T026 verified on `36ec72db0b32f3df6b059d6fb7d32781e9d1cc52`: six-game trans
 tests and artifact bytes/digests. T027 reviewed a real Free-rule loss
 and added four Rust regression tests plus exact 53-ply fixture; source
 complete only. See [evidence](../../docs/V14-38-RULES-RESOURCE.md#real-game-tactical-regression--2026-12-09).
-- [ ] T028 Execute new Rust witness regressions and strict gates on exact
+- [x] T028 Execute new Rust witness regressions and strict gates on exact
   new candidate, repair any failure, and review proof result.
 - [ ] T029 Analyze earlier root alternatives before claiming avoidable
   loss or changing search policy; larger tournament remains pending.
@@ -93,3 +93,19 @@ T029 has partial bounded VCF evidence (all ply-48 roots refuted at five
 plies), but broader causal analysis remains open. T028 Rust regression
 CI remains pending after exact formatting repair. No package/GUI target
 acceptance, version change or release waiver inferred.
+
+### Selective VCT addendum
+
+T028 verified on 672cbe1 by Windows/Linux all-target quality gates and
+Strict Source/security (run 48249946917). Full hosted acceptance for
+later SHAs remains separate.
+- [x] T035 Implement bounded one-quiet-move VCT and independent AND checker.
+- [x] T036 Execute four local tests and archived nine-ply diagnostic
+  (920 legal roots, 902 VCF witnesses, 18 VCT roots, no new refutations).
+- [x] T037 Add VCT test and report generation to matchup CI.
+- [ ] T038 Review exact-head CI and report bytes.
+- [ ] T039 Extend mixed forcing-prefix/quiet search and investigate earlier
+  alternatives before changing engine evaluation or screening.
+
+T034 is partially investigated, not closed. No first avoidable loss or
+safe alternative established. No GUI/8 GiB acceptance, version or release.

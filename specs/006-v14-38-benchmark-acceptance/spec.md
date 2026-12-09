@@ -117,3 +117,11 @@ Independently verify every certificate, including counterwins, forced
 single replies and double winning squares. Bound memoization and search
 nodes; fail on exhaustion. Archive full evidence and keep unrefuted
 positions distinct from certified safety. No engine or live-data changes.
+
+## Selective VCT extension
+
+After same-horizon exhaustive Free VCF root enumeration, investigate one
+quiet attack followed by VCF. Require complete legal defender coverage,
+independent certificate verification, explicit counterwin rejection,
+finite per-root budget and a distinct budget_unknown state. No safety
+claim from negative results; no production engine policy or data changes.
