@@ -1,0 +1,53 @@
+# Feature Specification: V14.38 Phase 8 — Benchmark & Release Acceptance
+
+Feature: 006-v14-38-benchmark-acceptance
+Branch: dev/v14.38-rules-resource
+Status: acceptance infrastructure pending verification; no release approval.
+
+## Owner constraints
+Continue existing branch; PR #3 stays closed; no new PR or merge.
+No hard CPU quota. No restored automatic move ratings. Retain Expert II
+PvE and deterministic legacy batch search. Do not change version or
+publish until the owner authorizes an accepted release candidate.
+
+## Requirements
+- FR-001: Require exact-head Windows/Linux strict Rustfmt, locked
+  check/test/Clippy, Cargo Audit and Gitleaks. Independent source
+  diagnostics run even if strict verification fails; proposals never
+  auto-push or turn an original failure into a pass.
+- FR-002: Run extended synthetic and parallel regression, legacy and
+  self-play benchmarks using the existing quality gate on both OSes.
+  After strict and security success, run optimized Expert versus
+  legacy position benchmark; validate six CSV rows, actual legal move
+  assertions, depth <=13, total nodes <=200000, proof/tactical subset
+  counts, table <=8 MiB and <=32768 entries. Record exact source and
+  lock digest. Maximum settings are not attained depth or win rate.
+- FR-003: Run isolated actual-engine UAT profiles (100,1), (100,2),
+  (1000,2) on hosted Windows after strict verification and security.
+  Reuse prior stress harness; preserve historical V14.37 review.
+  Each profile must pass dataset audit and sampled soft RAM budget.
+- FR-004: Upload evidence even on failure; aggregate hosted gate checks
+  all required exact-head job results. Skips, cancellations and missing
+  results are not success.
+- FR-005: Build both optimized desktop binaries and test --version
+  against committed Cargo.toml. Current 0.14.37 is pre-RC engineering
+  identity, not an accepted V14.38 release. Later versioned RC must
+  rerun package integrity verification and exact-source quality gates.
+- FR-006: Manual 8 GiB target UAT covers measured RSS, throughput,
+  responsiveness, shutdown/cancellation, checkpoint/recovery and copied
+  legacy data. Hosted evidence is not real-device evidence. Optional
+  10000-game endurance campaign consists of ten isolated 1000-game
+  audited runs, not one uninterrupted 10000-game batch.
+- FR-007: Record paired-color gameplay W/D/L and actual tactical
+  regressions separately. Do not claim unbeaten play or improved win
+  rate without measured match results.
+- FR-008: No new dependencies, schema, CPU quotas, engine policy or
+  permissions. No PR or release publication.
+
+## Acceptance
+SC-001: All required hosted gates pass on the exact current commit.
+SC-002: Both OS benchmark artifacts, three audited stress profiles and
+both optimized binary smoke checks pass.
+SC-003: Device and gameplay evidence recorded, or explicitly waived by
+owner (waived does not mean passed).
+SC-004: Versioned RC acceptance and release authorized separately.
