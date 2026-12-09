@@ -18,16 +18,19 @@ fn provider_label()->Result<Value>{
     Ok(json!({"kind":kind,"model":model}))
 }
 fn prepare(root:&Path)->Result<()>{
-    let (router,mut budget,options)=provider_config::configure(4)?;
+    let (router,budget,options)=provider_config::configure(4)?;
     let provider=provider_label()?;
     acceptance_fixture::new_dir(root)?;
     let export=root.join("export");acceptance_fixture::export(&export)?;
     let path=root.join("session");
     let mut s=acceptance_fixture::new_session(&path,&export)?;
     let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let result=rt.block_on(s.prepare(&export,&router,&mut budget,options))?;
+    let mut hold=provider_config::reserve(budget,s.head_sha256(),"live-prepare")?;
+    let result=rt.block_on(s.prepare(&export,&router,hold.budget_mut(),options));
+    let ledger=hold.finish()?;
+    let result=result?;
     let output=json!({"fixture":"seaf-live-provider-uat/1","provider_claimed":provider,"result":result,
-        "status":s.status(),"tests_executed":false,"release_eligible":false});
+        "status":s.status(),"ledger":ledger,"tests_executed":false,"release_eligible":false});
     acceptance_fixture::write(&root.join("prepare.json"),&serde_json::to_string_pretty(&output)?)?;
     print(output)?;
     if s.stage()!=Stage::Planned{std::process::exit(2);}
@@ -51,14 +54,17 @@ fn validate_prepared(root:&Path)->Result<(Session,String)>{
 fn confirm(root:&Path,sha:&str)->Result<()>{
     let (mut s,baseline)=validate_prepared(root)?;
     let export=root.join("export");
-    let (router,mut budget,options)=provider_config::configure(3)?;
+    let (router,budget,options)=provider_config::configure(3)?;
     let provider=provider_label()?;
     let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let result=rt.block_on(s.implement(&export,&router,&mut budget,sha,options))?;
+    let mut hold=provider_config::reserve(budget,s.head_sha256(),"live-implement")?;
+    let result=rt.block_on(s.implement(&export,&router,hold.budget_mut(),sha,options));
+    let ledger=hold.finish()?;
+    let result=result?;
     let matches_reference=acceptance_fixture::expected_patch(&s,false)?;
     if acceptance_fixture::verify_export(&export)?!=baseline{return Err("fixture changed".into());}
     let output=json!({"fixture":"seaf-live-provider-uat/1","provider_claimed":provider,"result":result,
-        "status":s.status(),"exact_reference_match":matches_reference,"source_unchanged":true,
+        "status":s.status(),"ledger":ledger,"exact_reference_match":matches_reference,"source_unchanged":true,
         "tests_executed":false,"release_eligible":false,"independent_production_acceptance":false});
     acceptance_fixture::write(&root.join("implementation.json"),&serde_json::to_string_pretty(&output)?)?;
     print(output)?;

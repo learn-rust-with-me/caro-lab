@@ -124,6 +124,19 @@ impl Tree {
         Ok(Self { files })
     }
 
+    /// Git's legacy SHA-1 object IDs are used only for compatibility with
+    /// SHA-1 Git repositories, not authentication. The reviewed export and
+    /// sandbox remain bound separately with SHA-256.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn git_entries(&self) -> BTreeMap<String,(String,String)> {
+        self.files.iter().map(|(path,e)| {
+            let mut d=Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
+            d.update(format!("blob {}\0",e.bytes.len()).as_bytes());
+            d.update(&e.bytes);
+            (path.clone(),((if e.executable{"100755"}else{"100644"}).into(),hex(d.finish().as_ref())))
+        }).collect()
+    }
+
     pub(crate) fn write(&self, dest: &Path) -> Result<()> {
         super::private_dir(dest)?;
         for (path, entry) in &self.files {

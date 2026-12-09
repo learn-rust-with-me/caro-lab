@@ -1,0 +1,3 @@
+# Shared AI budget and local Git handoff
+
+Reserve each real Evolution/Live UAT phase against an operator-created persistent ledger. Serialize cooperating processes, preserve intent, refund known unused resources, freeze uncertain usage, and never auto-refill. After completed sandbox Handoff and explicit Git ticket confirmation, validate all export and Git tree identities, stage with a temporary index, and create one new local experimental ref. No checkout, generated-code execution, network, push, PR submission, merge or release. Existing lockfile/dependencies unchanged. Test ledger recovery and local Git plumbing.
