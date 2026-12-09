@@ -95,8 +95,7 @@ impl<'a> Solver<'a> {
             }
             b[p] = side;
             scores.changed(b, p, self.rule);
-            let won =
-                win(b, p, side, self.rule) || self.defend(b, scores, plies - 1, allow_three);
+            let won = win(b, p, side, self.rule) || self.defend(b, scores, plies - 1, allow_three);
             b[p] = 0;
             scores.changed(b, p, self.rule);
             if won {
@@ -108,13 +107,7 @@ impl<'a> Solver<'a> {
 
     /// AND: every legal defense must lose. Immediate threats let us
     /// recurse only on verified evasions, after excluding counterwins.
-    fn defend(
-        &mut self,
-        b: &mut Board,
-        scores: &mut Scores,
-        plies: u8,
-        allow_three: bool,
-    ) -> bool {
+    fn defend(&mut self, b: &mut Board, scores: &mut Scores, plies: u8, allow_three: bool) -> bool {
         if plies < 2 || !self.enter(plies) {
             return false;
         }
@@ -194,10 +187,7 @@ mod tests {
 
     #[test]
     fn vcf_chain_requires_more_than_one_forcing_move() {
-        let mut b = position(
-            &[(4, 7), (5, 7), (6, 7), (7, 5), (7, 6), (7, 7)],
-            &[(3, 7)],
-        );
+        let mut b = position(&[(4, 7), (5, 7), (6, 7), (7, 5), (7, 6), (7, 7)], &[(3, 7)]);
         let original = b;
         let mut scores = Scores::with_patterns(&b, Rule::Free, true);
         let mut solver = Solver::new(Rule::Free, 1, None, None, 2_000);

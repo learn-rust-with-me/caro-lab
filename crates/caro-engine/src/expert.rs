@@ -364,9 +364,9 @@ pub fn search_expert(
     if limits.max_depth >= 5 && total_limit >= 10_000 {
         let proof_cap = (total_limit / 8).min(16_000);
         let now = Instant::now();
-        let proof_deadline = control.and_then(|c| c.deadline).map(|end| {
-            now + (end.saturating_duration_since(now) / 3).min(Duration::from_secs(3))
-        });
+        let proof_deadline = control
+            .and_then(|c| c.deadline)
+            .map(|end| now + (end.saturating_duration_since(now) / 3).min(Duration::from_secs(3)));
         let mut solver = proof::Solver::new(r, side, control, proof_deadline, proof_cap / 2);
         let vcf = solver.attack(&mut b, &mut scores, 17, nc, false);
         solver.limit = proof_cap * 3 / 4;
