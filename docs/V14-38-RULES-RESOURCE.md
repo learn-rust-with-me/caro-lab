@@ -129,3 +129,31 @@ Blocked-rule compound defense, Renju overline legality and cancellation/node
 limits. Run `cargo test --locked -p caro-engine expert::tests` and compare
 the legacy engine with `cargo run --locked -p caro-engine --example expert_benchmark --release`.
 CI and real-device gameplay acceptance remain pending; no win-rate claim.
+
+## Expert II — selective tactical proof search
+
+The preceding Expert commit e169b55 failed both strict workflows at
+rustfmt (three formatting differences in expert.rs). This commit applies
+those corrections and upgrades the interactive PvE path.
+
+- Up to 13 main plies, 24 quiet root candidates, 12 inner candidates,
+  200,000 total nodes, eight extra selective tactical plies, and a
+  12-second cooperative clock-aware deadline.
+- Principal Variation Search (PVS): first child full window, later
+  null-window probes with full-window re-search when necessary.
+- VCF AND/OR search up to 17 plies: all legal evasions of immediate
+  threats checked; defender counterwins invalidate a proof.
+- Restricted VCT up to nine plies: at most one non-four transition,
+  every legal defender reply checked at that transition.
+- Opponent VCF screening removes positively refuted candidates only
+  if another candidate remains unrefuted. Unknown is not safe.
+- Proof stage limited to 16,000 nodes, one eighth of total nodes,
+  and one third of available time (at most three seconds with deadline).
+
+Five new proof tests cover a VCF chain, VCT crossing threes, counterwin,
+Renju forbidden attacks, and cancelled/exhausted proof rollback.
+Benchmark CSV adds proof nodes, positive proof flag and refuted moves.
+The legacy batch engine, persisted history and no-live-rating UI remain
+unchanged. CI and comparative playing strength are pending; not a full
+VCF/VCT solver or an unbeatable engine. Opening book improvement,
+full proof-number search and self-learning remain future work.

@@ -10,7 +10,9 @@ fn main() {
         &[112, 113, 111, 114, 97, 128, 82, 143],
         &[0, 30, 1, 32, 2, 34, 3, 36],
     ];
-    println!("position,engine,elapsed_ms,move,completed_depth,nodes,tactical_nodes");
+    println!(
+        "position,engine,elapsed_ms,move,completed_depth,nodes,tactical_nodes,proof_nodes,proven_win,refuted_root_moves"
+    );
     for (i, moves) in cases.iter().enumerate() {
         let mut b: Board = [0; N * N];
         for (j, &p) in moves.iter().enumerate() {
@@ -20,13 +22,13 @@ fn main() {
         let start = Instant::now();
         let legacy = choose(b, side, 3, Rule::Free, false).expect("legacy move");
         assert!(legal_for(&b, legacy, side, Rule::Free, false));
-        println!("{i},legacy,{},{legacy},,,", start.elapsed().as_millis());
+        println!("{i},legacy,{},{legacy},,,,,,", start.elapsed().as_millis());
 
         let start = Instant::now();
         let cancel = AtomicBool::new(false);
         let control = SearchControl {
             cancel: &cancel,
-            deadline: Some(start + Duration::from_secs(6)),
+            deadline: Some(start + Duration::from_secs(12)),
         };
         let result = search_expert(
             b,
@@ -39,11 +41,14 @@ fn main() {
         let p = result.best_move.expect("expert move");
         assert!(legal_for(&b, p, side, Rule::Free, false));
         println!(
-            "{i},expert,{},{p},{},{},{}",
+            "{i},expert,{},{p},{},{},{},{},{},{}",
             start.elapsed().as_millis(),
             result.completed_depth,
             result.nodes,
-            result.tactical_nodes
+            result.tactical_nodes,
+            result.proof_nodes,
+            result.proven_win,
+            result.refuted_root_moves
         );
     }
 }

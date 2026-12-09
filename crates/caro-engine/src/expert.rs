@@ -5,15 +5,18 @@ use super::{
 };
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+mod proof;
 
 const WIN_SCORE: i64 = 10_000_000;
 const MATE: i64 = 50_000_000;
 const INF: i64 = 100_000_000;
-const ROOT_WIDTH: usize = 20;
+const ROOT_WIDTH: usize = 24;
 const INNER_WIDTH: usize = 12;
 const THREAT_WIDTH: usize = 6;
 const THREAT_FLOOR: i64 = 35_000;
-const Q_DEPTH: i8 = 6;
+const Q_DEPTH: i8 = 8;
 const TABLE_LIMIT: usize = 32_768;
 
 #[derive(Debug, Clone, Copy)]
@@ -25,8 +28,8 @@ pub struct ExpertLimits {
 impl Default for ExpertLimits {
     fn default() -> Self {
         Self {
-            max_depth: 9,
-            max_nodes: 100_000,
+            max_depth: 13,
+            max_nodes: 200_000,
         }
     }
 }
@@ -38,6 +41,9 @@ pub struct ExpertResult {
     pub completed_depth: u8,
     pub nodes: u64,
     pub tactical_nodes: u64,
+    pub proof_nodes: u64,
+    pub proven_win: bool,
+    pub refuted_root_moves: usize,
 }
 
 /// Add gap-aware five-cell windows without changing the legacy evaluator.
@@ -126,8 +132,7 @@ fn potential(b: &Board, scores: &Scores, side: u8, r: Rule) -> i64 {
 }
 
 fn evaluate(b: &Board, scores: &Scores, side: u8, r: Rule) -> i64 {
-    (potential(b, scores, side, r) - potential(b, scores, 3 - side, r))
-        .clamp(-MATE / 2, MATE / 2)
+    (potential(b, scores, side, r) - potential(b, scores, 3 - side, r)).clamp(-MATE / 2, MATE / 2)
 }
 
 fn mate_value(b: &Board) -> i64 {
@@ -202,7 +207,11 @@ impl Expert<'_> {
         } else if depth <= -Q_DEPTH {
             return Some(evaluate(b, scores, side, self.rule));
         } else {
-            let width = if depth <= 0 { THREAT_WIDTH } else { INNER_WIDTH };
+            let width = if depth <= 0 {
+                THREAT_WIDTH
+            } else {
+                INNER_WIDTH
+            };
             ranked(
                 b,
                 scores,
@@ -237,7 +246,7 @@ impl Expert<'_> {
         if alpha >= beta {
             return Some(best);
         }
-        for p in moves {
+        for (i, p) in moves.into_iter().enumerate() {
             if self.stopped() {
                 return None;
             }
@@ -254,15 +263,22 @@ impl Expert<'_> {
                 scores.changed(b, p, self.rule);
                 continue;
             } else {
-                self.visit(
-                    b,
-                    scores,
-                    3 - side,
-                    depth - 1,
-                    (-beta, -alpha),
-                    next_hash(key, p, side),
-                )
-                .map(|v| -v)
+                let child_key = next_hash(key, p, side);
+                let probe = i != 0 && !quiet_extension;
+                let child_window = if probe {
+                    (-alpha - 1, -alpha)
+                } else {
+                    (-beta, -alpha)
+                };
+                let value = self
+                    .visit(b, scores, 3 - side, depth - 1, child_window, child_key)
+                    .map(|v| -v);
+                if probe && value.is_some_and(|v| v > alpha && v < beta) {
+                    self.visit(b, scores, 3 - side, depth - 1, (-beta, -alpha), child_key)
+                        .map(|v| -v)
+                } else {
+                    value
+                }
             };
             b[p] = 0;
             scores.changed(b, p, self.rule);
@@ -343,16 +359,66 @@ pub fn search_expert(
             return result;
         }
     }
+    let total_limit = limits.max_nodes.clamp(1, 200_000);
+    // Positive tactical proofs only. An exhausted proof never means safe.
+    if limits.max_depth >= 5 && total_limit >= 10_000 {
+        let proof_cap = (total_limit / 8).min(16_000);
+        let now = Instant::now();
+        let proof_deadline = control.and_then(|c| c.deadline).map(|end| {
+            now + (end.saturating_duration_since(now) / 3).min(Duration::from_secs(3))
+        });
+        let mut solver = proof::Solver::new(r, side, control, proof_deadline, proof_cap / 2);
+        let vcf = solver.attack(&mut b, &mut scores, 17, nc, false);
+        solver.limit = proof_cap * 3 / 4;
+        let proven = vcf.or_else(|| solver.attack(&mut b, &mut scores, 9, nc, true));
+        if let Some(p) = proven {
+            result.best_move = Some(p);
+            result.proven_win = true;
+            result.proof_nodes = solver.nodes;
+            result.nodes = solver.nodes;
+            if control.is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
+                result.best_move = None;
+                result.proven_win = false;
+            }
+            return result;
+        }
+        // Discard only positively refuted moves, and only if an
+        // unrefuted candidate remains. Unrefuted is not a safety proof.
+        let mut unrefuted = Vec::new();
+        solver.attacker = 3 - side;
+        for &p in &moves {
+            solver.limit = (solver.nodes + 512).min(proof_cap);
+            if solver.stopped() {
+                unrefuted.push(p);
+                continue;
+            }
+            b[p] = side;
+            scores.changed(&b, p, r);
+            let lost = solver.attack(&mut b, &mut scores, 9, false, false);
+            b[p] = 0;
+            scores.changed(&b, p, r);
+            if lost.is_some() {
+                result.refuted_root_moves += 1;
+            } else {
+                unrefuted.push(p);
+            }
+        }
+        if !unrefuted.is_empty() {
+            moves = unrefuted;
+            result.best_move = moves.first().copied();
+        }
+        result.proof_nodes = solver.nodes;
+    }
     let key = zobrist(&b, side);
     let mut search = Expert {
         rule: r,
         control,
-        limit: limits.max_nodes.clamp(1, 100_000),
+        limit: total_limit - result.proof_nodes,
         nodes: 0,
         tactical_nodes: 0,
         table: HashMap::new(),
     };
-    for depth in 1..=limits.max_depth.clamp(1, 9) {
+    for depth in 1..=limits.max_depth.clamp(1, 13) {
         if search.stopped() {
             break;
         }
@@ -365,23 +431,41 @@ pub fn search_expert(
         let mut alpha = -INF;
         let mut best = moves[0];
         let mut complete = true;
-        for &p in &moves {
+        for (i, &p) in moves.iter().enumerate() {
             if search.stopped() {
                 complete = false;
                 break;
             }
             b[p] = side;
             scores.changed(&b, p, r);
-            let value = search
+            let child_key = next_hash(key, p, side);
+            let child_window = if i == 0 {
+                (-INF, -alpha)
+            } else {
+                (-alpha - 1, -alpha)
+            };
+            let mut value = search
                 .visit(
                     &mut b,
                     &mut scores,
                     3 - side,
                     depth as i8 - 1,
-                    (-INF, -alpha),
-                    next_hash(key, p, side),
+                    child_window,
+                    child_key,
                 )
                 .map(|v| -v);
+            if i != 0 && value.is_some_and(|v| v > alpha) {
+                value = search
+                    .visit(
+                        &mut b,
+                        &mut scores,
+                        3 - side,
+                        depth as i8 - 1,
+                        (-INF, -alpha),
+                        child_key,
+                    )
+                    .map(|v| -v);
+            }
             b[p] = 0;
             scores.changed(&b, p, r);
             let Some(value) = value else {
@@ -402,7 +486,7 @@ pub fn search_expert(
             break;
         }
     }
-    result.nodes = search.nodes;
+    result.nodes = search.nodes + result.proof_nodes;
     result.tactical_nodes = search.tactical_nodes;
     if control.is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
         result.best_move = None;
@@ -498,9 +582,11 @@ mod tests {
             cancel: &cancel,
             deadline: None,
         };
-        assert!(search_expert(b, 1, Rule::Free, false, limits(), Some(&control))
-            .best_move
-            .is_none());
+        assert!(
+            search_expert(b, 1, Rule::Free, false, limits(), Some(&control))
+                .best_move
+                .is_none()
+        );
         let limited = ExpertLimits {
             max_depth: 9,
             max_nodes: 1,

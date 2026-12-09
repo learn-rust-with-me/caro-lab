@@ -494,11 +494,12 @@ impl Game {
         let delay = self.watch_delay;
         let expert = !watch && l == 3 && (!self.swap || self.phase == 4);
         let budget_ms = if self.limit == 0 {
-            6_000
+            12_000
         } else {
-            self.remaining[(self.actor() - 1) as usize]
-                .saturating_sub(250)
-                .clamp(1, 6_000)
+            let remaining = self.remaining[(self.actor() - 1) as usize];
+            (remaining / 16)
+                .clamp(1, 12_000)
+                .min(remaining.saturating_sub(250).max(1))
         };
         self.bot_cancel = Default::default();
         let bot_cancel = self.bot_cancel.clone();
