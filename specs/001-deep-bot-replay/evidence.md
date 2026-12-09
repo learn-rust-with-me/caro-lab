@@ -67,3 +67,14 @@ cargo run --locked --release -p caro-engine --example expert_tournament -- 0 50 
 
 ## Next decision
 Keep existing interactive expert path unchanged. VCT is not established as stronger. Begin a separate, opt-in bounded proof-number search experiment rather than stacking unverified changes on the production search path. Strict source and GUI UAT remain release gates.
+
+## Phase 3.0 observed tactical results (f0d9c517dbf2dafd4e89a249096a07d393d134b5)
+
+- [Expert CI 48221889165](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48221889165): tactical job passed, 8 core + 43 engine tests, including all six PNS tests. Free open-three proof 3 ply, 13 nodes/2 expansions, 198us; Exact 197us. Free double-three proof 5 ply, 5197 nodes/445 expansions, 29273us; Exact 28022us. Quiet fixtures Unknown, 8185 nodes, 556773/551821us. Search results are not independent certificates yet. Workspace and remaining expert jobs were in progress at inspection.
+- Existing engine opening sample 14 ply, 350000 nodes, 5013ms. No new strength conclusion.
+
+## Phase 3.1 certificate experiment
+
+- Export only the proved attacker strategy. Replay from the original board with caro-core legality and win checks only. Enumerate every legal defense; omitted replies must demonstrably allow an immediate legal win. No dependence on cache, heuristic ranking or proof-number arithmetic. Validate unique reply cells, nonterminal initial board, terminal win, maximum ply, work cap and cancellation/deadline.
+- Positive PNS results are now conditional on a successful replay with matching depth and root move; otherwise return Unknown and no certificate. Default verification budget 1,000,000 checks, absolute 2,000,000; shares search deadline, separate from PNS node cap. Both proof and verifier remain Free/Exact only and outside gameplay. New tests include actual five-ply certificate replay and mutated omitted reply, manual certificate and malformed/counter-win/duplicate/exhaustion cases. CI diagnostics record certificate status and checks.
+- New code not yet validated; strict source, all regression benchmarks and GUI UAT remain required.

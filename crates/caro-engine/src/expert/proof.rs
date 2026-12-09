@@ -3,6 +3,8 @@
 //! are Unknown: attacker move selection is deliberately incomplete.
 use super::{legal_for, ranked, win, wins, Board, Cache, Rule, SearchControl, N};
 
+pub mod certificate;
+
 const INF: u32 = 1_000_000_000;
 const NODE_CAP: usize = 32_768;
 const ATTACK_WIDTH: usize = 12;
@@ -22,7 +24,7 @@ impl Default for Limits {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Result {
     /// Only present when the root proposition has been proved.
     pub position: Option<usize>,
@@ -32,6 +34,8 @@ pub struct Result {
     pub expansions: usize,
     pub proof_number: u32,
     pub disproof_number: u32,
+    pub certificate: Option<certificate::Attack>,
+    pub verification_checks: usize,
 }
 
 struct Node {
@@ -230,6 +234,36 @@ impl Tree<'_> {
         }
     }
 
+    // Export only the proved strategy, not the search tree. An omitted
+    // defender reply must independently be verified as an immediate loss.
+    fn attack_certificate(&self, id: usize) -> Option<certificate::Attack> {
+        let n = &self.nodes[id];
+        if self.stopped() || n.side != self.attacker || n.pn != 0 {
+            return None;
+        }
+        let position = n.best?;
+        let defenses = if n.children.is_empty() {
+            None
+        } else {
+            let defender = n.children.iter().find_map(|&i| {
+                let child = &self.nodes[i];
+                (child.played == Some(position) && child.pn == 0).then_some(child)
+            })?;
+            let replies = defender
+                .children
+                .iter()
+                .map(|&i| {
+                    Some(certificate::Reply {
+                        position: self.nodes[i].played?,
+                        attack: self.attack_certificate(i)?,
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some(replies)
+        };
+        Some(certificate::Attack { position, defenses })
+    }
+
     fn most_proving_path(&self) -> Vec<usize> {
         let mut path = vec![0];
         loop {
@@ -300,14 +334,42 @@ pub fn solve(
         }
     }
     let root = &tree.nodes[0];
-    let proved = root.pn == 0 && !tree.stopped();
+    let certified = if root.pn == 0 && !tree.stopped() {
+        tree.attack_certificate(0).and_then(|cert| {
+            let checked = certificate::verify(
+                board,
+                attacker,
+                rule,
+                no_center,
+                &cert,
+                certificate::Limits {
+                    max_depth: limits.max_depth,
+                    ..certificate::Limits::default()
+                },
+                control,
+            )?;
+            (Some(checked.proven_depth) == root.length && Some(cert.position) == root.best)
+                .then_some((cert, checked))
+        })
+    } else {
+        None
+    };
+    let (cert, checked) = match certified {
+        Some((cert, checked)) => (Some(cert), Some(checked)),
+        None => (None, None),
+    };
+    let proved = cert.is_some();
+    // A search proof rejected or interrupted by the independent verifier is
+    // Unknown. Never expose pn=0 as a certified result in that case.
     Result {
         position: if proved { root.best } else { None },
-        proven_depth: if proved { root.length } else { None },
+        proven_depth: checked.map(|v| v.proven_depth),
         nodes: tree.nodes.len(),
         expansions: tree.expansions,
-        proof_number: root.pn,
-        disproof_number: root.dn,
+        proof_number: if root.pn == 0 && !proved { 1 } else { root.pn },
+        disproof_number: if root.pn == 0 && !proved { 1 } else { root.dn },
+        certificate: cert,
+        verification_checks: checked.map_or(0, |v| v.checks),
     }
 }
 
@@ -356,6 +418,49 @@ mod tests {
                     &reply, f, 1, rule, false
                 )));
             }
+        }
+    }
+
+    #[test]
+    fn five_ply_certificate_replays_independently() {
+        let mut b = [0; N * N];
+        for p in [111, 113, 97, 127] {
+            b[p] = 1;
+        }
+        for p in [0, 14, 210, 224] {
+            b[p] = 2;
+        }
+        for rule in [Rule::Free, Rule::Exact] {
+            let r = solve(b, 1, rule, false, Limits::default(), None);
+            assert_eq!(r.proven_depth, Some(5));
+            let cert = r.certificate.expect("certified five-ply proof");
+            let checked = certificate::verify(
+                b,
+                1,
+                rule,
+                false,
+                &cert,
+                certificate::Limits::default(),
+                None,
+            )
+            .expect("valid proof");
+            assert_eq!(checked.proven_depth, 5);
+            assert_eq!(r.verification_checks, checked.checks);
+
+            // The root is a non-four threat. Omitting a legal reply must
+            // invalidate this certificate rather than infer a forced win.
+            let mut corrupt = cert.clone();
+            corrupt.defenses.as_mut().expect("defense branches").pop();
+            assert!(certificate::verify(
+                b,
+                1,
+                rule,
+                false,
+                &corrupt,
+                certificate::Limits::default(),
+                None,
+            )
+            .is_none());
         }
     }
 

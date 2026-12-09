@@ -21,14 +21,20 @@ fn main() {
                 deadline: Some(start + Duration::from_secs(2)),
             };
             let r = proof::solve(b, 1, rule, false, proof::Limits::default(), Some(&control));
+            let certified = r.certificate.is_some();
+            assert_eq!(certified, r.position.is_some());
+            assert_eq!(certified, r.proven_depth.is_some());
+            assert_eq!(certified, r.proof_number == 0);
             println!(
-                "{name} {rule:?}: move={:?} proven_depth={:?} nodes={} expansions={} pn={} dn={} elapsed_us={}",
+                "{name} {rule:?}: move={:?} proven_depth={:?} nodes={} expansions={} pn={} dn={} certified={} verification_checks={} elapsed_us={}",
                 r.position,
                 r.proven_depth,
                 r.nodes,
                 r.expansions,
                 r.proof_number,
                 r.disproof_number,
+                certified,
+                r.verification_checks,
                 start.elapsed().as_micros()
             );
         }

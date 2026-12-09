@@ -46,3 +46,10 @@
 - [x] T032 Implement AND/OR tree, proof/disproof propagation, most-proving frontier selection, bounded resources and sound defender reductions.
 - [x] T033 Add tactical, exhaustion, cancellation and incomplete-branch tests; add proof diagnostic example to CI.
 - [ ] T034 Verify strict source, workspace and proof diagnostics on exact head; add independent deeper-proof certificate validation before any playing-engine integration.
+
+## Phase 3.1 — Independent proof certificates
+- [x] T035 Record initial PNS tactical evidence (6/6 tests, 3/5-ply proofs).
+- [x] T036 Export a compact strategy certificate from proved AND/OR nodes; separate caro-core-only verifier replays all defender branches, including directly verified immediate-win reductions.
+- [x] T037 Fail closed on illegal/missing/duplicate replies, counter-wins, depth/work/cancellation; require independent depth match before a PNS result is published.
+- [x] T038 Add five-ply replay, tamper and manual negative tests, certificate diagnostics.
+- [ ] T039 Verify exact-head CI and measure verification overhead before opt-in gameplay ablation.
