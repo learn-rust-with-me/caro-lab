@@ -54,3 +54,16 @@ cargo run --locked --release -p caro-engine --example expert_tournament -- 0 50 
 - Repair the remaining exact CI formatting and loop diagnostic, no lint suppression. Cache update examines five-cell windows within radius four; longer-distance contiguous-run influence retained only across uniform occupied bridges. Verify against full recomputation on all rules, seeded boards and explicit long-run fixtures. No claim of speedup before measurement.
 - Node-only VCT/VCF uses shared 8000-node caps, no wall deadline (test mode), deterministic proof budget. 100 additional paired games plus replay-repeat checks on five pairs. Keep 200 wall-clock games unchanged in scope, record microsecond maximum latency and precise deadline overruns; traces included for loss analysis. Node counts are algorithm accounting units, not equal CPU work. The 150ms mode remains best-effort; interactive 8s cap unchanged.
 - Experimental VCT promotion requires evidence; PNS remains deferred. Current PvE API unchanged. No new dependencies or storage schema changes. Exact-head strict and benchmark rerun required.
+
+## Phase 2.3 observed results (52586bf409877b18ef0840a42a661c30a2903895)
+
+- [Expert CI 48220901193](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48220901193): 8 core + 37 engine tests passed (including four-rule cache differential and repeatability tests). All 15 tournament shards and three aggregates passed, including five repeat-pair comparisons. Strict Clippy passed on original source; rustfmt failed four hunks in three files. The overall workflow failed strict source; no claim of full green CI.
+- Legacy, 150ms: 74W/26L/0D, score 74%; Renju 91.67%, Exact 62.50%, Blocked 65.38%, Free 76.92%. Mean completed depth 7.06, max 15; max VCF 15, VCT 5 (4 proof turns). Maximum turn 151218us, 1223 precise deadline overruns.
+- VCF-only, 150ms: 49W/49L/2D, score 50%; Renju 50%, Exact 54.17%, Blocked 50%, Free 46.15%. Mean completed depth 8.22, max 15; max VCF 15, VCT 5 (1 turn). Maximum turn 153721us, 3275 precise deadline overruns.
+- VCF-only, 8000 nodes: 49W/49L/2D, score 50%; 50% on each rule. Mean completed depth 7.07, max 15; max VCF 15, VCT 5 (4 turns). Maximum turn 148169us, no wall deadline. Repeat comparisons passed. Equal node caps are not equal CPU work. Results show parity, not VCT superiority.
+- 8-second opening sample: position 99, depth 14, 350000 nodes, 3886ms (26.3% below previous 5270ms observation, different runners). Double-three proof 5 ply, 222 nodes, 0ms at integer-ms resolution; two other fixtures VCF 3 ply.
+- [Workspace CI 48220901165](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48220901165): Linux baseline, security and resolution passed; Windows in progress at inspection. Manual GUI UAT not done.
+- Applied the four exact rustfmt hunks in three files from original-head CI; current-head validation required. Do not attribute observed strength changes solely to cache optimization.
+
+## Next decision
+Keep existing interactive expert path unchanged. VCT is not established as stronger. Begin a separate, opt-in bounded proof-number search experiment rather than stacking unverified changes on the production search path. Strict source and GUI UAT remain release gates.

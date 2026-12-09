@@ -139,7 +139,9 @@ fn main() {
         .next()
         .map_or(150, |s| s.parse::<u64>().expect("budget ms"));
     let opponent = args.next().unwrap_or_else(|| "legacy".to_owned());
-    let nodes = args.next().map_or(0, |s| s.parse::<u64>().expect("node budget"));
+    let nodes = args
+        .next()
+        .map_or(0, |s| s.parse::<u64>().expect("node budget"));
     assert!(matches!(opponent.as_str(), "legacy" | "vcf" | "vcf-nodes"));
     assert!(if opponent == "vcf-nodes" {
         (1..=350_000).contains(&nodes)

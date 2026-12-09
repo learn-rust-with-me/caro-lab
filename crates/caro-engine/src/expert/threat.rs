@@ -14,7 +14,8 @@ struct Budget {
 
 impl Budget {
     fn expired(&self) -> bool {
-        self.until.is_some_and(|deadline| Instant::now() >= deadline)
+        self.until
+            .is_some_and(|deadline| Instant::now() >= deadline)
     }
 
     fn enter(&mut self, search: &mut Expert<'_>) -> bool {
@@ -43,9 +44,10 @@ pub(super) fn find(
     let now = Instant::now();
     // A supplied wall deadline still limits the local proof to one eighth
     // of remaining time (100 ms max). Node-only tests have no clock cutoff.
-    let until = search.control.and_then(|c| c.deadline).map(|d| {
-        now + (d.saturating_duration_since(now) / 8).min(Duration::from_millis(100))
-    });
+    let until = search
+        .control
+        .and_then(|c| c.deadline)
+        .map(|d| now + (d.saturating_duration_since(now) / 8).min(Duration::from_millis(100)));
     let mut budget = Budget {
         left: (search.max_nodes / 20).min(2_500),
         until,

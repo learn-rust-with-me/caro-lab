@@ -35,3 +35,8 @@
 - [x] T025 Bound pattern cache invalidation with full-recompute differential tests across four rules.
 - [x] T026 Add deterministic 100-game node-budget ablation, repeated pair validation and full traces; use precise timing for deadline overruns.
 - [ ] T027 Verify exact-head strict source, workspace and 300-game evidence; review per-rule losses and timing before further search changes.
+
+## Phase 2.3 evidence and quality follow-up
+- [x] T028 Record 300-game result, deterministic repeat success, precise deadline overruns and parity decision.
+- [x] T029 Apply the four remaining rustfmt hunks from exact-head CI.
+- [ ] T030 Verify strict source on new head; manual replay UAT remains outstanding.

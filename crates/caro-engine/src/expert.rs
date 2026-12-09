@@ -795,8 +795,20 @@ mod tests {
         let a = choose(b, 1, Rule::Free, false, limits, None);
         let b = choose(b, 1, Rule::Free, false, limits, None);
         assert_eq!(
-            (a.position, a.completed_depth, a.nodes, a.forcing_depth, a.threat_depth),
-            (b.position, b.completed_depth, b.nodes, b.forcing_depth, b.threat_depth)
+            (
+                a.position,
+                a.completed_depth,
+                a.nodes,
+                a.forcing_depth,
+                a.threat_depth
+            ),
+            (
+                b.position,
+                b.completed_depth,
+                b.nodes,
+                b.forcing_depth,
+                b.threat_depth
+            )
         );
         assert!(a.nodes <= limits.max_nodes);
     }
