@@ -1,5 +1,7 @@
 //! Bounded selective tactical search for interactive expert games.
-use super::{legal_for, next_hash, score, win, zobrist, Board, Bound, Entry, Rule, SearchControl, N};
+use super::{
+    legal_for, next_hash, score, win, zobrist, Board, Bound, Entry, Rule, SearchControl, N,
+};
 use caro_core::{at, DIR};
 use std::collections::HashMap;
 
@@ -312,7 +314,8 @@ impl Expert<'_> {
                 let mut child = next;
                 child[q] = 3 - s;
                 let reply_cache = updated.after(&child, q, r);
-                if let Some((_, length)) = self.forcing(&child, &reply_cache, false, remaining - 2) {
+                if let Some((_, length)) = self.forcing(&child, &reply_cache, false, remaining - 2)
+                {
                     longest = longest.max(length);
                 } else {
                     proved = false;
@@ -331,11 +334,11 @@ impl Expert<'_> {
         b: &Board,
         cache: &Cache,
         side: u8,
-        depth: u8,
-        ply: u8,
+        depth_and_ply: (u8, u8),
         window: (i64, i64),
         key: u64,
     ) -> Option<i64> {
+        let (depth, ply) = depth_and_ply;
         if !self.enter() {
             return None;
         }
@@ -347,19 +350,33 @@ impl Expert<'_> {
             // cannot use a static attack score to hide that threat. This is a
             // bounded heuristic, not a searched additional ply or mate proof.
             if !wins(b, cache, side, self.rule, false).is_empty() {
-                return Some(if side == self.root { 30_000_000 } else { -30_000_000 });
+                return Some(if side == self.root {
+                    30_000_000
+                } else {
+                    -30_000_000
+                });
             }
             return Some(evaluate(cache, self.root));
         }
         let maximizing = side == self.root;
-        let signed_mate = |n: u8| if maximizing { MATE - i64::from(n) } else { -MATE + i64::from(n) };
+        let signed_mate = |n: u8| {
+            if maximizing {
+                MATE - i64::from(n)
+            } else {
+                -MATE + i64::from(n)
+            }
+        };
         if !wins(b, cache, side, self.rule, false).is_empty() {
             return Some(signed_mate(ply + 1));
         }
         let (mut alpha, mut beta) = window;
         let (a0, b0) = window;
         let mut preferred = None;
-        if let Some(e) = self.table.get(&key).filter(|e| e.board == *b && e.side == side) {
+        if let Some(e) = self
+            .table
+            .get(&key)
+            .filter(|e| e.board == *b && e.side == side)
+        {
             preferred = Some(e.best);
             if e.depth == depth {
                 match e.bound {
@@ -410,8 +427,7 @@ impl Expert<'_> {
                     &child,
                     &updated,
                     3 - side,
-                    depth - 1,
-                    ply + 1,
+                    (depth - 1, ply + 1),
                     (alpha, beta),
                     next_hash(key, p, side),
                 )?
@@ -437,7 +453,17 @@ impl Expert<'_> {
             Bound::Exact
         };
         if self.table.len() < TABLE_CAP || self.table.contains_key(&key) {
-            self.table.insert(key, Entry { board: *b, side, depth, value: best, bound, best: best_move });
+            self.table.insert(
+                key,
+                Entry {
+                    board: *b,
+                    side,
+                    depth,
+                    value: best,
+                    bound,
+                    best: best_move,
+                },
+            );
         }
         Some(best)
     }
@@ -499,7 +525,10 @@ fn choose_impl(
             replies
         }
     };
-    let mut result = Result { position: moves.first().copied(), ..Result::default() };
+    let mut result = Result {
+        position: moves.first().copied(),
+        ..Result::default()
+    };
     if moves.is_empty() || b.iter().all(|&v| v == 0) {
         return result;
     }
@@ -544,7 +573,12 @@ fn choose_impl(
             child[p] = side;
             let updated = cache.after(&child, p, rule);
             let Some(v) = search.visit(
-                &child, &updated, 3 - side, depth - 1, 1, (value, INF), next_hash(key, p, side),
+                &child,
+                &updated,
+                3 - side,
+                (depth - 1, 1),
+                (value, INF),
+                next_hash(key, p, side),
             ) else {
                 complete = false;
                 break;
@@ -573,7 +607,10 @@ fn choose_impl(
 mod tests {
     use super::*;
     fn quick() -> Limits {
-        Limits { max_depth: 4, max_nodes: 2_000 }
+        Limits {
+            max_depth: 4,
+            max_nodes: 2_000,
+        }
     }
 
     #[test]
@@ -589,8 +626,20 @@ mod tests {
     #[test]
     fn blocks_single_gap_even_with_zero_budget() {
         let mut b = [0; N * N];
-        for p in [0, 1, 3, 4] { b[p] = 2; }
-        let result = choose(b, 1, Rule::Free, false, Limits { max_depth: 15, max_nodes: 0 }, None);
+        for p in [0, 1, 3, 4] {
+            b[p] = 2;
+        }
+        let result = choose(
+            b,
+            1,
+            Rule::Free,
+            false,
+            Limits {
+                max_depth: 15,
+                max_nodes: 0,
+            },
+            None,
+        );
         assert_eq!(result.position, Some(2));
         assert_eq!(result.completed_depth, 0);
     }
@@ -598,7 +647,9 @@ mod tests {
     #[test]
     fn broken_four_is_ranked_and_verified() {
         let mut b = [0; N * N];
-        for p in [107, 108, 110] { b[p] = 1; }
+        for p in [107, 108, 110] {
+            b[p] = 1;
+        }
         assert!(pattern(&b, 111, 1, Rule::Free).fours > 0);
         b[111] = 1;
         let cache = Cache::new(&b, Rule::Free);
@@ -631,8 +682,20 @@ mod tests {
     #[test]
     fn renju_forbidden_overline_not_selected() {
         let mut b = [0; N * N];
-        for p in [0, 1, 2, 4, 5] { b[p] = 1; }
-        let result = choose(b, 1, Rule::Renju, false, Limits { max_depth: 1, max_nodes: 32 }, None);
+        for p in [0, 1, 2, 4, 5] {
+            b[p] = 1;
+        }
+        let result = choose(
+            b,
+            1,
+            Rule::Renju,
+            false,
+            Limits {
+                max_depth: 1,
+                max_nodes: 32,
+            },
+            None,
+        );
         let p = result.position.unwrap();
         assert_ne!(p, 3);
         assert!(legal_for(&b, p, 1, Rule::Renju, false));
@@ -691,20 +754,45 @@ mod tests {
             proof_left: 0,
             table: HashMap::new(),
         };
-        assert_eq!(search.visit(&b, &cache, 2, 0, 1, (-INF, INF), zobrist(&b, 2)), Some(-30_000_000));
+        assert_eq!(
+            search.visit(&b, &cache, 2, (0, 1), (-INF, INF), zobrist(&b, 2)),
+            Some(-30_000_000)
+        );
     }
 
     #[test]
     fn cancellation_and_bounded_depth() {
         use std::sync::atomic::AtomicBool;
         let cancel = AtomicBool::new(true);
-        let control = SearchControl { cancel: &cancel, deadline: None };
-        assert_eq!(choose([0; N * N], 1, Rule::Free, false, quick(), Some(&control)).position, None);
+        let control = SearchControl {
+            cancel: &cancel,
+            deadline: None,
+        };
+        assert_eq!(
+            choose([0; N * N], 1, Rule::Free, false, quick(), Some(&control)).position,
+            None
+        );
         let mut b = [0; N * N];
         b[112] = 1;
         b[113] = 2;
-        let result = choose(b, 1, Rule::Free, false, Limits { max_depth: 15, max_nodes: 50 }, None);
-        assert!(legal_for(&b, result.position.unwrap(), 1, Rule::Free, false));
+        let result = choose(
+            b,
+            1,
+            Rule::Free,
+            false,
+            Limits {
+                max_depth: 15,
+                max_nodes: 50,
+            },
+            None,
+        );
+        assert!(legal_for(
+            &b,
+            result.position.unwrap(),
+            1,
+            Rule::Free,
+            false
+        ));
         assert!(result.nodes <= 50 && result.completed_depth <= 15);
         assert!(result.completed_depth >= 1);
     }

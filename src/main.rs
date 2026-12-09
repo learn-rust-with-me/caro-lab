@@ -7,8 +7,8 @@ mod board_view;
 mod deep_review;
 mod diversity;
 mod engine;
-mod history_view;
 mod history_replay;
+mod history_view;
 mod live_review;
 mod preferences;
 mod selfplay;
@@ -332,7 +332,10 @@ impl Game {
         self.records = rows.into_iter().rev().map(|(_, v)| v).collect();
         self.records
             .extend(self.history_summary.chart.iter().map(|(v, _)| v.clone()));
-        self.history_replay = self.history_len.checked_sub(1).map(|i| history_replay::Replay::new(i, &self.records[i]));
+        self.history_replay = self
+            .history_len
+            .checked_sub(1)
+            .map(|i| history_replay::Replay::new(i, &self.records[i]));
     }
     fn invalidate_history(&mut self) {
         self.history_dirty = true;
@@ -440,7 +443,8 @@ impl Game {
         let i = (self.actor() - 1) as usize;
         self.remaining[i] = self.remaining[i].saturating_sub(elapsed);
         if self.remaining[i] == 0 {
-            self.expert_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.expert_cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             self.epoch += 1;
             self.busy = false;
             self.done = true;
@@ -502,10 +506,17 @@ impl Game {
         let ply = self.history.len();
         let delay = self.watch_delay;
         let expert = !watch && l == 3 && (!self.swap || self.phase == 4);
-        self.expert_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.expert_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.expert_cancel = Default::default();
         let cancel = self.expert_cancel.clone();
-        let budget = if self.limit == 0 { 8_000 } else { self.remaining[(self.actor() - 1) as usize].saturating_sub(100).clamp(1, 8_000) };
+        let budget = if self.limit == 0 {
+            8_000
+        } else {
+            self.remaining[(self.actor() - 1) as usize]
+                .saturating_sub(100)
+                .clamp(1, 8_000)
+        };
         Task::perform(
             async move {
                 if watch {
@@ -517,9 +528,20 @@ impl Game {
                     } else if expert {
                         let control = engine::SearchControl {
                             cancel: &cancel,
-                            deadline: Some(std::time::Instant::now() + std::time::Duration::from_millis(budget)),
+                            deadline: Some(
+                                std::time::Instant::now()
+                                    + std::time::Duration::from_millis(budget),
+                            ),
                         };
-                        engine::expert::choose(b, s, r, nc, engine::expert::Limits::default(), Some(&control)).position
+                        engine::expert::choose(
+                            b,
+                            s,
+                            r,
+                            nc,
+                            engine::expert::Limits::default(),
+                            Some(&control),
+                        )
+                        .position
                     } else {
                         engine::choose(b, s, l, r, nc)
                     }
@@ -532,7 +554,8 @@ impl Game {
         )
     }
     fn reset_board(&mut self) {
-        self.expert_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.expert_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.confirm_new = false;
         self.paused = false;
         self.watch_stopped = false;
@@ -864,7 +887,10 @@ impl Game {
                 self.page = p;
                 if p == 2 {
                     self.replay = None;
-                    self.history_replay = self.history_len.checked_sub(1).map(|i| history_replay::Replay::new(i, &self.records[i]));
+                    self.history_replay = self
+                        .history_len
+                        .checked_sub(1)
+                        .map(|i| history_replay::Replay::new(i, &self.records[i]));
                 }
                 if (p == 2 || p == 3) && self.history_dirty {
                     return self.refresh_history();
@@ -948,7 +974,9 @@ impl Game {
                 self.replay = None;
                 self.notice = s;
             }
-            Msg::HistorySelect(i) if self.page == 2 && i < self.history_len && !self.history_loading => {
+            Msg::HistorySelect(i)
+                if self.page == 2 && i < self.history_len && !self.history_loading =>
+            {
                 self.history_replay = Some(history_replay::Replay::new(i, &self.records[i]));
             }
             Msg::HistorySeek(ply) if self.page == 2 => {
@@ -1094,7 +1122,8 @@ impl Game {
                     && !self.done
                     && self.replay.is_none() =>
             {
-                self.expert_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.expert_cancel
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
                 self.epoch += 1;
                 self.busy = false;
                 let count = if self.pvp || self.turn() != self.human() {
@@ -1714,11 +1743,19 @@ impl Game {
                     let (i, a) = self.analysis.as_ref().unwrap();
                     column![
                         row![
-                            control("Deep review", false).on_press_maybe((!self.history_loading && !self.review_pending).then_some(Msg::DeepInspect(*i))),
-                            control("Xem bàn cờ", false).on_press_maybe((self.done || self.limit == 0).then_some(Msg::Replay(*i)))
-                        ].spacing(8),
+                            control("Deep review", false).on_press_maybe(
+                                (!self.history_loading && !self.review_pending)
+                                    .then_some(Msg::DeepInspect(*i))
+                            ),
+                            control("Xem bàn cờ", false).on_press_maybe(
+                                (self.done || self.limit == 0).then_some(Msg::Replay(*i))
+                            )
+                        ]
+                        .spacing(8),
                         analysis::view(&self.records[*i], a, *i)
-                    ].spacing(8).into()
+                    ]
+                    .spacing(8)
+                    .into()
                 }
                 3 => column![
                     metrics,

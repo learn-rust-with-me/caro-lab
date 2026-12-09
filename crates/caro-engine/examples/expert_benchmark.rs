@@ -12,10 +12,30 @@ fn main() {
         ("double-three", vec![111, 0, 113, 14, 97, 210, 127, 224]),
     ] {
         let mut b = [0; N * N];
-        for (i, p) in moves.iter().copied().enumerate() { b[p] = (i % 2 + 1) as u8; }
+        for (i, p) in moves.iter().copied().enumerate() {
+            b[p] = (i % 2 + 1) as u8;
+        }
         let start = Instant::now();
-        let control = SearchControl { cancel: &cancel, deadline: Some(start + Duration::from_secs(8)) };
-        let result = expert::choose(b, 1, Rule::Free, false, expert::Limits::default(), Some(&control));
-        println!("{name}: position={:?} depth={} vcf={:?} vct={:?} nodes={} elapsed_ms={}", result.position, result.completed_depth, result.forcing_depth, result.threat_depth, result.nodes, start.elapsed().as_millis());
+        let control = SearchControl {
+            cancel: &cancel,
+            deadline: Some(start + Duration::from_secs(8)),
+        };
+        let result = expert::choose(
+            b,
+            1,
+            Rule::Free,
+            false,
+            expert::Limits::default(),
+            Some(&control),
+        );
+        println!(
+            "{name}: position={:?} depth={} vcf={:?} vct={:?} nodes={} elapsed_ms={}",
+            result.position,
+            result.completed_depth,
+            result.forcing_depth,
+            result.threat_depth,
+            result.nodes,
+            start.elapsed().as_millis()
+        );
     }
 }

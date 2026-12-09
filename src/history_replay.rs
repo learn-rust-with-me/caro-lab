@@ -84,34 +84,82 @@ impl std::fmt::Display for MatchChoice {
 
 pub(super) fn view(game: &Game, size: Size, nav_width: f32) -> Element<'_, Msg> {
     use ui::{control, muted, panel};
-    let options: Vec<_> = game.records.iter().take(game.history_len).enumerate().rev().map(|(i, v)| {
-        let number = game.history_summary.total.saturating_sub((game.history_page * 50 + game.history_len - 1 - i) as u64);
-        MatchChoice {
-            index: i,
-            label: format!("#{} · {} · {}", number, v["date"].as_str().unwrap_or("?"), v["mode"].as_str().unwrap_or("?")),
-        }
-    }).collect();
-    let selected = game.history_replay.as_ref().and_then(|r| options.iter().find(|v| v.index == r.index)).cloned();
+    let options: Vec<_> = game
+        .records
+        .iter()
+        .take(game.history_len)
+        .enumerate()
+        .rev()
+        .map(|(i, v)| {
+            let number = game
+                .history_summary
+                .total
+                .saturating_sub((game.history_page * 50 + game.history_len - 1 - i) as u64);
+            MatchChoice {
+                index: i,
+                label: format!(
+                    "#{} · {} · {}",
+                    number,
+                    v["date"].as_str().unwrap_or("?"),
+                    v["mode"].as_str().unwrap_or("?")
+                ),
+            }
+        })
+        .collect();
+    let selected = game
+        .history_replay
+        .as_ref()
+        .and_then(|r| options.iter().find(|v| v.index == r.index))
+        .cloned();
     let toolbar = row![
-        control("Làm mới", false).on_press_maybe((!game.history_loading && !game.review_pending).then_some(Msg::Page(2))),
-        control("Trang trước", false).on_press_maybe((!game.history_loading && game.history_page > 0).then_some(Msg::HistoryPage(-1))),
-        muted(format!("Trang {} / {}", game.history_page + 1, game.history_summary.total.saturating_sub(1) / 50 + 1)),
-        control("Trang sau", false).on_press_maybe((!game.history_loading && (((game.history_page + 1) * 50) as u64) < game.history_summary.total).then_some(Msg::HistoryPage(1))),
-    ].spacing(6).align_y(Alignment::Center);
-    let status = if game.history_loading { "Đang tải lịch sử…" } else if game.history_dirty { "Có dữ liệu mới · chọn Làm mới" } else { "Lịch sử chỉ đọc · không thay đổi ván đang chơi" };
-    let selector = pick_list(options, selected, |v: MatchChoice| Msg::HistorySelect(v.index)).width(Length::Fill);
+        control("Làm mới", false).on_press_maybe(
+            (!game.history_loading && !game.review_pending).then_some(Msg::Page(2))
+        ),
+        control("Trang trước", false).on_press_maybe(
+            (!game.history_loading && game.history_page > 0).then_some(Msg::HistoryPage(-1))
+        ),
+        muted(format!(
+            "Trang {} / {}",
+            game.history_page + 1,
+            game.history_summary.total.saturating_sub(1) / 50 + 1
+        )),
+        control("Trang sau", false).on_press_maybe(
+            (!game.history_loading
+                && (((game.history_page + 1) * 50) as u64) < game.history_summary.total)
+                .then_some(Msg::HistoryPage(1))
+        ),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center);
+    let status = if game.history_loading {
+        "Đang tải lịch sử…"
+    } else if game.history_dirty {
+        "Có dữ liệu mới · chọn Làm mới"
+    } else {
+        "Lịch sử chỉ đọc · không thay đổi ván đang chơi"
+    };
+    let selector = pick_list(options, selected, |v: MatchChoice| {
+        Msg::HistorySelect(v.index)
+    })
+    .width(Length::Fill);
     let mut content = column![toolbar, muted(status), selector].spacing(10);
     let Some(r) = game.history_replay.as_ref() else {
-        return panel(content.push(text("Chưa có ván đấu để xem lại.").size(18))).width(Length::Fill).into();
+        return panel(content.push(text("Chưa có ván đấu để xem lại.").size(18)))
+            .width(Length::Fill)
+            .into();
     };
     let Some(record) = game.records.get(r.index) else {
-        return panel(content.push(text("Ván đấu không còn trong trang hiện tại."))).width(Length::Fill).into();
+        return panel(content.push(text("Ván đấu không còn trong trang hiện tại.")))
+            .width(Length::Fill)
+            .into();
     };
     let max = r.moves.len();
     let n = r.ply;
     let b = r.board();
     let last = n.checked_sub(1).and_then(|i| r.moves.get(i)).copied();
-    let line = last.map(|p| winning_line(&b, p, b[p], r.rule)).unwrap_or_default();
+    let line = last
+        .map(|p| winning_line(&b, p, b[p], r.rule))
+        .unwrap_or_default();
     let stacked = size.width < 900.0;
     let side_width = 210.0;
     let reserve = if stacked { 0.0 } else { side_width };
@@ -121,37 +169,67 @@ pub(super) fn view(game: &Game, size: Size, nav_width: f32) -> Element<'_, Msg> 
     let board = board_view::replay_board(b, last, line, game.light, cell);
     let mut recent = column![text("Nước đi gần đây").size(17), muted("Quân · Tọa độ")].spacing(5);
     for i in n.saturating_sub(8)..n {
-        recent = recent.push(control(format!("{:02}   {}   {}", i + 1, mark((i % 2 + 1) as u8), coord(r.moves[i])), i + 1 == n).on_press(Msg::HistorySeek(i + 1)).width(Length::Fill));
+        recent = recent.push(
+            control(
+                format!(
+                    "{:02}   {}   {}",
+                    i + 1,
+                    mark((i % 2 + 1) as u8),
+                    coord(r.moves[i])
+                ),
+                i + 1 == n,
+            )
+            .on_press(Msg::HistorySeek(i + 1))
+            .width(Length::Fill),
+        );
     }
-    if n == 0 { recent = recent.push(muted("Vị trí bắt đầu")); }
-    let result = match record["winner"].as_u64() { Some(1) => "X thắng", Some(2) => "O thắng", _ => "Hòa / chưa xác định" };
+    if n == 0 {
+        recent = recent.push(muted("Vị trí bắt đầu"));
+    }
+    let result = match record["winner"].as_u64() {
+        Some(1) => "X thắng",
+        Some(2) => "O thắng",
+        _ => "Hòa / chưa xác định",
+    };
     let info = column![
         text(result).size(20),
         muted(record["rule"].as_str().unwrap_or("?")),
         muted(format!("Nước {n} / {max}")),
         recent,
-    ].spacing(8);
+    ]
+    .spacing(8);
     let controls = row![
         control("|< Đầu", false).on_press_maybe((n > 0).then_some(Msg::HistorySeek(0))),
-        control("< Trước", false).on_press_maybe((n > 0).then_some(Msg::HistorySeek(n.saturating_sub(1)))),
+        control("< Trước", false)
+            .on_press_maybe((n > 0).then_some(Msg::HistorySeek(n.saturating_sub(1)))),
         control("Sau >", false).on_press_maybe((n < max).then_some(Msg::HistorySeek(n + 1))),
         control("Cuối >|", false).on_press_maybe((n < max).then_some(Msg::HistorySeek(max))),
-    ].spacing(6);
+    ]
+    .spacing(6);
     if r.invalid {
-        content = content.push(text("Bản ghi lỗi hoặc thiếu luật: chỉ hiển thị phần hợp lệ.").size(14));
+        content =
+            content.push(text("Bản ghi lỗi hoặc thiếu luật: chỉ hiển thị phần hợp lệ.").size(14));
     }
     // Keep playback controls immediately below the board, independent of the
     // length of the recent-moves rail; stack the rail on narrower windows.
     let mut playback = column![container(board), controls].spacing(8);
     if max > 0 {
-        playback = playback.push(slider(0..=max as u16, n as u16, |v| Msg::HistorySeek(usize::from(v))).width(Length::Fill));
+        playback = playback.push(
+            slider(0..=max as u16, n as u16, |v| {
+                Msg::HistorySeek(usize::from(v))
+            })
+            .width(Length::Fill),
+        );
     }
     content = if stacked {
         content.push(playback).push(panel(info).width(Length::Fill))
     } else {
         content.push(row![playback, panel(info).width(side_width)].spacing(10))
     };
-    panel(iced::widget::scrollable(content).height(Length::Fill)).width(Length::Fill).height(Length::Fill).into()
+    panel(iced::widget::scrollable(content).height(Length::Fill))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
 }
 
 #[cfg(test)]
@@ -174,7 +252,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_and_out_of_range() {
-        for moves in [json!([112,112,97]), json!([112,225,97])] {
+        for moves in [json!([112, 112, 97]), json!([112, 225, 97])] {
             let r = Replay::new(0, &json!({"rule":"Free","moves":moves}));
             assert!(r.invalid);
             assert_eq!(r.moves, vec![112]);
@@ -223,7 +301,10 @@ mod tests {
 
     #[test]
     fn stops_after_win() {
-        let r = Replay::new(0, &json!({"rule":"Free","moves":[0,15,1,16,2,17,3,18,4,19]}));
+        let r = Replay::new(
+            0,
+            &json!({"rule":"Free","moves":[0,15,1,16,2,17,3,18,4,19]}),
+        );
         assert!(r.invalid);
         assert_eq!(r.ply, 9);
         assert_eq!(r.board()[19], 0);

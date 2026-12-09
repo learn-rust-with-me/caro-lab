@@ -231,8 +231,18 @@ mod tests {
             None
         );
         assert_eq!(
-            choose_vcf_only(b, 1, Rule::Free, false, Limits { max_depth: 5, ..limits }, None)
-                .threat_depth,
+            choose_vcf_only(
+                b,
+                1,
+                Rule::Free,
+                false,
+                Limits {
+                    max_depth: 5,
+                    ..limits
+                },
+                None
+            )
+            .threat_depth,
             None
         );
     }
