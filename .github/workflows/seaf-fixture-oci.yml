@@ -1,0 +1,74 @@
+name: SEAF fixture OCI candidate
+on:
+  push:
+    branches: ['test/seaf-runtime-uat-1744876']
+    paths:
+      - 'deploy/seaf-sandbox-fixture/**'
+      - 'scripts/seaf-verify-oci.py'
+      - 'scripts/test-seaf-verify-oci.py'
+      - 'scripts/seaf-phase24-1.sh'
+      - '.github/workflows/seaf-fixture-oci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate archive verifier and operator harness
+        run: |
+          python3 -I scripts/test-seaf-verify-oci.py
+          bash -n scripts/seaf-phase24-1.sh scripts/seaf-vm-uat.sh
+      - name: Resolve public candidate inputs (not independent approval)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 rust:1.100.1-bookworm
+          base="$(docker image inspect rust:1.100.1-bookworm --format '{{index .RepoDigests 0}}')"
+          [[ "$base" =~ ^(docker\.io/)?(library/)?rust@sha256:[a-f0-9]{64}$ ]]
+          advisory="$(git ls-remote https://github.com/rustsec/advisory-db HEAD | cut -f1)"
+          [[ "$advisory" =~ ^[a-f0-9]{40}$ ]]
+          printf 'BASE_IMAGE=%s\nADVISORY_SHA=%s\n' "$base" "$advisory" >> "$GITHUB_ENV"
+      - name: Build fixture-only OCI image and run build-time offline smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx create --name seaf-fixture-builder --driver docker-container --use
+          docker buildx inspect --bootstrap
+          mkdir "$RUNNER_TEMP/seaf-oci"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "ADVISORY_SHA=$ADVISORY_SHA" \
+            --output "type=oci,dest=$RUNNER_TEMP/seaf-oci/fixture.oci.tar,compression=gzip" \
+            deploy/seaf-sandbox-fixture
+      - name: Verify manifest, config, layers and archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I scripts/seaf-verify-oci.py "$RUNNER_TEMP/seaf-oci/fixture.oci.tar" > "$RUNNER_TEMP/seaf-oci/evidence.json"
+          cat "$RUNNER_TEMP/seaf-oci/evidence.json"
+      - name: Upload candidate archive and integrity evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: seaf-fixture-oci-candidate
+          path: ${{ runner.temp }}/seaf-oci/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  rootless-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Observe actual rootless prerequisites, never weaken host security
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test -x /usr/bin/podman
+          /usr/bin/podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}'
+          test "$(/usr/bin/podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}')" = "true v2"
+          test -r /sys/fs/cgroup/cgroup.controllers
+          printf '%s\n' 'Preflight only; no reviewed image loaded, no sandbox or AI UAT.'

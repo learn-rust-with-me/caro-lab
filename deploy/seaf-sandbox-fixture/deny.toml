@@ -1,0 +1,23 @@
+# Narrow policy for the zero-dependency MIT acceptance fixture.
+# Not a waiver or dependency policy for the actual Caro workspace.
+[advisories]
+db-path = "/opt/seaf/deny-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+maximum-db-staleness = "P14D"
+unmaintained = "all"
+unsound = "all"
+ignore = []
+
+[licenses]
+allow = ["MIT"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-workspace = true
+deny = [{ name = "*" }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

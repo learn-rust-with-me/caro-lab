@@ -1,0 +1,3 @@
+title = "SEAF fixture scanner policy"
+[extend]
+useDefault = true
