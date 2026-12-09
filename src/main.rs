@@ -16,6 +16,7 @@ mod selfplay;
 mod session;
 mod shutdown;
 mod storage;
+mod task_controller;
 mod ui;
 use engine::{Board, Rule, N};
 use iced::{Task, Theme};
@@ -75,7 +76,7 @@ enum Msg {
     BatchDone(u64, String),
 }
 struct Game {
-    shutdown: shutdown::Shutdown,
+    tasks: task_controller::TaskController,
     watch_delay: u64,
     watch_auto: bool,
     watch_stopped: bool,
@@ -86,9 +87,6 @@ struct Game {
     confirm_new: bool,
     catalog: history_controller::HistoryController,
     deep: Option<(usize, deep_review::Review)>,
-    review_pending: bool,
-    review_epoch: u64,
-    review_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     review_selected: usize,
     review_guess: Option<usize>,
     analysis: Option<(usize, analysis::Audit)>,
@@ -106,15 +104,11 @@ struct Game {
     human_first: bool,
     rule: Rule,
     no_center: bool,
-    busy: bool,
-    bot_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     done: bool,
     winner: u8,
     line: Vec<usize>,
     advice: String,
-    coach_pending: bool,
     hint: Option<usize>,
-    epoch: u64,
     replay: Option<(usize, usize)>,
     notice: String,
     limit: u64,
@@ -126,10 +120,8 @@ struct Game {
     first_color: u8,
     self_play: bool,
     paused: bool,
-    batch_running: bool,
     match_id: String,
     plan: Option<diversity::Plan>,
-    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 fn history_dir() -> std::path::PathBuf {
     batch_checkpoint::root().join("history")
@@ -151,7 +143,7 @@ fn mark(s: u8) -> &'static str {
 impl Default for Game {
     fn default() -> Self {
         Self {
-            shutdown: Default::default(),
+            tasks: Default::default(),
             watch_delay: 250,
             watch_auto: false,
             watch_stopped: false,
@@ -162,9 +154,6 @@ impl Default for Game {
             confirm_new: false,
             catalog: Default::default(),
             deep: None,
-            review_pending: false,
-            review_epoch: 0,
-            review_cancel: Default::default(),
             review_selected: 0,
             review_guess: None,
             analysis: None,
@@ -182,15 +171,11 @@ impl Default for Game {
             human_first: true,
             rule: Rule::Free,
             no_center: false,
-            busy: false,
-            bot_cancel: Default::default(),
             done: false,
             winner: 0,
             line: vec![],
             advice: "Chọn gợi ý hoặc phân tích ChatGPT.".into(),
-            coach_pending: false,
             hint: None,
-            epoch: 0,
             replay: None,
             notice: String::new(),
             limit: 0,
@@ -202,10 +187,8 @@ impl Default for Game {
             first_color: 1,
             self_play: false,
             paused: false,
-            batch_running: false,
             match_id: selfplay::id(),
             plan: None,
-            cancel: Default::default(),
         }
     }
 }
@@ -307,24 +290,17 @@ impl Game {
             self.phase = 4;
         }
     }
-    fn advance_epoch(&mut self) {
-        self.bot_cancel
-            .store(true, std::sync::atomic::Ordering::Relaxed);
-        self.epoch += 1;
-    }
-
     fn tick(&mut self) {
         let now = std::time::Instant::now();
         let elapsed = now.duration_since(self.last_tick).as_millis() as u64;
         self.last_tick = now;
-        if self.done || self.limit == 0 || self.paused || self.batch_running {
+        if self.done || self.limit == 0 || self.paused || self.tasks.batch_running() {
             return;
         }
         let i = (self.actor() - 1) as usize;
         self.remaining[i] = self.remaining[i].saturating_sub(elapsed);
         if self.remaining[i] == 0 {
-            self.advance_epoch();
-            self.busy = false;
+            self.tasks.advance_epoch();
             self.done = true;
             self.winner = if i == 0 {
                 3 - self.first_color
@@ -347,7 +323,7 @@ impl Game {
         }
     }
     fn bot(&mut self) -> Task<Msg> {
-        if self.busy || self.pvp || self.done || self.paused || self.is_human_turn() {
+        if self.tasks.busy() || self.pvp || self.done || self.paused || self.is_human_turn() {
             return Task::none();
         }
         if self.self_play
@@ -370,14 +346,12 @@ impl Game {
             self.pick(color);
             return self.bot();
         }
-        self.busy = true;
-        let (b, s, l, r, nc, e, watch) = (
+        let (b, s, l, r, nc, watch) = (
             self.b,
             self.turn(),
             if self.self_play { 3 } else { self.level },
             self.rule,
             self.no_center,
-            self.epoch,
             self.self_play,
         );
         let plan = self.plan.clone();
@@ -392,9 +366,7 @@ impl Game {
                 .clamp(1, 12_000)
                 .min(remaining.saturating_sub(250).max(1))
         };
-        self.bot_cancel = Default::default();
-        let bot_cancel = self.bot_cancel.clone();
-        let ticket = self.shutdown.ticket();
+        let (e, bot_cancel, ticket) = self.tasks.begin_bot();
         Task::perform(
             async move {
                 if watch {
@@ -458,10 +430,9 @@ impl Game {
             None
         };
         self.match_id = selfplay::id();
-        self.advance_epoch();
+        self.tasks.advance_epoch();
         self.b = [0; N * N];
         self.history.clear();
-        self.busy = false;
         self.done = false;
         self.winner = 0;
         self.line.clear();
@@ -532,21 +503,16 @@ impl Game {
         self.swap = false;
         self.level = 3;
         self.limit = 0;
-        self.advance_epoch();
-        self.busy = false;
         self.done = true;
-        self.batch_running = true;
         self.progress = std::sync::Arc::new(selfplay::Progress::new(count, self.workers));
         let progress = self.progress.clone();
-        self.cancel = Default::default();
-        let cancel = self.cancel.clone();
-        let (e, r, nc, workers) = (self.epoch, self.rule, self.no_center, self.workers);
+        let (e, cancel, ticket) = self.tasks.begin_batch();
+        let (r, nc, workers) = (self.rule, self.no_center, self.workers);
         self.notice = if resume {
             "Đang khôi phục phiên Self-play...".into()
         } else {
             format!("Đang chạy {count} ván offline...")
         };
-        let ticket = self.shutdown.ticket();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -560,8 +526,7 @@ impl Game {
         )
     }
     fn request_shutdown(&mut self, id: iced::window::Id) {
-        use std::sync::atomic::Ordering;
-        if !self.shutdown.request(id) {
+        if !self.tasks.request_close(id) {
             return;
         }
         if !self.persistence.has_pending_history() {
@@ -569,24 +534,22 @@ impl Game {
         }
         self.paused = true;
         self.watch_auto = false;
-        self.advance_epoch();
-        self.cancel.store(true, Ordering::Relaxed);
-        self.review_cancel.store(true, Ordering::Relaxed);
+        self.tasks.cancel_all();
         self.notice = "Đang dừng tác vụ và lưu dữ liệu trước khi thoát...".into();
     }
 
     fn finish_shutdown(&mut self) -> Task<Msg> {
-        let Some(id) = self.shutdown.ready(std::time::Instant::now()) else {
+        let Some(id) = self.tasks.ready_to_close(std::time::Instant::now()) else {
             return Task::none();
         };
         match self.flush_shutdown() {
             Ok(()) => {
-                self.shutdown.mark_closed();
+                self.tasks.mark_closed();
                 iced::window::close(id)
             }
             Err(e) => {
                 self.notice = format!("Chưa thể thoát: lỗi lưu dữ liệu ({e}). Sẽ thử lưu lại.");
-                self.shutdown.defer(std::time::Instant::now());
+                self.tasks.defer_close(std::time::Instant::now());
                 Task::none()
             }
         }
@@ -598,7 +561,7 @@ impl Game {
                 self.request_shutdown(id);
                 return self.finish_shutdown();
             }
-            _ if self.shutdown.closing() => return self.finish_shutdown(),
+            _ if self.tasks.closing() => return self.finish_shutdown(),
             other => other,
         };
         // Completion must not be swallowed by confirmation or pending-write guards.
@@ -607,9 +570,8 @@ impl Game {
                 self.finish_history(revision, result);
                 return Task::none();
             }
-            Msg::Advice(epoch, advice) => {
-                self.coach_pending = false;
-                if epoch == self.epoch {
+            Msg::Advice(request, advice) => {
+                if self.tasks.finish_coach(request) {
                     self.advice = advice;
                 }
                 return Task::none();
@@ -633,7 +595,7 @@ impl Game {
         {
             return Task::none();
         }
-        if self.batch_running
+        if self.tasks.batch_running()
             && !matches!(
                 &m,
                 Msg::DeepDone(..)
@@ -649,7 +611,7 @@ impl Game {
         }
         if self.self_play
             && !self.headless
-            && self.busy
+            && self.tasks.busy()
             && matches!(
                 &m,
                 Msg::New
@@ -669,17 +631,12 @@ impl Game {
             Msg::DeepInspect(i)
                 if i < self.catalog.records().len()
                     && !self.catalog.loading()
-                    && !self.review_pending =>
+                    && !self.tasks.review_pending() =>
             {
-                self.review_epoch += 1;
-                let e = self.review_epoch;
-                self.review_cancel = Default::default();
-                let cancel = self.review_cancel.clone();
+                let (e, cancel, ticket) = self.tasks.begin_review();
                 let v = self.catalog.records()[i].clone();
-                self.review_pending = true;
                 self.deep = None;
                 self.page = 3;
-                let ticket = self.shutdown.ticket();
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
@@ -695,15 +652,13 @@ impl Game {
                     move |r| Msg::DeepDone(e, i, r),
                 );
             }
-            Msg::DeepDone(e, i, r) if e == self.review_epoch => {
-                self.review_pending = false;
+            Msg::DeepDone(e, i, r) if self.tasks.finish_review(e) => {
                 self.review_selected = r.rows.iter().position(Option::is_some).unwrap_or(0);
                 self.review_guess = None;
                 self.deep = Some((i, r));
             }
             Msg::CancelReview => {
-                self.review_cancel
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                self.tasks.cancel_review();
             }
             Msg::ReviewSelect(i) => {
                 self.review_selected = i;
@@ -744,7 +699,7 @@ impl Game {
             Msg::WatchAuto if self.self_play && !self.headless => {
                 self.watch_auto = !self.watch_auto
             }
-            Msg::WatchStart if self.self_play && !self.headless && !self.busy => {
+            Msg::WatchStart if self.self_play && !self.headless && !self.tasks.busy() => {
                 if self.done {
                     self.reset_board();
                 }
@@ -752,7 +707,7 @@ impl Game {
                 self.watch_stopped = false;
                 return self.bot();
             }
-            Msg::SelfPlay(true) if !self.busy => {
+            Msg::SelfPlay(true) if !self.tasks.busy() => {
                 if self.self_play && !self.headless && !self.done {
                     self.page = 0;
                     self.replay = None;
@@ -760,7 +715,7 @@ impl Game {
                     self.prepare_watch();
                 }
             }
-            Msg::SelfPlay(false) if !self.busy => {
+            Msg::SelfPlay(false) if !self.tasks.busy() => {
                 self.page = 1;
                 self.headless = true;
                 self.self_play = true;
@@ -770,8 +725,7 @@ impl Game {
                 self.limit = 0;
                 self.watch_auto = false;
                 self.paused = false;
-                self.advance_epoch();
-                self.busy = false;
+                self.tasks.advance_epoch();
                 self.done = true;
                 self.replay = None;
                 self.notice = "Chọn số ván chạy không quan sát.".into();
@@ -783,13 +737,11 @@ impl Game {
                 }
             }
             Msg::StopSelf => {
-                if self.batch_running {
-                    self.cancel
-                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                if self.tasks.batch_running() {
+                    self.tasks.cancel_batch();
                     self.notice = "Đang dừng sau nước tính hiện tại...".into();
                 } else if self.self_play {
-                    self.advance_epoch();
-                    self.busy = false;
+                    self.tasks.advance_epoch();
                     self.watch_stopped = true;
                     self.watch_auto = false;
                     self.paused = false;
@@ -800,7 +752,7 @@ impl Game {
             Msg::BatchCount(n) if matches!(n, 1 | 10 | 100) => self.batch_count = n,
             Msg::Batch(count)
                 if !self.catalog.loading()
-                    && !self.review_pending
+                    && !self.tasks.review_pending()
                     && self.self_play
                     && self.headless
                     && !batch_checkpoint::pending() =>
@@ -809,20 +761,19 @@ impl Game {
             }
             Msg::ResumeBatch
                 if !self.catalog.loading()
-                    && !self.review_pending
+                    && !self.tasks.review_pending()
                     && batch_checkpoint::pending() =>
             {
                 return self.start_batch(0, true)
             }
-            Msg::BatchDone(e, s) if e == self.epoch => {
-                self.batch_running = false;
+            Msg::BatchDone(e, s) if self.tasks.finish_batch(e) => {
                 self.invalidate_history();
                 self.analysis = None;
                 self.deep = None;
                 self.replay = None;
                 self.notice = s;
             }
-            Msg::HistoryPage(d) if !self.review_pending && !self.catalog.loading() => {
+            Msg::HistoryPage(d) if !self.tasks.review_pending() && !self.catalog.loading() => {
                 if self.catalog.dirty() {
                     return self.refresh_history();
                 }
@@ -843,7 +794,7 @@ impl Game {
                     && self.watch_auto
                     && self.done
                     && !self.watch_stopped
-                    && !self.busy
+                    && !self.tasks.busy()
                     && self.replay.is_none()
                 {
                     self.reset_board();
@@ -925,19 +876,17 @@ impl Game {
             }
             Msg::Play(p)
                 if self.replay.is_none()
-                    && !self.busy
+                    && !self.tasks.busy()
                     && !self.done
                     && self.is_human_turn()
                     && !self.choosing()
                     && engine::legal_for(&self.b, p, self.turn(), self.rule, self.no_center) =>
             {
-                self.advance_epoch();
+                self.tasks.advance_epoch();
                 self.place(p);
                 return self.bot();
             }
-            Msg::Bot(e, p) if e == self.epoch && self.busy => {
-                self.busy = false;
-                self.advance_epoch();
+            Msg::Bot(e, p) if self.tasks.finish_bot(e) => {
                 if self.done || self.paused {
                     return Task::none();
                 }
@@ -961,8 +910,7 @@ impl Game {
                     && !self.done
                     && self.replay.is_none() =>
             {
-                self.advance_epoch();
-                self.busy = false;
+                self.tasks.advance_epoch();
                 let count = if self.pvp || self.turn() != self.human() {
                     1
                 } else {
@@ -976,23 +924,16 @@ impl Game {
                 self.hint = None;
                 return self.bot();
             }
-            Msg::Hint if !self.choosing() && !self.busy && !self.done && self.replay.is_none() => {
+            Msg::Hint if !self.choosing() && !self.tasks.busy() && !self.done && self.replay.is_none() => {
                 self.hint = engine::choose(self.b, self.turn(), 1, self.rule, self.no_center);
                 if let Some(p) = self.hint {
                     self.advice = format!("Gợi ý {}: {}", mark(self.turn()), coord(p))
                 }
             }
-            Msg::Coach if self.replay.is_none() && !self.coach_pending => {
-                let (b, e, s, r, nc) = (
-                    self.b,
-                    self.epoch,
-                    self.turn(),
-                    self.rule_name(),
-                    self.no_center,
-                );
-                self.coach_pending = true;
+            Msg::Coach if self.replay.is_none() && !self.tasks.coach_pending() => {
+                let (b, s, r, nc) = (self.b, self.turn(), self.rule_name(), self.no_center);
+                let (e, ticket) = self.tasks.begin_coach();
                 self.advice = "Đang phân tích...".into();
-                let ticket = self.shutdown.ticket();
                 return Task::perform(
                     async move {
                         let _ticket = ticket;
@@ -1034,7 +975,7 @@ mod watch_mode_tests {
     fn watch_selection_is_idle_expert() {
         let mut g = Game::default();
         g.prepare_watch();
-        assert!(g.self_play && !g.headless && g.paused && !g.busy && !g.done);
+        assert!(g.self_play && !g.headless && g.paused && !g.tasks.busy() && !g.done);
         assert_eq!(g.level, 3);
         assert_eq!(g.page, 0);
         assert!(!g.is_human_turn());
@@ -1064,7 +1005,7 @@ mod watch_stats_tests {
         g.prepare_watch();
         g.watch_results = [1, 2, 3];
         let _ = g.reset();
-        assert!(g.paused && !g.busy);
+        assert!(g.paused && !g.tasks.busy());
         assert_eq!(g.watch_results, [1, 2, 3]);
     }
 }
@@ -1076,18 +1017,18 @@ mod coach_request_tests {
     #[test]
     fn duplicate_requests_are_ignored_and_stale_completion_clears_pending() {
         let mut game = Game::default();
-        let epoch = game.epoch;
         let _ = game.update_inner(Msg::Coach);
-        assert!(game.coach_pending);
+        let request = game.tasks.coach_request_for_test().unwrap();
+        assert!(game.tasks.coach_pending());
 
         game.advice = "Request pending".into();
         let _ = game.update_inner(Msg::Coach);
         assert_eq!(game.advice, "Request pending");
 
-        game.epoch += 1;
-        game.batch_running = true;
-        let _ = game.update(Msg::Advice(epoch, "Old result".into()));
-        assert!(!game.coach_pending);
+        game.tasks.advance_epoch();
+        let _batch = game.tasks.begin_batch();
+        let _ = game.update(Msg::Advice(request, "Old result".into()));
+        assert!(!game.tasks.coach_pending());
         assert_eq!(game.advice, "Request pending");
     }
 }
@@ -1100,30 +1041,29 @@ mod shutdown_tests {
     #[test]
     fn close_cancels_work_and_ignores_late_messages() {
         let mut g = Game {
-            busy: true,
-            batch_running: true,
-            review_pending: true,
             watch_auto: true,
             ..Default::default()
         };
-        let ticket = g.shutdown.ticket();
-        let epoch = g.epoch;
+        let (_, batch_cancel, batch_ticket) = g.tasks.begin_batch();
+        let (epoch, bot_cancel, bot_ticket) = g.tasks.begin_bot();
+        let (_, review_cancel, review_ticket) = g.tasks.begin_review();
+        let history_ticket = g.tasks.history_ticket();
         let id = iced::window::Id::unique();
         let _ = g.update(Msg::CloseRequested(id));
-        assert!(g.shutdown.closing());
+        assert!(g.tasks.closing());
         assert!(g.paused && !g.watch_auto);
-        assert!(g.cancel.load(Ordering::Relaxed));
-        assert!(g.bot_cancel.load(Ordering::Relaxed));
-        assert!(g.review_cancel.load(Ordering::Relaxed));
-        assert_ne!(g.epoch, epoch);
-        let frozen = g.epoch;
+        assert!(batch_cancel.load(Ordering::Relaxed));
+        assert!(bot_cancel.load(Ordering::Relaxed));
+        assert!(review_cancel.load(Ordering::Relaxed));
+        assert_ne!(g.tasks.epoch_for_test(), epoch);
+        let frozen = g.tasks.epoch_for_test();
         let board = g.b;
         let _ = g.update(Msg::Bot(frozen, Some(N * N / 2)));
         let _ = g.update(Msg::New);
         let _ = g.update(Msg::CloseRequested(id));
         assert_eq!(g.b, board);
-        assert_eq!(g.epoch, frozen);
-        assert_eq!(g.shutdown.active(), 1);
-        drop(ticket);
+        assert_eq!(g.tasks.epoch_for_test(), frozen);
+        assert_eq!(g.tasks.work_snapshot().total(), 4);
+        drop((batch_ticket, bot_ticket, review_ticket, history_ticket));
     }
 }

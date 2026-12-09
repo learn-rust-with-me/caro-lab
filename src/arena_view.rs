@@ -8,12 +8,12 @@ use iced::{
 };
 impl Game {
     pub(super) fn selfplay_arena(&self, compact: bool) -> Element<'_, Msg> {
-        let running = self.batch_running;
+        let running = self.tasks.batch_running();
         let ready = self.self_play
             && self.headless
             && !running
             && !self.catalog.loading()
-            && !self.review_pending
+            && !self.tasks.review_pending()
             && !crate::batch_checkpoint::pending();
         let watched = self.self_play && !self.headless && !self.done;
         let workers =
@@ -31,10 +31,10 @@ impl Game {
                     row![
                         control("Bot × Bot: quan sát", self.self_play && !self.headless)
                             .on_press_maybe(
-                                (!running && !self.busy).then_some(Msg::SelfPlay(true))
+                                (!running && !self.tasks.busy()).then_some(Msg::SelfPlay(true))
                             ),
                         control("Không quan sát", self.self_play && self.headless).on_press_maybe(
-                            (!running && !self.busy).then_some(Msg::SelfPlay(false))
+                            (!running && !self.tasks.busy()).then_some(Msg::SelfPlay(false))
                         )
                     ]
                     .spacing(8)
@@ -63,7 +63,7 @@ impl Game {
                     text("Điều khiển").size(18),
                     row![
                         control("Bắt đầu", true).on_press_maybe(
-                            if watched && self.paused && !self.busy {
+                            if watched && self.paused && !self.tasks.busy() {
                                 Some(Msg::WatchStart)
                             } else {
                                 ready.then_some(Msg::Batch(self.batch_count))
@@ -85,7 +85,7 @@ impl Game {
                     control("Khôi phục Self-play", false).on_press_maybe(
                         (!running
                             && !self.catalog.loading()
-                            && !self.review_pending
+                            && !self.tasks.review_pending()
                             && crate::batch_checkpoint::pending())
                         .then_some(Msg::ResumeBatch)
                     )

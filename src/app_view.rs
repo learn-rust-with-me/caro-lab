@@ -8,11 +8,13 @@ use iced::{
 
 impl Game {
     pub(super) fn view(&self) -> Element<'_, Msg> {
-        if self.shutdown.closing() {
+        if self.tasks.closing() {
+            let work = self.tasks.work_snapshot();
             return container(
                 column![
                     text("Đang đóng CARO LAB an toàn").size(28),
-                    text(format!("Tác vụ chưa kết thúc: {}", self.shutdown.active())),
+                    text(format!("Tác vụ chưa kết thúc: {}", work.total())),
+                    text(work.describe()),
                     text(&self.notice),
                     text("Không tắt cưỡng chế ứng dụng khi đang lưu checkpoint.")
                 ]
@@ -156,7 +158,7 @@ impl Game {
                         .on_press(Msg::Replay(i)),
                         control("Phân tích", false).on_press(Msg::Inspect(i)),
                         control("Deep review", false).on_press_maybe(
-                            (!self.catalog.loading() && !self.review_pending)
+                            (!self.catalog.loading() && !self.tasks.review_pending())
                                 .then_some(Msg::DeepInspect(i))
                         )
                     ]
@@ -179,7 +181,7 @@ impl Game {
             } else {
                 format!("{} thắng!", mark(self.winner))
             }
-        } else if self.busy {
+        } else if self.tasks.busy() {
             if !self.self_play && self.level == 3 {
                 "Bot đang tìm kiếm sâu...".into()
             } else {
@@ -194,14 +196,14 @@ impl Game {
                 .align_y(Alignment::Center),
             row![
                 control("Người – Người", self.pvp && !self.self_play)
-                    .on_press_maybe((!self.busy).then_some(Msg::Mode(true))),
+                    .on_press_maybe((!self.tasks.busy()).then_some(Msg::Mode(true))),
                 control("Người – Bot", !self.pvp && !self.self_play)
-                    .on_press_maybe((!self.busy).then_some(Msg::Mode(false)))
+                    .on_press_maybe((!self.tasks.busy()).then_some(Msg::Mode(false)))
             ]
             .spacing(6),
             control("Bot × Bot · quan sát", self.self_play && !self.headless)
                 .width(Length::Fill)
-                .on_press_maybe((!self.busy).then_some(Msg::SelfPlay(true))),
+                .on_press_maybe((!self.tasks.busy()).then_some(Msg::SelfPlay(true))),
             if self.self_play {
                 column![
                     muted("BOT X / BOT O · EXPERT LEVEL 3"),
@@ -232,7 +234,7 @@ impl Game {
                     )
                     .on_press(Msg::WatchAuto),
                     control("Self-play không quan sát", false)
-                        .on_press_maybe((!self.busy).then_some(Msg::SelfPlay(false)))
+                        .on_press_maybe((!self.tasks.busy()).then_some(Msg::SelfPlay(false)))
                 ]
                 .spacing(6)
             } else {
@@ -359,7 +361,7 @@ impl Game {
                 "Ván mới",
                 "Ctrl+N",
                 true,
-                (!self.headless && (!self.self_play || !self.busy)).then_some(Msg::New)
+                (!self.headless && (!self.self_play || !self.tasks.busy())).then_some(Msg::New)
             ),
             action(
                 Icon::Undo,
@@ -378,7 +380,7 @@ impl Game {
                 "Gợi ý",
                 "Gợi ý từ engine offline",
                 false,
-                (!self.self_play && !self.busy && !self.done && self.replay.is_none())
+                (!self.self_play && !self.tasks.busy() && !self.done && self.replay.is_none())
                     .then_some(Msg::Hint)
             )
         ]
@@ -514,7 +516,7 @@ impl Game {
                 Msg::CancelNew,
             )
         } else {
-            match if self.batch_running { 1 } else { self.page } {
+            match if self.tasks.batch_running() { 1 } else { self.page } {
                 1 => self.selfplay_arena(compact),
                 2 => panel(
                     column![
@@ -527,7 +529,7 @@ impl Game {
                             "Chọn một ván để xem lại từng nước đi"
                         }),
                         control("Làm mới", false).on_press_maybe(
-                            (!self.catalog.loading() && !self.review_pending)
+                            (!self.catalog.loading() && !self.tasks.review_pending())
                                 .then_some(Msg::Page(2))
                         ),
                         row![
@@ -554,7 +556,7 @@ impl Game {
                 )
                 .width(Length::Fill)
                 .into(),
-                3 if self.review_pending => panel(
+                3 if self.tasks.review_pending() => panel(
                     column![
                         text("Deep review đang chạy").size(24),
                         muted("Tìm kiếm nền, giới hạn 250 ms mỗi nước"),
@@ -601,7 +603,7 @@ impl Game {
                         column![
                             text("AI Coach").size(20),
                             control("Phân tích ChatGPT", true).on_press_maybe(
-                                (!self.coach_pending && self.replay.is_none())
+                                (!self.tasks.coach_pending() && self.replay.is_none())
                                     .then_some(Msg::Coach)
                             ),
                             scrollable(text(&self.advice)).height(180)
@@ -655,7 +657,7 @@ impl Game {
                                             true
                                         )
                                         .on_press_maybe(
-                                            (!self.busy && (self.paused || self.done))
+                                            (!self.tasks.busy() && (self.paused || self.done))
                                                 .then_some(Msg::WatchStart)
                                         ),
                                         control("Tạm dừng", self.paused).on_press_maybe(

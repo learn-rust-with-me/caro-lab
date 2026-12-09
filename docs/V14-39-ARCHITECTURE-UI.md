@@ -109,3 +109,38 @@ behavior, tombstones and partial final-save recovery. No async writer
 or queue introduced; actual GUI latency and failure UAT remain open.
 No data, engine, dependency or version change, CPU quota, PR, merge
 or release.
+
+## Phase 2.4 — Task Controller
+
+Persistence baseline 6158e8b failed run 48250546385 at three
+Rustfmt differences before compile/test; exact formatting repair
+50d7f53 is separate. Resolve, audit and Gitleaks passed. V14.38
+advanced independently to f7523a6 (bounded VCF certificate audit).
+No V14.38 acceptance/reconciliation claim.
+
+TaskController now owns game epoch/bot activity, batch and review
+activity and cooperative tokens, coach request identity, and
+Shutdown. History catalog revision/loading remains in HistoryController.
+Every existing async producer has a typed RAII ticket (Bot, Batch,
+Review, History, Coach); a short mutex provides coherent counts,
+including stale blocking work. Ticket ownership stays with actual
+worker/future lifetime. Shutdown displays outstanding work by kind
+and retains the existing drain/final-flush/retry gate.
+
+Epoch advance cancels old bot work and clears logical busy state.
+Matching bot/batch/review completions are consumed once; review
+cancellation still permits its partial result. Coach uses a distinct
+request sequence plus captured game epoch: duplicate/unrelated
+completions cannot clear a newer request, while a matching stale
+completion releases its request without applying advice.
+Six new lifecycle/typed-count tests and adapted existing tests
+require CI. Enable existing independent strict_source diagnostics
+on V14.39 to expose issues after formatting failure, without enabling
+V14.38's long acceptance matrix.
+
+No changes to network protocol, persistence formats, engine limits,
+dependencies, version, CPU quota, PR, merge or release. Existing
+synchronous message guard/pending-history ordering is intentionally
+retained; completion handling under persistent I/O failure and
+serialized async I/O are follow-up design tasks. GUI/latency and
+V14.38 reconciliation remain open.

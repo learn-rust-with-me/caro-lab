@@ -83,15 +83,15 @@ impl Game {
     }
     pub(super) fn refresh_history(&mut self) -> Task<Msg> {
         if self.catalog.loading
-            || self.batch_running
-            || self.review_pending
+            || self.tasks.batch_running()
+            || self.tasks.review_pending()
             || self.persistence.has_pending_history()
         {
             return Task::none();
         }
         self.catalog.loading = true;
         let revision = self.catalog.revision;
-        let ticket = self.shutdown.ticket();
+        let ticket = self.tasks.history_ticket();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -113,7 +113,7 @@ impl Game {
         self.catalog.loading = false;
         if revision != self.catalog.revision
             || self.persistence.has_pending_history()
-            || self.review_pending
+            || self.tasks.review_pending()
         {
             self.catalog.dirty = true;
             return;
@@ -251,7 +251,6 @@ mod tests {
     fn blocked_refresh_keeps_previous_catalog() {
         for review_pending in [false, true] {
             let mut game = Game {
-                review_pending,
                 persistence: if review_pending {
                     Default::default()
                 } else {
@@ -261,6 +260,7 @@ mod tests {
                 },
                 ..Default::default()
             };
+            let _review = review_pending.then(|| game.tasks.begin_review());
             game.catalog.summary.total = 9;
             game.catalog.loading = true;
             game.finish_history(

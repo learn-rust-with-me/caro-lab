@@ -1,35 +1,68 @@
 //! Track actual asynchronous work, including stale cancelled blocking jobs.
 use iced::window;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum WorkKind {
+    Bot,
+    Batch,
+    Review,
+    History,
+    Coach,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct WorkSnapshot([usize; 5]);
+
+impl WorkSnapshot {
+    pub(super) fn total(self) -> usize {
+        self.0.iter().sum()
+    }
+
+    pub(super) fn describe(self) -> String {
+        let [bot, batch, review, history, coach] = self.0;
+        format!("Bot: {bot} | Self-play: {batch} | Review: {review} | History: {history} | Coach: {coach}")
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Shutdown {
     window: Option<window::Id>,
-    active: Arc<AtomicUsize>,
+    active: Arc<Mutex<WorkSnapshot>>,
     retry_at: Option<Instant>,
     close_sent: bool,
 }
 
 /// Move this ticket into the blocking closure itself, not just its join
 /// future. Dropping a join handle does not stop a running blocking worker.
-pub(super) struct Ticket(Arc<AtomicUsize>);
+pub(super) struct Ticket {
+    active: Arc<Mutex<WorkSnapshot>>,
+    kind: WorkKind,
+}
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
+        let mut snapshot = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        snapshot.0[self.kind as usize] -= 1;
     }
 }
 
 impl Shutdown {
-    pub(super) fn ticket(&self) -> Ticket {
-        self.active.fetch_add(1, Ordering::AcqRel);
-        Ticket(self.active.clone())
+    pub(super) fn ticket(&self, kind: WorkKind) -> Ticket {
+        self.active.lock().unwrap_or_else(|e| e.into_inner()).0[kind as usize] += 1;
+        Ticket {
+            active: self.active.clone(),
+            kind,
+        }
     }
 
-    pub(super) fn active(&self) -> usize {
-        self.active.load(Ordering::Acquire)
+    pub(super) fn snapshot(&self) -> WorkSnapshot {
+        *self.active.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn active(&self) -> usize {
+        self.snapshot().total()
     }
 
     pub(super) fn closing(&self) -> bool {
@@ -67,8 +100,8 @@ mod tests {
     #[test]
     fn drain_waits_for_all_tickets_including_stale_work() {
         let mut state = Shutdown::default();
-        let stale = state.ticket();
-        let current = state.ticket();
+        let stale = state.ticket(WorkKind::Bot);
+        let current = state.ticket(WorkKind::Batch);
         let now = Instant::now();
         let id = window::Id::unique();
         assert!(state.request(id));
@@ -100,9 +133,9 @@ mod tests {
     #[test]
     fn pending_or_panicking_worker_releases_ticket() {
         let state = Shutdown::default();
-        drop(state.ticket());
+        drop(state.ticket(WorkKind::History));
         assert_eq!(state.active(), 0);
-        let ticket = state.ticket();
+        let ticket = state.ticket(WorkKind::Review);
         let result = std::thread::spawn(move || {
             let _ticket = ticket;
             panic!("simulated worker failure");
@@ -110,5 +143,26 @@ mod tests {
         .join();
         assert!(result.is_err());
         assert_eq!(state.active(), 0);
+    }
+
+    #[test]
+    fn typed_counts_include_every_kind_and_drain_on_drop() {
+        let mut state = Shutdown::default();
+        let bot = state.ticket(WorkKind::Bot);
+        let batch = state.ticket(WorkKind::Batch);
+        let review = state.ticket(WorkKind::Review);
+        let history = state.ticket(WorkKind::History);
+        let coach = state.ticket(WorkKind::Coach);
+        let extra_bot = state.ticket(WorkKind::Bot);
+        assert_eq!(state.snapshot(), WorkSnapshot([2, 1, 1, 1, 1]));
+        let now = Instant::now();
+        let id = window::Id::unique();
+        assert!(state.request(id));
+        drop((bot, batch, review, history, coach));
+        assert_eq!(state.snapshot(), WorkSnapshot([1, 0, 0, 0, 0]));
+        assert!(state.ready(now).is_none());
+        drop(extra_bot);
+        assert_eq!(state.snapshot(), WorkSnapshot::default());
+        assert_eq!(state.ready(now), Some(id));
     }
 }

@@ -200,7 +200,7 @@ jobs:
   strict_source:
     # Independent source diagnostics retain original strict failures.
     # No write token or auto-push.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev/v14.37-storage-recovery' || github.ref == 'refs/heads/dev/v14.38-rules-resource')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev/v14.37-storage-recovery' || github.ref == 'refs/heads/dev/v14.38-rules-resource' || github.ref == 'refs/heads/dev/v14.39-architecture-ui')
     needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 45

@@ -363,7 +363,7 @@ fn hit(p: Point, c: f32) -> Option<usize> {
 }
 pub(super) fn view(game: &Game, b: Board, last: Option<usize>, cell: f32) -> Element<'_, Msg> {
     let live = game.replay.is_none();
-    let legal = if live && !game.busy && !game.done && game.is_human_turn() && !game.choosing() {
+    let legal = if live && !game.tasks.busy() && !game.done && game.is_human_turn() && !game.choosing() {
         (0..N * N)
             .filter(|&p| engine::legal_for(&b, p, game.turn(), game.rule, game.no_center))
             .collect()
