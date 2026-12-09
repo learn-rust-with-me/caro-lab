@@ -44,7 +44,7 @@ T011/T012 remain open. A new workflow change requires new exact-head hosted acce
 - [x] T018 Implement isolated gameplay runner and four Rust harness tests.
 - [x] T019 Add independent Python transcript validator and four tests.
 - [x] T020 Wire hosted matchup diagnostic and artifact retention.
-- [ ] T021 Run all tests, review exact-head six-game transcript and report
+- [x] T021 Run all tests, review exact-head six-game transcript and report
   measured W/D/L/unfinished separately from package verification.
 - [ ] T022 Collect larger paired-opening/human-game evidence and actual
   target-device GUI tests; no Elo or invincibility claim.
@@ -57,10 +57,24 @@ the exact new candidate; previous pre-RC run 48244876920 is retained.
 - [x] T023 Define immediate-win and one-reply defense witness semantics.
 - [x] T024 Implement offline extraction, provenance checks and eight Python tests.
 - [x] T025 Run analyzer after validated matchup in existing hosted job.
-- [ ] T026 Verify tests and exact-head regression-candidates.json artifact.
-- [ ] T027 Review actual witnesses and promote individually reviewed cases
+- [x] T026 Verify tests and exact-head regression-candidates.json artifact.
+- [x] T027 Review actual witnesses and promote individually reviewed cases
   into a future Rust Expert III regression suite; no strength claim or
   automatic engine tuning.
 
 T023–T025 source complete; no executed matchup result yet. Preserve earlier
 exact-SHA CI evidence. T011/T012/T015/T016/T021/T022 remain open.
+
+### Real-game witness regression addendum
+
+T021/T026 verified on `36ec72db0b32f3df6b059d6fb7d32781e9d1cc52`: six-game transcript, eight analyzer
+tests and artifact bytes/digests. T027 reviewed a real Free-rule loss
+and added four Rust regression tests plus exact 53-ply fixture; source
+complete only. See [evidence](../../docs/V14-38-RULES-RESOURCE.md#real-game-tactical-regression--2026-12-09).
+- [ ] T028 Execute new Rust witness regressions and strict gates on exact
+  new candidate, repair any failure, and review proof result.
+- [ ] T029 Analyze earlier root alternatives before claiming avoidable
+  loss or changing search policy; larger tournament remains pending.
+T015/T016 remain open on the current candidate; previously verified
+portable artifacts are exact to their respective older SHAs. No GUI/8 GiB
+acceptance, versioned RC or release authorization.

@@ -97,3 +97,14 @@ the existing matchup artifact after replay; never overwrite input or
 existing analysis. Historical evidence may be analyzed with its explicit
 source SHA and matching validation report. CI requires current-source
 and lock agreement. No new dependencies, engine tuning, or game-data writes.
+
+## Real-game witness regression requirement
+
+After validating the archived matchup artifact, preserve the exact legal
+53-ply Free loss as a Rust test fixture with source/run/artifact identity.
+Verify the five-ply forcing refutation of historical move 99 with exhaustive
+legal immediate-win/defense enumeration, check engine defense selection
+under a one-node budget, exercise eight symmetries and both colors, and
+verify positive bounded proof search and score/board rollback. A positive
+refutation is not evidence that a safe root alternative exists. Do not
+adjust engine behavior or claim additional games from transformed fixtures.

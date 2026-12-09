@@ -61,3 +61,14 @@ the existing matchup artifact after replay; never overwrite input or
 existing analysis. Historical evidence may be analyzed with its explicit
 source SHA and matching validation report. CI requires current-source
 and lock agreement. No new dependencies, engine tuning, or game-data writes.
+
+## Real-game regression
+
+Download and verify the matchup artifact SHA-256, match transcript and
+summary digests, locate the last forced defense and reconstruct the preceding
+VCF chain. Store the exact prefix/full transcript in a test-only fixture.
+Use direct win/legal_for as an exhaustive geometric oracle and compare the
+production threat and reply sets; test legal fallback and a bounded proof
+with rollback. Test all eight symmetries and color reversal under Free.
+Run strict workspace all-target tests in existing CI. Do not change engine
+policy before validating the regression and investigating root alternatives.

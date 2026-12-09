@@ -394,3 +394,43 @@ the existing matchup artifact after replay; never overwrite input or
 existing analysis. Historical evidence may be analyzed with its explicit
 source SHA and matching validation report. CI requires current-source
 and lock agreement. No new dependencies, engine tuning, or game-data writes.
+
+### Real-game tactical regression — 2026-12-09
+
+Pre-RC runs [48244876920](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48244876920)
+at 9ec49f7 and [48245665559](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48245665559)
+at 6d5dfb6 both passed all required hosted and independent package-byte
+verification jobs. The latter also passed the six-game matchup.
+At source `36ec72db0b32f3df6b059d6fb7d32781e9d1cc52`, matchup job
+[148112595902](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48246875457/job/148112595902)
+passed four Rust runner, four Python validator and eight Python analyzer
+tests, plus transcript replay and analysis. Hosted aggregate for that SHA
+was still pending at this review.
+
+Artifact [16257073651](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48246875457/artifacts/16257073651)
+was downloaded; local SHA-256 matched the GitHub archive digest
+`001a26645c6beb8f8235113ca21725b08eaaa703d1ddb39a7d5c00ef34e5f769`.
+The games.jsonl SHA-256 matched both reports:
+`3e2d796a607c2ec026dd85245e6e084d987d4516883a42348f210f9902deb4a9`.
+Summary SHA-256 also matched the analyzer report
+(`af8ead8a4cedacc789241a0e83ceebb329b140aa84766b2167db9aed76100596`).
+Expert won 5/6, lost Free as O, no draws/unfinished. Of 75 Expert
+turns, 13 achieved 10–13 main plies (3 at depth 13). These are six fixed
+paired-color games with unequal node budgets, not a general win rate.
+Analyzer recorded one no-one-ply-defense witness at ply 52; no missed
+immediate-win or avoidable-immediate-loss witness.
+
+Review the earlier history using independent Free-rule five-cell window
+enumeration. After Expert O plays 99 at ply 48, X plays 66 at 49,
+forcing O to 36 at 50 (single immediate winning square, no counterwin).
+X plays 52 at 51, creating distinct winning squares 38 and 108; no
+one-ply defense or counterwin exists. This establishes a five-ply VCF
+refutation of historical move 99, not that the root had a safe alternative.
+Archive the exact legal 53-ply game as a test fixture; exercise complete
+replay, rule-based exhaustive defense enumeration versus production
+winning_moves/forced_replies, unique-defense behavior and legal fallback
+across eight board symmetries and two color assignments (16 variants).
+Add a bounded positive VCF proof and board/score rollback regression.
+Rust tests are newly authored and not yet executed on their own SHA.
+No new engine policy, search budget, dependencies, automatic UI ratings,
+persistent game data, CPU quota, version bump, new PR or release.

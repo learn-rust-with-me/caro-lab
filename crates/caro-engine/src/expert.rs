@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 
 mod proof;
 
+#[cfg(test)]
+mod matchup_regression;
+
 const WIN_SCORE: i64 = 10_000_000;
 const MATE: i64 = 50_000_000;
 const INF: i64 = 100_000_000;
