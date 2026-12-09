@@ -3646,6 +3646,7 @@ dependencies = [
 name = "seaf-coding-agent"
 version = "0.6.0"
 dependencies = [
+ "reqwest",
  "ring",
  "seaf-ai-provider",
  "serde",
