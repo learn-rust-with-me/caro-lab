@@ -59,3 +59,8 @@ variable substituted by equality elimination, and reserved identifier
 prefix. Repair simplification, derive the induction fact before
 equality elimination, and rename the binder. All theorem propositions,
 axiom gates and fixture counts are preserved. Exact repaired CI pending.
+
+Second Lean attempt 48282274373 at 1f608bd reached the strict
+unused-simp-argument check: Nat.succ_eq_add_one was redundant in
+scan_reaches. Remove only that argument, retaining warningAsError,
+all theorem statements and every CI gate. Exact repaired CI pending.

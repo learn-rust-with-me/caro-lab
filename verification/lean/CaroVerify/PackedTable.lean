@@ -172,7 +172,7 @@ theorem scan_reaches (key : Nat) (pre suffix : List Slot) (e : Payload)
     obtain ⟨k,v,he,hk⟩ := h s (by simp)
     subst s
     have ht := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
-    simp [scan, hk, ht, Nat.succ_eq_add_one]
+    simp [scan, hk, ht]
 
 def rotateSlots (key : Nat) (slots : List Slot) : List Slot :=
   let start := key % slots.length
