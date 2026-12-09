@@ -183,8 +183,11 @@ where
         let mut summary = Summary::default();
         for (i, case) in cases.iter().enumerate() {
             let index = offset + i;
-            let observation = self.evaluator.evaluate(self.champion, candidate, case, index)?;
-            self.memory.record(stage, index, candidate, case, &observation)?;
+            let observation = self
+                .evaluator
+                .evaluate(self.champion, candidate, case, index)?;
+            self.memory
+                .record(stage, index, candidate, case, &observation)?;
             summary.record(observation.outcomes[0], observation.outcomes[1]);
         }
         Ok(summary)
@@ -210,7 +213,11 @@ where
 {
     let candidates = generator.generate(plan.champion)?;
     validate(adapter, &plan, &candidates)?;
-    let mut runner = Runner::<A, E, M> { evaluator, memory, champion: plan.champion };
+    let mut runner = Runner::<A, E, M> {
+        evaluator,
+        memory,
+        champion: plan.champion,
+    };
     let mut training = Vec::with_capacity(candidates.len());
     let mut selected: Option<(A::Candidate, Summary)> = None;
     for candidate in candidates {
@@ -225,14 +232,27 @@ where
                 selected = Some((candidate.clone(), s));
             }
         }
-        training.push(Training { candidate, screen_pass, summary });
+        training.push(Training {
+            candidate,
+            screen_pass,
+            summary,
+        });
     }
     let holdout = if let Some((candidate, _)) = selected {
-        let summary = runner.evaluate(Stage::Holdout, &candidate, plan.holdout, plan.training.len())?;
-        let regression_pass = runner.evaluator.screen(plan.champion)?
-            && runner.evaluator.screen(&candidate)?;
+        let summary = runner.evaluate(
+            Stage::Holdout,
+            &candidate,
+            plan.holdout,
+            plan.training.len(),
+        )?;
+        let regression_pass =
+            runner.evaluator.screen(plan.champion)? && runner.evaluator.screen(&candidate)?;
         let blockers = policy.review(summary, plan.holdout.len() as u32, regression_pass);
-        Some(Holdout { candidate, summary, blockers })
+        Some(Holdout {
+            candidate,
+            summary,
+            blockers,
+        })
     } else {
         None
     };
@@ -251,36 +271,77 @@ mod tests {
         type Case = u8;
         type CaseKey = u8;
         type Evidence = ();
-        fn candidate_valid(&self, c: &u8) -> bool { *c <= 3 }
-        fn case_key(&self, case: &u8) -> u8 { *case }
+        fn candidate_valid(&self, c: &u8) -> bool {
+            *c <= 3
+        }
+        fn case_key(&self, case: &u8) -> u8 {
+            *case
+        }
     }
 
     struct Generator(Vec<u8>);
     impl CandidateGenerator<Adapter> for Generator {
-        fn generate(&self, _: &u8) -> Result<Vec<u8>, String> { Ok(self.0.clone()) }
+        fn generate(&self, _: &u8) -> Result<Vec<u8>, String> {
+            Ok(self.0.clone())
+        }
     }
 
-    struct Eval { calls: usize, fail_at: Option<usize> }
+    struct Eval {
+        calls: usize,
+        fail_at: Option<usize>,
+    }
     impl Evaluator<Adapter> for Eval {
-        fn screen(&mut self, _: &u8) -> Result<bool, String> { Ok(true) }
-        fn evaluate(&mut self, _: &u8, candidate: &u8, _: &u8, _: usize)
-            -> Result<PairObservation<()>, String> {
+        fn screen(&mut self, _: &u8) -> Result<bool, String> {
+            Ok(true)
+        }
+        fn evaluate(
+            &mut self,
+            _: &u8,
+            candidate: &u8,
+            _: &u8,
+            _: usize,
+        ) -> Result<PairObservation<()>, String> {
             self.calls += 1;
-            if self.fail_at == Some(self.calls) { return Err("incomplete evaluation".into()); }
-            let outcome = if *candidate == 3 { Outcome::Draw } else { Outcome::Win };
-            Ok(PairObservation { outcomes: [outcome; 2], evidence: () })
+            if self.fail_at == Some(self.calls) {
+                return Err("incomplete evaluation".into());
+            }
+            let outcome = if *candidate == 3 {
+                Outcome::Draw
+            } else {
+                Outcome::Win
+            };
+            Ok(PairObservation {
+                outcomes: [outcome; 2],
+                evidence: (),
+            })
         }
     }
 
     #[derive(Default)]
-    struct Store { rows: Vec<(Stage, usize, u8)>, finished: bool, fail_write: bool }
+    struct Store {
+        rows: Vec<(Stage, usize, u8)>,
+        finished: bool,
+        fail_write: bool,
+    }
     impl MemoryStore<Adapter> for Store {
-        fn record(&mut self, stage: Stage, i: usize, c: &u8, _: &u8, _: &PairObservation<()>) -> Result<(), String> {
-            if self.fail_write { return Err("disk full".into()); }
+        fn record(
+            &mut self,
+            stage: Stage,
+            i: usize,
+            c: &u8,
+            _: &u8,
+            _: &PairObservation<()>,
+        ) -> Result<(), String> {
+            if self.fail_write {
+                return Err("disk full".into());
+            }
             self.rows.push((stage, i, *c));
             Ok(())
         }
-        fn finish(&mut self, _: &Report<u8>) -> Result<(), String> { self.finished = true; Ok(()) }
+        fn finish(&mut self, _: &Report<u8>) -> Result<(), String> {
+            self.finished = true;
+            Ok(())
+        }
     }
 
     struct Policy;
@@ -291,16 +352,34 @@ mod tests {
     }
 
     fn trial(
-        generator: Vec<u8>, training: &[u8], holdout: &[u8], max_trials: usize,
-        evaluator: &mut Eval, store: &mut Store,
+        generator: Vec<u8>,
+        training: &[u8],
+        holdout: &[u8],
+        max_trials: usize,
+        evaluator: &mut Eval,
+        store: &mut Store,
     ) -> Result<Report<u8>, String> {
-        run_experiment(&Adapter, &Generator(generator), evaluator, store, &Policy,
-            Plan { champion: &0, training, holdout, max_trials })
+        run_experiment(
+            &Adapter,
+            &Generator(generator),
+            evaluator,
+            store,
+            &Policy,
+            Plan {
+                champion: &0,
+                training,
+                holdout,
+                max_trials,
+            },
+        )
     }
 
     #[test]
     fn stable_selection_only_one_holdout_and_policy_blocks() {
-        let mut e = Eval { calls: 0, fail_at: None };
+        let mut e = Eval {
+            calls: 0,
+            fail_at: None,
+        };
         let mut s = Store::default();
         let report = trial(vec![2, 1], &[10, 11], &[20], 5, &mut e, &mut s).unwrap();
         assert_eq!(e.calls, 5);
@@ -312,7 +391,10 @@ mod tests {
 
     #[test]
     fn duplicate_candidates_cases_and_small_budget_reject_before_evaluation() {
-        let mut e = Eval { calls: 0, fail_at: None };
+        let mut e = Eval {
+            calls: 0,
+            fail_at: None,
+        };
         let mut s = Store::default();
         assert!(trial(vec![1, 1], &[10], &[20], 3, &mut e, &mut s).is_err());
         assert!(trial(vec![0], &[10], &[20], 2, &mut e, &mut s).is_err());
@@ -325,7 +407,10 @@ mod tests {
 
     #[test]
     fn neutral_training_never_exposes_holdout() {
-        let mut e = Eval { calls: 0, fail_at: None };
+        let mut e = Eval {
+            calls: 0,
+            fail_at: None,
+        };
         let mut s = Store::default();
         let report = trial(vec![3], &[10], &[20], 2, &mut e, &mut s).unwrap();
         assert!(report.holdout.is_none());
@@ -335,13 +420,22 @@ mod tests {
 
     #[test]
     fn evaluator_or_store_failure_prevents_finish() {
-        let mut e = Eval { calls: 0, fail_at: Some(2) };
+        let mut e = Eval {
+            calls: 0,
+            fail_at: Some(2),
+        };
         let mut s = Store::default();
         assert!(trial(vec![1], &[10], &[20], 2, &mut e, &mut s).is_err());
         assert_eq!(s.rows.len(), 1);
         assert!(!s.finished);
-        let mut e = Eval { calls: 0, fail_at: None };
-        let mut s = Store { fail_write: true, ..Store::default() };
+        let mut e = Eval {
+            calls: 0,
+            fail_at: None,
+        };
+        let mut s = Store {
+            fail_write: true,
+            ..Store::default()
+        };
         assert!(trial(vec![1], &[10], &[20], 2, &mut e, &mut s).is_err());
         assert_eq!(e.calls, 1);
         assert!(!s.finished);

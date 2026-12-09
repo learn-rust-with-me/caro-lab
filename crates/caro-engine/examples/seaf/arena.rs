@@ -1,9 +1,11 @@
 //! Caro Lab adapter. Uses the production engine's public API without changing it.
 use super::evaluation::Outcome;
 use caro_engine::diversity::{mix, Profile};
-use caro_engine::{choose_controlled, choose_profile, legal_for, win, Board, Rule, SearchControl, SearchStyle, N};
-use std::sync::atomic::AtomicBool;
+use caro_engine::{
+    choose_controlled, choose_profile, legal_for, win, Board, Rule, SearchControl, SearchStyle, N,
+};
 use std::collections::BTreeSet;
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +121,15 @@ pub fn play(
     level: u8,
     seed: u64,
 ) -> Result<Game, String> {
-    play_until(opening, champion, challenger, candidate_side, level, seed, None)
+    play_until(
+        opening,
+        champion,
+        challenger,
+        candidate_side,
+        level,
+        seed,
+        None,
+    )
 }
 
 pub fn play_until(
@@ -132,7 +142,9 @@ pub fn play_until(
     deadline: Option<Instant>,
 ) -> Result<Game, String> {
     super::limits::check(deadline)?;
-    if !champion.valid() || !challenger.valid() || !(1..=2).contains(&candidate_side)
+    if !champion.valid()
+        || !challenger.valid()
+        || !(1..=2).contains(&candidate_side)
         || !(1..=3).contains(&level)
     {
         return Err("invalid arena configuration".into());
@@ -150,11 +162,18 @@ pub fn play_until(
     }
     let mut winner = 0;
     let cancel = AtomicBool::new(false);
-    let control = SearchControl { cancel: &cancel, deadline };
+    let control = SearchControl {
+        cancel: &cancel,
+        deadline,
+    };
     while moves.len() < N * N {
         super::limits::check(deadline)?;
         let side = (moves.len() % 2 + 1) as u8;
-        let weights = if side == candidate_side { challenger } else { champion };
+        let weights = if side == candidate_side {
+            challenger
+        } else {
+            champion
+        };
         // Both versions have the same search level and tie-breaking seed for
         // the same ply. No wall-clock race influences move selection.
         let p = choose_controlled(
@@ -163,13 +182,17 @@ pub fn play_until(
             level,
             Rule::Free,
             false,
-            SearchStyle { profile: weights.profile(), seed: mix(seed ^ moves.len() as u64) },
+            SearchStyle {
+                profile: weights.profile(),
+                seed: mix(seed ^ moves.len() as u64),
+            },
             Some(&control),
         );
         // A search can return its best-so-far move after cancellation. Never
         // score that move or the partial game as if the normal search completed.
         super::limits::check(deadline)?;
-        let p = p.ok_or_else(|| "engine returned no move on a non-full free-rule board".to_owned())?;
+        let p =
+            p.ok_or_else(|| "engine returned no move on a non-full free-rule board".to_owned())?;
         if !legal_for(&board, p, side, Rule::Free, false) {
             return Err(format!("illegal move at ply {}", moves.len() + 1));
         }
@@ -204,15 +227,7 @@ pub fn tactical_pass(weights: Weights, level: u8) -> bool {
             board[row + x] = stone;
         }
         board[row + 2] = 3 - stone;
-        let selected = choose_profile(
-            board,
-            side,
-            level,
-            Rule::Free,
-            false,
-            weights.profile(),
-            0,
-        );
+        let selected = choose_profile(board, side, level, Rule::Free, false, weights.profile(), 0);
         if selected != Some(row + 7) {
             return false;
         }
@@ -228,7 +243,14 @@ mod tests {
     fn opening_pool_is_repeatable_and_symmetry_disjoint() {
         let a = openings(42, 192).unwrap();
         assert_eq!(a, openings(42, 192).unwrap());
-        assert_eq!(a.iter().copied().map(canonical).collect::<BTreeSet<_>>().len(), 192);
+        assert_eq!(
+            a.iter()
+                .copied()
+                .map(canonical)
+                .collect::<BTreeSet<_>>()
+                .len(),
+            192
+        );
         for opening in a {
             let mut board = [0; N * N];
             for (i, p) in opening.into_iter().enumerate() {
@@ -250,13 +272,19 @@ mod tests {
 
     #[test]
     fn expired_deadline_discards_game() {
-        let w = Weights { attack: 100, defense: 100 };
+        let w = Weights {
+            attack: 100,
+            defense: 100,
+        };
         assert!(play_until([112, 113, 127, 128], w, w, 1, 1, 5, Some(Instant::now())).is_err());
     }
 
     #[test]
     fn bounded_candidates_at_edges() {
-        let base = Weights { attack: 50, defense: 200 };
+        let base = Weights {
+            attack: 50,
+            defense: 200,
+        };
         let variants = base.variants();
         assert_eq!(variants.len(), 2);
         assert!(variants.iter().all(|v| v.valid() && *v != base));
@@ -264,18 +292,30 @@ mod tests {
 
     #[test]
     fn existing_engine_passes_basic_tactical_gate() {
-        assert!(tactical_pass(Weights { attack: 100, defense: 100 }, 3));
+        assert!(tactical_pass(
+            Weights {
+                attack: 100,
+                defense: 100
+            },
+            3
+        ));
     }
 
     #[test]
     fn invalid_opening_is_rejected() {
-        let w = Weights { attack: 100, defense: 100 };
+        let w = Weights {
+            attack: 100,
+            defense: 100,
+        };
         assert!(play([0, 0, 1, 2], w, w, 1, 1, 0).is_err());
     }
 
     #[test]
     fn real_level_one_pair_completes_and_records_legal_moves() {
-        let w = Weights { attack: 100, defense: 100 };
+        let w = Weights {
+            attack: 100,
+            defense: 100,
+        };
         let opening = openings(5, 1).unwrap()[0];
         let a = play(opening, w, w, 1, 1, 5).unwrap();
         let b = play(opening, w, w, 2, 1, 5).unwrap();

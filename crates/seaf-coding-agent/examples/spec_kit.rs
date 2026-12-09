@@ -3,18 +3,31 @@ use seaf_ai_provider::Budget;
 #[path = "support/provider_config.rs"]
 mod provider_config;
 use provider_config::configure;
-use seaf_coding_agent::{fixture, spec::{self, PlanBundle, Preparation, Verdict}, spec_fixture, Options, Snapshot};
-use std::{fs::{self, File, OpenOptions}, io::{Read, Write}, path::Path};
+use seaf_coding_agent::{
+    fixture,
+    spec::{self, PlanBundle, Preparation, Verdict},
+    spec_fixture, Options, Snapshot,
+};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::Path,
+};
 
 fn read_plan(path: &Path) -> Result<PlanBundle, Box<dyn std::error::Error>> {
     let file = File::open(path)?;
-    if !file.metadata()?.is_file() { return Err("plan must be a regular file".into()); }
+    if !file.metadata()?.is_file() {
+        return Err("plan must be a regular file".into());
+    }
     let mut text = String::new();
     file.take(32_769).read_to_string(&mut text)?;
     Ok(PlanBundle::from_json(&text)?)
 }
 fn write_new(root: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(root.join(name))?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(root.join(name))?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
 }
@@ -35,11 +48,17 @@ fn export(plan: &PlanBundle, digest: &str, out: &Path) -> Result<(), Box<dyn std
 fn print_plan(preparation: Preparation) -> Result<(), Box<dyn std::error::Error>> {
     match preparation {
         Preparation::ClarificationRequired(q) => {
-            eprintln!("Clarification required: {}", serde_json::to_string_pretty(&q)?);
+            eprintln!(
+                "Clarification required: {}",
+                serde_json::to_string_pretty(&q)?
+            );
             std::process::exit(2);
         }
         Preparation::Ready(plan) => {
-            eprintln!("Review plan before confirmation; canonical SHA-256: {}", plan.digest()?);
+            eprintln!(
+                "Review plan before confirmation; canonical SHA-256: {}",
+                plan.digest()?
+            );
             println!("{}", serde_json::to_string(&plan)?);
             Ok(())
         }
@@ -48,12 +67,16 @@ fn print_plan(preparation: Preparation) -> Result<(), Box<dyn std::error::Error>
 fn print_implementation(report: spec::Implementation) -> Result<(), Box<dyn std::error::Error>> {
     let revise = matches!(report.verdict, Verdict::Revise);
     println!("{}", serde_json::to_string_pretty(&report)?);
-    if revise { std::process::exit(2); }
+    if revise {
+        std::process::exit(2);
+    }
     Ok(())
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
     match (args.first().map(String::as_str), args.len()) {
         (Some("demo-plan"), 1) => print_plan(rt.block_on(spec::prepare(&spec_fixture::router(),
             &mut Budget::new(4, 100_000, 0), &fixture::snapshot(), fixture::OBJECTIVE, Options::default()))?),

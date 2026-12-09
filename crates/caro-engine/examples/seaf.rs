@@ -1,17 +1,17 @@
 //! SEAF v0.4.0: an offline, bounded Champion–Challenger improvement experiment.
 //! No shell execution, network access, production configuration writes or auto-deploy.
-#[path = "seaf/arena.rs"]
-mod arena;
-#[path = "seaf/evaluation.rs"]
-mod evaluation;
-#[path = "seaf/audit.rs"]
-mod audit;
-#[path = "seaf/registry.rs"]
-mod registry;
-#[path = "seaf/limits.rs"]
-mod limits;
 #[path = "seaf/adapter.rs"]
 mod adapter;
+#[path = "seaf/arena.rs"]
+mod arena;
+#[path = "seaf/audit.rs"]
+mod audit;
+#[path = "seaf/evaluation.rs"]
+mod evaluation;
+#[path = "seaf/limits.rs"]
+mod limits;
+#[path = "seaf/registry.rs"]
+mod registry;
 
 use arena::{Game, Opening, Weights};
 use evaluation::Summary;
@@ -40,7 +40,9 @@ impl Config {
             return Err("usage: seaf RUN_DIR SOURCE_SHA SEED LEVEL TRAIN_PAIRS HOLDOUT_PAIRS [ATTACK DEFENSE]".into());
         }
         let number = |i: usize| {
-            args[i].parse::<u64>().map_err(|_| format!("invalid numeric argument {}", i + 1))
+            args[i]
+                .parse::<u64>()
+                .map_err(|_| format!("invalid numeric argument {}", i + 1))
         };
         let source_revision = args[1].clone();
         if source_revision.len() != 40 || !source_revision.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -49,8 +51,7 @@ impl Config {
         let level = number(3)?;
         let train = number(4)?;
         let holdout = number(5)?;
-        if !(1..=3).contains(&level) || !(1..=64).contains(&train)
-            || !(1..=128).contains(&holdout)
+        if !(1..=3).contains(&level) || !(1..=64).contains(&train) || !(1..=128).contains(&holdout)
         {
             return Err("bounds: LEVEL 1..3, TRAIN_PAIRS 1..64, HOLDOUT_PAIRS 1..128".into());
         }
@@ -62,9 +63,15 @@ impl Config {
             Ok(value as i64)
         };
         let champion = if args.len() == 8 {
-            Weights { attack: weight(6)?, defense: weight(7)? }
+            Weights {
+                attack: weight(6)?,
+                defense: weight(7)?,
+            }
         } else {
-            Weights { attack: 100, defense: 100 }
+            Weights {
+                attack: 100,
+                defense: 100,
+            }
         };
         Ok(Self {
             out: PathBuf::from(&args[0]),
@@ -131,13 +138,19 @@ fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
     run_until(config, None)
 }
 
-fn run_until(config: &Config, deadline: Option<Instant>) -> Result<Value, Box<dyn std::error::Error>> {
+fn run_until(
+    config: &Config,
+    deadline: Option<Instant>,
+) -> Result<Value, Box<dyn std::error::Error>> {
     limits::check(deadline)?;
     let pool = arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?;
     let (training, holdout) = pool.split_at(config.train_pairs);
     // Refuse to overwrite or resume an existing run, even after a crash.
     fs::create_dir(&config.out)?;
-    create_json(&config.out.join("manifest.json"), &manifest(config, training, holdout))?;
+    create_json(
+        &config.out.join("manifest.json"),
+        &manifest(config, training, holdout),
+    )?;
     adapter::run(config, training, holdout, deadline)
 }
 
@@ -175,8 +188,17 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn args() -> Vec<String> {
-        ["run", "0123456789012345678901234567890123456789", "42", "1", "1", "1"]
-            .into_iter().map(str::to_owned).collect()
+        [
+            "run",
+            "0123456789012345678901234567890123456789",
+            "42",
+            "1",
+            "1",
+            "1",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
     }
 
     #[test]
@@ -192,11 +214,18 @@ mod tests {
 
     #[test]
     fn evidence_cannot_overwrite_existing_file() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("seaf-evidence-{}-{nonce}.json", std::process::id()));
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("seaf-evidence-{}-{nonce}.json", std::process::id()));
         create_json(&path, &json!({"first": true})).unwrap();
         assert!(create_json(&path, &json!({"first": false})).is_err());
-        assert_eq!(serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(), json!({"first": true}));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
+            json!({"first": true})
+        );
         fs::remove_file(path).unwrap();
     }
 }

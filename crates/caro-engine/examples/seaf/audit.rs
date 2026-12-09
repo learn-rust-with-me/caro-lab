@@ -1,6 +1,8 @@
 //! Verify evidence by replaying legal moves and reconstructing selection and scores.
 //! This is consistency validation, not cryptographic provenance or a rerun of the search.
-use super::{arena, evaluation, manifest, summary, weights, Config, Opening, Summary, Value, Weights};
+use super::{
+    arena, evaluation, manifest, summary, weights, Config, Opening, Summary, Value, Weights,
+};
 use caro_engine::{legal_for, win, Board, Rule, N};
 use serde_json::json;
 use std::fs::File;
@@ -29,9 +31,7 @@ pub fn read_json(path: &Path) -> Result<Value, String> {
 }
 
 fn replay(g: &Value, opening: Opening, side: u8) -> Result<evaluation::Outcome, String> {
-    if g["candidate_side"].as_u64() != Some(u64::from(side))
-        || g["elapsed_ms"].as_u64().is_none()
-    {
+    if g["candidate_side"].as_u64() != Some(u64::from(side)) || g["elapsed_ms"].as_u64().is_none() {
         return Err("invalid candidate side or timing".into());
     }
     let moves = g["moves"].as_array().ok_or("missing move array")?;
@@ -41,10 +41,13 @@ fn replay(g: &Value, opening: Opening, side: u8) -> Result<evaluation::Outcome, 
     let mut board: Board = [0; N * N];
     let mut winner = 0;
     for (i, value) in moves.iter().enumerate() {
-        let p = value.as_u64().filter(|p| *p < (N * N) as u64)
+        let p = value
+            .as_u64()
+            .filter(|p| *p < (N * N) as u64)
             .ok_or("invalid move index")? as usize;
         let turn = (i % 2 + 1) as u8;
-        if winner != 0 || (i < opening.len() && p != opening[i])
+        if winner != 0
+            || (i < opening.len() && p != opening[i])
             || !legal_for(&board, p, turn, Rule::Free, false)
         {
             return Err(format!("invalid replay at ply {}", i + 1));
@@ -89,8 +92,10 @@ impl Reader<'_> {
             let line = self.lines.next().ok_or("missing completed pair")?;
             let pair: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
             let seed = caro_engine::diversity::mix(self.config.seed ^ index as u64);
-            if pair["stage"] != json!(stage) || pair["opening_index"] != json!(index)
-                || pair["opening"] != json!(opening) || pair["seed"] != json!(seed)
+            if pair["stage"] != json!(stage)
+                || pair["opening_index"] != json!(index)
+                || pair["opening"] != json!(opening)
+                || pair["seed"] != json!(seed)
                 || pair["challenger"] != weights(candidate)
             {
                 return Err(format!("unexpected pair identity: {stage}/{index}"));
@@ -99,7 +104,10 @@ impl Reader<'_> {
             if games.len() != 2 {
                 return Err("expected exactly two color-swapped games".into());
             }
-            result.record(replay(&games[0], opening, 1)?, replay(&games[1], opening, 2)?);
+            result.record(
+                replay(&games[0], opening, 1)?,
+                replay(&games[1], opening, 2)?,
+            );
         }
         Ok(result)
     }
@@ -115,7 +123,10 @@ pub fn verify(config: &Config) -> Result<Value, String> {
     if !raw.is_empty() && !raw.ends_with('\n') {
         return Err("unterminated pair journal".into());
     }
-    let mut reader = Reader { config, lines: raw.lines() };
+    let mut reader = Reader {
+        config,
+        lines: raw.lines(),
+    };
     let mut candidates = Vec::new();
     let mut selected: Option<(Weights, Summary)> = None;
     for variant in config.champion.variants() {
@@ -145,7 +156,12 @@ pub fn verify(config: &Config) -> Result<Value, String> {
         let validated = reader.evaluate("holdout", challenger, holdout, config.train_pairs)?;
         let tactical = arena::tactical_pass(config.champion, config.level)
             && arena::tactical_pass(challenger, config.level);
-        let blockers = evaluation::review_gate(validated, config.holdout_pairs as u32, config.level, tactical);
+        let blockers = evaluation::review_gate(
+            validated,
+            config.holdout_pairs as u32,
+            config.level,
+            tactical,
+        );
         expected["challenger"] = weights(challenger);
         expected["holdout"] = summary(validated);
         expected["gate_blockers"] = json!(blockers);
@@ -164,7 +180,8 @@ pub fn verify(config: &Config) -> Result<Value, String> {
         return Err("unexpected extra pair records".into());
     }
     // Round trip with the same JSON parser as the persisted report.
-    let normalized: Value = serde_json::from_str(&expected.to_string()).map_err(|e| e.to_string())?;
+    let normalized: Value =
+        serde_json::from_str(&expected.to_string()).map_err(|e| e.to_string())?;
     if read_json(&config.out.join("report.json"))? != normalized {
         return Err("report does not match independently reconstructed evidence".into());
     }

@@ -24,15 +24,21 @@ impl ApplicationAdapter for TextAdapter {
     type CaseKey = usize;
     type Evidence = [bool; 4];
 
-    fn candidate_valid(&self, _: &Method) -> bool { true }
-    fn case_key(&self, case: &Case) -> usize { case.id }
+    fn candidate_valid(&self, _: &Method) -> bool {
+        true
+    }
+    fn case_key(&self, case: &Case) -> usize {
+        case.id
+    }
 }
 
 struct Generator;
 impl CandidateGenerator<TextAdapter> for Generator {
     fn generate(&self, champion: &Method) -> Result<Vec<Method>, String> {
         Ok([Method::Trim, Method::Collapse, Method::Uppercase]
-            .into_iter().filter(|m| m != champion).collect())
+            .into_iter()
+            .filter(|m| m != champion)
+            .collect())
     }
 }
 
@@ -50,7 +56,11 @@ impl Evaluator<TextAdapter> for TextEvaluator {
         Ok(normalize(*candidate, "  Rust Tiếng Việt  ") == "Rust Tiếng Việt")
     }
     fn evaluate(
-        &mut self, champion: &Method, candidate: &Method, case: &Case, _: usize,
+        &mut self,
+        champion: &Method,
+        candidate: &Method,
+        case: &Case,
+        _: usize,
     ) -> Result<PairObservation<[bool; 4]>, String> {
         let mut outcomes = [Outcome::Draw; 2];
         let mut evidence = [false; 4];
@@ -78,14 +88,19 @@ struct Journal {
 }
 impl MemoryStore<TextAdapter> for Journal {
     fn record(
-        &mut self, stage: Stage, _: usize, _: &Method, _: &Case, observation: &PairObservation<[bool; 4]>,
+        &mut self,
+        stage: Stage,
+        _: usize,
+        _: &Method,
+        _: &Case,
+        observation: &PairObservation<[bool; 4]>,
     ) -> Result<(), String> {
         match stage {
             Stage::Training => self.training += 1,
             Stage::Holdout => self.holdout += 1,
         }
-        self.correct_candidate_outputs += usize::from(observation.evidence[1])
-            + usize::from(observation.evidence[3]);
+        self.correct_candidate_outputs +=
+            usize::from(observation.evidence[1]) + usize::from(observation.evidence[3]);
         Ok(())
     }
     fn finish(&mut self, _: &Report<Method>) -> Result<(), String> {
@@ -96,11 +111,21 @@ impl MemoryStore<TextAdapter> for Journal {
 
 struct DemoPolicy;
 impl PolicyEngine for DemoPolicy {
-    fn review(&self, summary: Summary, expected_pairs: u32, regression_pass: bool) -> Vec<&'static str> {
+    fn review(
+        &self,
+        summary: Summary,
+        expected_pairs: u32,
+        regression_pass: bool,
+    ) -> Vec<&'static str> {
         let mut blockers = Vec::new();
-        if !regression_pass { blockers.push("text_regression"); }
-        if expected_pairs < 32 || summary.pairs != expected_pairs || summary.score() < 0.55
-            || summary.sign_tail() > 0.05 {
+        if !regression_pass {
+            blockers.push("text_regression");
+        }
+        if expected_pairs < 32
+            || summary.pairs != expected_pairs
+            || summary.score() < 0.55
+            || summary.sign_tail() > 0.05
+        {
             blockers.push("insufficient_text_evidence");
         }
         blockers
@@ -108,13 +133,21 @@ impl PolicyEngine for DemoPolicy {
 }
 
 fn fixtures(start: usize, count: usize) -> Vec<Case> {
-    (start..start + count).map(|id| Case {
-        id,
-        inputs: [
-            (format!("  Rust\t Tiếng  Việt {id} "), format!("Rust Tiếng Việt {id}")),
-            (format!(" PDF\n document   {id} "), format!("PDF document {id}")),
-        ],
-    }).collect()
+    (start..start + count)
+        .map(|id| Case {
+            id,
+            inputs: [
+                (
+                    format!("  Rust\t Tiếng  Việt {id} "),
+                    format!("Rust Tiếng Việt {id}"),
+                ),
+                (
+                    format!(" PDF\n document   {id} "),
+                    format!("PDF document {id}"),
+                ),
+            ],
+        })
+        .collect()
 }
 
 fn experiment() -> Result<(Report<Method>, Journal), String> {
@@ -122,8 +155,17 @@ fn experiment() -> Result<(Report<Method>, Journal), String> {
     let holdout = fixtures(100, 32);
     let mut journal = Journal::default();
     let report = run_experiment(
-        &TextAdapter, &Generator, &mut TextEvaluator, &mut journal, &DemoPolicy,
-        Plan { champion: &Method::Trim, training: &training, holdout: &holdout, max_trials: 40 },
+        &TextAdapter,
+        &Generator,
+        &mut TextEvaluator,
+        &mut journal,
+        &DemoPolicy,
+        Plan {
+            champion: &Method::Trim,
+            training: &training,
+            holdout: &holdout,
+            max_trials: 40,
+        },
     )?;
     Ok((report, journal))
 }
@@ -131,9 +173,13 @@ fn experiment() -> Result<(Report<Method>, Journal), String> {
 fn main() -> Result<(), String> {
     let (report, journal) = experiment()?;
     println!("synthetic demo: {report:?}");
-    println!("training pairs: {}; holdout pairs: {}; correct outputs: {}; review eligible: {}",
-        journal.training, journal.holdout, journal.correct_candidate_outputs,
-        report.eligible_for_human_review());
+    println!(
+        "training pairs: {}; holdout pairs: {}; correct outputs: {}; review eligible: {}",
+        journal.training,
+        journal.holdout,
+        journal.correct_candidate_outputs,
+        report.eligible_for_human_review()
+    );
     println!("No production changes. Synthetic fixtures only.");
     Ok(())
 }
@@ -153,6 +199,13 @@ mod tests {
         assert_eq!(journal.holdout, 32);
         assert_eq!(journal.correct_candidate_outputs, 72);
         assert!(journal.finished);
-        assert!(!report.training.iter().find(|t| t.candidate == Method::Uppercase).unwrap().screen_pass);
+        assert!(
+            !report
+                .training
+                .iter()
+                .find(|t| t.candidate == Method::Uppercase)
+                .unwrap()
+                .screen_pass
+        );
     }
 }

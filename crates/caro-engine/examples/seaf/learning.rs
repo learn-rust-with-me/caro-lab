@@ -63,7 +63,10 @@ pub(super) fn run_session(root: &Path, args: &[String]) -> Result<Value, String>
     let (generation, champion) = state.current();
     let first = prepare(root, &state, &args[..4])?;
     let budget = Budget::parse(&args[4..])?;
-    let last_seed = first.seed.checked_add((budget.rounds - 1) as u64).ok_or("seed schedule overflow")?;
+    let last_seed = first
+        .seed
+        .checked_add((budget.rounds - 1) as u64)
+        .ok_or("seed schedule overflow")?;
     let deadline = Instant::now() + Duration::from_secs(budget.seconds);
     let initial_history = reservations(root, &state)?;
     let mut failures = no_gain(&initial_history, generation, first.level)?;
@@ -85,8 +88,11 @@ pub(super) fn run_session(root: &Path, args: &[String]) -> Result<Value, String>
         "patience": budget.patience, "prior_no_training_improvements": historical_failures,
         "promotion_mode": "human_review_only"
     })).map_err(|e| e.to_string())?;
-    let mut events = OpenOptions::new().write(true).create_new(true)
-        .open(session.join("events.jsonl")).map_err(|e| e.to_string())?;
+    let mut events = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(session.join("events.jsonl"))
+        .map_err(|e| e.to_string())?;
     let mut charged = 0;
     let mut attempts = 0;
     let mut completed = 0;
@@ -112,8 +118,11 @@ pub(super) fn run_session(root: &Path, args: &[String]) -> Result<Value, String>
         attempts += 1;
         let history = reservations(root, &state)?;
         if let Some(blocker) = new_run_blocker(&config, generation, &history)? {
-            append_pair(&mut events, &json!({"seed": seed, "event": "skipped", "reason": blocker}))
-                .map_err(|e| e.to_string())?;
+            append_pair(
+                &mut events,
+                &json!({"seed": seed, "event": "skipped", "reason": blocker}),
+            )
+            .map_err(|e| e.to_string())?;
             if blocker == "seed_already_reserved" || blocker == "opening_pool_overlap" {
                 continue;
             }
@@ -123,14 +132,20 @@ pub(super) fn run_session(root: &Path, args: &[String]) -> Result<Value, String>
         // Charge the worst case before running; a partial experiment cannot
         // cause a later round to exceed the declared game budget.
         charged += cost;
-        append_pair(&mut events, &json!({"seed": seed, "event": "started", "charged_games": cost}))
-            .map_err(|e| e.to_string())?;
+        append_pair(
+            &mut events,
+            &json!({"seed": seed, "event": "started", "charged_games": cost}),
+        )
+        .map_err(|e| e.to_string())?;
         match run_prepared(root, &state, &config, Some(deadline)) {
             Ok(result) => {
                 completed += 1;
                 let report = &result["report"];
-                append_pair(&mut events, &json!({"seed": seed, "event": "verified", "report": report}))
-                    .map_err(|e| e.to_string())?;
+                append_pair(
+                    &mut events,
+                    &json!({"seed": seed, "event": "verified", "report": report}),
+                )
+                .map_err(|e| e.to_string())?;
                 if report["decision"] == "eligible_for_human_review" {
                     proposal = Some(seed);
                     reason = "candidate_awaiting_human_review".into();
@@ -141,7 +156,8 @@ pub(super) fn run_session(root: &Path, args: &[String]) -> Result<Value, String>
                         "level3_holdout_rejected_stop"
                     } else {
                         "screening_candidate_found_not_eligible"
-                    }.into();
+                    }
+                    .into();
                     break;
                 }
                 failures += 1;
@@ -151,8 +167,11 @@ pub(super) fn run_session(root: &Path, args: &[String]) -> Result<Value, String>
                 }
             }
             Err(error) => {
-                append_pair(&mut events, &json!({"seed": seed, "event": "failed_or_incomplete", "error": error}))
-                    .map_err(|e| e.to_string())?;
+                append_pair(
+                    &mut events,
+                    &json!({"seed": seed, "event": "failed_or_incomplete", "error": error}),
+                )
+                .map_err(|e| e.to_string())?;
                 reason = format!("experiment_interrupted_or_invalid: {error}");
                 break;
             }
@@ -179,8 +198,13 @@ mod tests {
         assert!(Budget::parse(&["17", "4096", "86400", "16"].map(str::to_owned)).is_err());
         assert!(Budget::parse(&["1", "0", "1", "1"].map(str::to_owned)).is_err());
         let config = Config {
-            out: PathBuf::from("unused"), source_revision: "unused".into(), seed: 1,
-            level: 3, train_pairs: 8, holdout_pairs: 32, champion: BASE,
+            out: PathBuf::from("unused"),
+            source_revision: "unused".into(),
+            seed: 1,
+            level: 3,
+            train_pairs: 8,
+            holdout_pairs: 32,
+            champion: BASE,
         };
         assert_eq!(game_cost(&config), 128);
     }
@@ -189,11 +213,21 @@ mod tests {
     fn insufficient_budget_stops_without_reserving_a_game() {
         let root = super::super::tests::TestDir::new();
         init(&root.0, super::super::tests::SHA).unwrap();
-        let report = run_session(&root.0, &["42", "1", "1", "2", "2", "1", "60", "2"].map(str::to_owned)).unwrap();
+        let report = run_session(
+            &root.0,
+            &["42", "1", "1", "2", "2", "1", "60", "2"].map(str::to_owned),
+        )
+        .unwrap();
         assert_eq!(report["stop_reason"], "game_budget_exhausted");
         assert_eq!(report["attempts"], 0);
         assert_eq!(report["charged_worst_case_games"], 0);
-        assert!(reservations(&root.0, &load(&root.0).unwrap()).unwrap().is_empty());
-        assert!(run_session(&root.0, &["42", "1", "1", "2", "2", "1", "60", "2"].map(str::to_owned)).is_err());
+        assert!(reservations(&root.0, &load(&root.0).unwrap())
+            .unwrap()
+            .is_empty());
+        assert!(run_session(
+            &root.0,
+            &["42", "1", "1", "2", "2", "1", "60", "2"].map(str::to_owned)
+        )
+        .is_err());
     }
 }

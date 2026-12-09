@@ -93,10 +93,11 @@ pub fn sample() -> Option<Memory> {
     None
 }
 
-
 /// Enabled only for a bounded learning session. No hard OS-level quota.
 pub fn check(deadline: Option<Instant>) -> Result<(), String> {
-    let Some(deadline) = deadline else { return Ok(()); };
+    let Some(deadline) = deadline else {
+        return Ok(());
+    };
     if Instant::now() >= deadline {
         return Err("learning_time_budget_exhausted".into());
     }
@@ -113,7 +114,15 @@ mod tests {
     fn deadline_and_memory_thresholds() {
         assert!(check(None).is_ok());
         assert!(check(Some(Instant::now())).is_err());
-        assert!(Memory { rss: PROCESS_LIMIT, available: AVAILABLE_RESERVE }.pressured());
-        assert!(Memory { rss: 0, available: AVAILABLE_RESERVE - 1 }.pressured());
+        assert!(Memory {
+            rss: PROCESS_LIMIT,
+            available: AVAILABLE_RESERVE
+        }
+        .pressured());
+        assert!(Memory {
+            rss: 0,
+            available: AVAILABLE_RESERVE - 1
+        }
+        .pressured());
     }
 }

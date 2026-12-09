@@ -1,8 +1,13 @@
 //! Linux-only local rootless Podman executor. All candidate commands are
 //! constant host-owned scripts, never strings selected by the model.
 use super::{Config, Error, Result, Step, StepResult};
-use std::{fs::{self, File}, path::Path, process::{Command, ExitStatus, Stdio},
-    thread, time::{Duration, Instant}};
+use std::{
+    fs::{self, File},
+    path::Path,
+    process::{Command, ExitStatus, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
 
 const PODMAN: &str = "/usr/bin/podman";
 const SCRIPT: &str = r#"
@@ -56,12 +61,18 @@ esac
 
 pub(crate) fn command() -> Command {
     let mut cmd = Command::new(PODMAN);
-    cmd.env_clear().env("PATH", "/usr/bin:/bin").env("LANG", "C")
-        .current_dir("/").arg("--remote=false").stdin(Stdio::null());
+    cmd.env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("LANG", "C")
+        .current_dir("/")
+        .arg("--remote=false")
+        .stdin(Stdio::null());
     // Host runtime variables only; no provider credentials, proxy or arbitrary
     // container config overrides are passed from the launching process.
     for key in ["HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] {
-        if let Some(value) = std::env::var_os(key) { cmd.env(key, value); }
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
     }
     cmd
 }
@@ -73,8 +84,16 @@ pub(crate) fn wait(cmd: &mut Command, seconds: u64) -> Result<Option<ExitStatus>
         match child.try_wait() {
             Ok(Some(status)) => return Ok(Some(status)),
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
-            Ok(None) => { let _ = child.kill(); let _ = child.wait(); return Ok(None); }
-            Err(e) => { let _ = child.kill(); let _ = child.wait(); return Err(e.into()); }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(None);
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e.into());
+            }
         }
     }
 }
@@ -83,8 +102,13 @@ pub(crate) fn preflight(root: &Path) -> Result<()> {
     let path = root.join("runtime-info.txt");
     let f = File::options().write(true).create_new(true).open(&path)?;
     let mut cmd = command();
-    cmd.args(["info", "--format", "{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}"])
-        .stdout(Stdio::from(f)).stderr(Stdio::null());
+    cmd.args([
+        "info",
+        "--format",
+        "{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}",
+    ])
+    .stdout(Stdio::from(f))
+    .stderr(Stdio::null());
     if !wait(&mut cmd, 30)?.is_some_and(|s| s.success()) {
         return Err(Error::Invalid("podman_info_failed"));
     }
@@ -96,34 +120,74 @@ pub(crate) fn preflight(root: &Path) -> Result<()> {
 
 fn args(config: &Config, input: &Path, name: &str, step: Step) -> Result<Vec<String>> {
     let input = input.to_str().ok_or(Error::Invalid("mount_path"))?;
-    if !input.starts_with('/') || !input.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._- ".contains(&b)) {
+    if !input.starts_with('/')
+        || !input
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._- ".contains(&b))
+    {
         return Err(Error::Invalid("mount_path"));
     }
     let mem = u64::from(config.memory_mib) * 1_048_576;
     let fixed = [
-        "run", "--rm", "--pull=never", "--network=none", "--userns=keep-id",
-        "--read-only", "--read-only-tmpfs=false", "--cap-drop=all",
-        "--security-opt=no-new-privileges", "--cgroups=enabled", "--cgroupns=private", "--pid=private",
-        "--ipc=private", "--uts=private", "--http-proxy=false", "--env-host=false",
-        "--image-volume=ignore", "--no-healthcheck", "--systemd=false", "--log-driver=none",
-        "--ulimit=core=0:0", "--ulimit=nofile=1024:1024",
-        "--env=HOME=/work/home", "--env=CARGO_HOME=/work/cargo-home",
-        "--env=CARGO_TARGET_DIR=/work/target", "--env=CARGO_NET_OFFLINE=true",
-        "--env=RUSTUP_HOME=/opt/seaf/rustup", "--env=TMPDIR=/tmp",
+        "run",
+        "--rm",
+        "--pull=never",
+        "--network=none",
+        "--userns=keep-id",
+        "--read-only",
+        "--read-only-tmpfs=false",
+        "--cap-drop=all",
+        "--security-opt=no-new-privileges",
+        "--cgroups=enabled",
+        "--cgroupns=private",
+        "--pid=private",
+        "--ipc=private",
+        "--uts=private",
+        "--http-proxy=false",
+        "--env-host=false",
+        "--image-volume=ignore",
+        "--no-healthcheck",
+        "--systemd=false",
+        "--log-driver=none",
+        "--ulimit=core=0:0",
+        "--ulimit=nofile=1024:1024",
+        "--env=HOME=/work/home",
+        "--env=CARGO_HOME=/work/cargo-home",
+        "--env=CARGO_TARGET_DIR=/work/target",
+        "--env=CARGO_NET_OFFLINE=true",
+        "--env=RUSTUP_HOME=/opt/seaf/rustup",
+        "--env=TMPDIR=/tmp",
         "--env=PATH=/opt/seaf/bin:/usr/local/bin:/usr/bin:/bin",
-        "--workdir=/work", "--entrypoint=/bin/sh",
+        "--workdir=/work",
+        "--entrypoint=/bin/sh",
     ];
     let mut args: Vec<String> = fixed.into_iter().map(str::to_owned).collect();
     args.extend([
-        format!("--name={name}"), format!("--cpus={}", config.cpus),
-        format!("--memory={mem}"), format!("--memory-swap={}", mem + 67_108_864),
-        format!("--pids-limit={}", config.pids), format!("--timeout={}", config.seconds),
-        format!("--tmpfs=/work:rw,exec,nodev,nosuid,size={}m,mode=1777,notmpcopyup", config.memory_mib),
+        format!("--name={name}"),
+        format!("--cpus={}", config.cpus),
+        format!("--memory={mem}"),
+        format!("--memory-swap={}", mem + 67_108_864),
+        format!("--pids-limit={}", config.pids),
+        format!("--timeout={}", config.seconds),
+        format!(
+            "--tmpfs=/work:rw,exec,nodev,nosuid,size={}m,mode=1777,notmpcopyup",
+            config.memory_mib
+        ),
         "--tmpfs=/tmp:rw,noexec,nodev,nosuid,size=64m,mode=1777,notmpcopyup".into(),
         format!("--volume={input}:/input:ro,nodev,nosuid,noexec"),
-        config.image_id.strip_prefix("sha256:").ok_or(Error::Invalid("image_id"))?.to_owned(),
-        "-c".into(), SCRIPT.into(), "seaf".into(), step.name().into(), config.package.clone(),
-        config.cpus.to_string(), mem.to_string(), config.pids.to_string(),
+        config
+            .image_id
+            .strip_prefix("sha256:")
+            .ok_or(Error::Invalid("image_id"))?
+            .to_owned(),
+        "-c".into(),
+        SCRIPT.into(),
+        "seaf".into(),
+        step.name().into(),
+        config.package.clone(),
+        config.cpus.to_string(),
+        mem.to_string(),
+        config.pids.to_string(),
     ]);
     Ok(args)
 }
@@ -138,12 +202,17 @@ pub(crate) fn execute(config: &Config, input: &Path, name: &str, step: Step) -> 
     let result = wait(&mut cmd, config.seconds + 30);
     // Even after --rm, explicitly remove only this randomly named container.
     let mut cleanup = command();
-    cleanup.args(["rm", "--force", "--ignore", name]).stdout(Stdio::null()).stderr(Stdio::null());
+    cleanup
+        .args(["rm", "--force", "--ignore", name])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     let clean = wait(&mut cleanup, 30).is_ok_and(|s| s.is_some_and(|s| s.success()));
     let status = result?;
     Ok(StepResult {
-        step: step.name(), exit_code: status.as_ref().and_then(ExitStatus::code),
-        timed_out: status.is_none(), cleanup_confirmed: clean,
+        step: step.name(),
+        exit_code: status.as_ref().and_then(ExitStatus::code),
+        timed_out: status.is_none(),
+        cleanup_confirmed: clean,
         success: status.is_some_and(|s| s.success()) && clean,
         elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
     })
@@ -154,12 +223,25 @@ mod tests {
     use super::*;
     #[test]
     fn fixed_isolation_and_no_network_or_writable_bind() {
-        let c = Config { image_id: format!("sha256:{}", "a".repeat(64)), package:"caro-engine".into(),
-            cpus:2, memory_mib:2048, pids:128, seconds:60 };
+        let c = Config {
+            image_id: format!("sha256:{}", "a".repeat(64)),
+            package: "caro-engine".into(),
+            cpus: 2,
+            memory_mib: 2048,
+            pids: 128,
+            seconds: 60,
+        };
         let a = args(&c, Path::new("/tmp/seaf/baseline"), "seaf-test", Step::Test).unwrap();
-        for x in ["--network=none", "--pull=never", "--userns=keep-id", "--read-only",
-            "--cap-drop=all", "--security-opt=no-new-privileges", "--timeout=60",
-            "--volume=/tmp/seaf/baseline:/input:ro,nodev,nosuid,noexec"] {
+        for x in [
+            "--network=none",
+            "--pull=never",
+            "--userns=keep-id",
+            "--read-only",
+            "--cap-drop=all",
+            "--security-opt=no-new-privileges",
+            "--timeout=60",
+            "--volume=/tmp/seaf/baseline:/input:ro,nodev,nosuid,noexec",
+        ] {
             assert!(a.iter().any(|s| s == x), "{x}");
         }
         assert!(!a.iter().any(|s| s == "--privileged"));

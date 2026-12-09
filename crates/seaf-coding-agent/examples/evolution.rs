@@ -2,35 +2,79 @@
 #[path = "support/provider_config.rs"]
 mod provider_config;
 use seaf_ai_provider::Budget;
-use seaf_coding_agent::{evolution::{Session, Stage, VERSION}, fixture, sandbox::Config, spec_fixture, Options};
+use seaf_coding_agent::{
+    evolution::{Session, Stage, VERSION},
+    fixture,
+    sandbox::Config,
+    spec_fixture, Options,
+};
 use std::{fs, path::Path};
 
-type Result<T> = std::result::Result<T,Box<dyn std::error::Error>>;
-fn config(a:&[String])->Result<Config>{
-    if a.len()!=5{return Err("expected IMAGE_ID PACKAGE CPUS MEMORY_MIB SECONDS".into());}
-    Ok(Config{image_id:a[0].clone(),package:a[1].clone(),cpus:a[2].parse()?,
-        memory_mib:a[3].parse()?,pids:128,seconds:a[4].parse()?})
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn config(a: &[String]) -> Result<Config> {
+    if a.len() != 5 {
+        return Err("expected IMAGE_ID PACKAGE CPUS MEMORY_MIB SECONDS".into());
+    }
+    Ok(Config {
+        image_id: a[0].clone(),
+        package: a[1].clone(),
+        cpus: a[2].parse()?,
+        memory_mib: a[3].parse()?,
+        pids: 128,
+        seconds: a[4].parse()?,
+    })
 }
-fn print(v:serde_json::Value)->Result<()> {println!("{}",serde_json::to_string_pretty(&v)?);Ok(())}
-fn demo(root:&Path)->Result<()> {
+fn print(v: serde_json::Value) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(&v)?);
+    Ok(())
+}
+fn demo(root: &Path) -> Result<()> {
     // Trusted, known fixture only. No generated code is applied or executed.
     fs::create_dir(root)?;
-    let export=root.join("export");fs::create_dir(&export)?;fs::create_dir(export.join("src"))?;
-    fs::write(export.join("Cargo.toml"),"[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")?;
-    fs::write(export.join("Cargo.lock"),"version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.1.0\"\n")?;
-    fs::write(export.join(fixture::PATH),fixture::SOURCE)?;
-    let mut s=Session::create(&root.join("session"),&export,"fixture",fixture::REV,fixture::OBJECTIVE,&[fixture::PATH.into()])?;
-    let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let router=spec_fixture::router();
-    let p=rt.block_on(s.prepare(&export,&router,&mut Budget::new(4,100_000,0),Options::default()))?;
-    let digest=p["plan_sha256"].as_str().ok_or("fixture plan missing")?;
+    let export = root.join("export");
+    fs::create_dir(&export)?;
+    fs::create_dir(export.join("src"))?;
+    fs::write(
+        export.join("Cargo.toml"),
+        "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )?;
+    fs::write(
+        export.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.1.0\"\n",
+    )?;
+    fs::write(export.join(fixture::PATH), fixture::SOURCE)?;
+    let mut s = Session::create(
+        &root.join("session"),
+        &export,
+        "fixture",
+        fixture::REV,
+        fixture::OBJECTIVE,
+        &[fixture::PATH.into()],
+    )?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let router = spec_fixture::router();
+    let p = rt.block_on(s.prepare(
+        &export,
+        &router,
+        &mut Budget::new(4, 100_000, 0),
+        Options::default(),
+    ))?;
+    let digest = p["plan_sha256"].as_str().ok_or("fixture plan missing")?;
     // Only this built-in fixture auto-confirms its known plan; real CLI stages
     // require the operator to supply the reviewed digest separately.
-    rt.block_on(s.implement(&export,&router,&mut Budget::new(3,100_000,0),digest,Options::default()))?;
+    rt.block_on(s.implement(
+        &export,
+        &router,
+        &mut Budget::new(3, 100_000, 0),
+        digest,
+        Options::default(),
+    ))?;
     print(s.status())
 }
-fn main()->Result<()>{
-    let a:Vec<String>=std::env::args().skip(1).collect();
+fn main() -> Result<()> {
+    let a: Vec<String> = std::env::args().skip(1).collect();
     match(a.first().map(String::as_str),a.len()){
         (Some("--version"),1)=>{println!("seaf-evolution {VERSION}");Ok(())}
         (Some("demo"),2)=>demo(Path::new(&a[1])),

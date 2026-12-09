@@ -26,43 +26,81 @@ pub(crate) fn valid_text(s: &str) -> bool {
 }
 
 fn valid_component(s: &str) -> bool {
-    if s.is_empty() || s.len() > 64
-        || !s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+    if s.is_empty()
+        || s.len() > 64
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
     {
         return false;
     }
     // Reject Windows reserved device names on every platform.
     !matches!(s, "con" | "prn" | "aux" | "nul")
-        && !(s.len() == 4 && (s.starts_with("com") || s.starts_with("lpt"))
+        && !(s.len() == 4
+            && (s.starts_with("com") || s.starts_with("lpt"))
             && s.as_bytes()[3].is_ascii_digit())
 }
 
 fn sensitive_component(s: &str) -> bool {
-    ["secret", "credential", "auth", "security", "policy", "token", "build", "signing", "release", "seaf"]
-        .iter().any(|&word| s.contains(word))
+    [
+        "secret",
+        "credential",
+        "auth",
+        "security",
+        "policy",
+        "token",
+        "build",
+        "signing",
+        "release",
+        "seaf",
+    ]
+    .iter()
+    .any(|&word| s.contains(word))
 }
 
 fn single_link(meta: &fs::Metadata) -> bool {
-    #[cfg(unix)] { use std::os::unix::fs::MetadataExt; meta.nlink() == 1 }
-    #[cfg(not(unix))] { let _ = meta; true }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.nlink() == 1
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        true
+    }
 }
 
 pub(crate) fn allowed_path(path: &str) -> bool {
-    if path.len() > 240 { return false; }
+    if path.len() > 240 {
+        return false;
+    }
     let parts: Vec<_> = path.split('/').collect();
     let relative = match parts.as_slice() {
         ["src", tail @ ..] => tail,
-        ["crates", name, "src", tail @ ..] if valid_component(name) && !sensitive_component(name) => tail,
+        ["crates", name, "src", tail @ ..]
+            if valid_component(name) && !sensitive_component(name) =>
+        {
+            tail
+        }
         _ => return false,
     };
-    let Some((file, dirs)) = relative.split_last() else { return false; };
-    let Some(stem) = file.strip_suffix(".rs") else { return false; };
+    let Some((file, dirs)) = relative.split_last() else {
+        return false;
+    };
+    let Some(stem) = file.strip_suffix(".rs") else {
+        return false;
+    };
     if !valid_component(stem) || !dirs.iter().all(|s| valid_component(s)) {
         return false;
     }
     // Explicitly exclude common policy/credential/build-related components.
     // This is a narrow allowlist, not semantic secret detection.
-    !dirs.iter().copied().chain(std::iter::once(stem)).any(sensitive_component)
+    !dirs
+        .iter()
+        .copied()
+        .chain(std::iter::once(stem))
+        .any(sensitive_component)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,11 +126,15 @@ pub struct Snapshot {
 impl Snapshot {
     /// Lexical eligibility only; capture still validates actual file identity,
     /// contents, sizes and symlink components. This does not detect secrets.
-    pub fn allows_path(path: &str) -> bool { allowed_path(path) }
+    pub fn allows_path(path: &str) -> bool {
+        allowed_path(path)
+    }
 
     pub fn from_files(revision: &str, files: Vec<(String, String)>) -> Result<Self, AgentError> {
-        if revision.len() != 40 || !revision.bytes().all(|b| b.is_ascii_hexdigit())
-            || files.is_empty() || files.len() > MAX_FILES
+        if revision.len() != 40
+            || !revision.bytes().all(|b| b.is_ascii_hexdigit())
+            || files.is_empty()
+            || files.len() > MAX_FILES
         {
             return Err(AgentError::InvalidSnapshot);
         }
@@ -107,31 +149,45 @@ impl Snapshot {
                 return Err(AgentError::InvalidSnapshot);
             }
             total += text.len();
-            if total > MAX_TOTAL_BYTES { return Err(AgentError::InvalidSnapshot); }
+            if total > MAX_TOTAL_BYTES {
+                return Err(AgentError::InvalidSnapshot);
+            }
             source.push(SourceFile { path, text });
         }
         source.sort_by(|a, b| a.path.cmp(&b.path));
-        Ok(Self { revision: revision.to_ascii_lowercase(), files: source })
+        Ok(Self {
+            revision: revision.to_ascii_lowercase(),
+            files: source,
+        })
     }
 
     /// Read only explicitly selected regular UTF-8 Rust files in a trusted
     /// checkout. Reject symlink components and canonical escapes. Do not use
     /// a concurrently mutated or adversarial filesystem as a security sandbox.
     pub fn capture(root: &Path, revision: &str, paths: &[String]) -> Result<Self, AgentError> {
-        if paths.is_empty() || paths.len() > MAX_FILES
-            || revision.len() != 40 || !revision.bytes().all(|b| b.is_ascii_hexdigit())
+        if paths.is_empty()
+            || paths.len() > MAX_FILES
+            || revision.len() != 40
+            || !revision.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Err(AgentError::InvalidSnapshot);
         }
-        if !fs::symlink_metadata(root).map_err(|_| AgentError::SourceRead)?.is_dir() {
+        if !fs::symlink_metadata(root)
+            .map_err(|_| AgentError::SourceRead)?
+            .is_dir()
+        {
             return Err(AgentError::PathDenied);
         }
         let root = fs::canonicalize(root).map_err(|_| AgentError::SourceRead)?;
-        if !root.is_dir() { return Err(AgentError::SourceRead); }
+        if !root.is_dir() {
+            return Err(AgentError::SourceRead);
+        }
         let mut files = Vec::new();
         let mut seen = BTreeSet::new();
         for path in paths {
-            if !allowed_path(path) || !seen.insert(path) { return Err(AgentError::PathDenied); }
+            if !allowed_path(path) || !seen.insert(path) {
+                return Err(AgentError::PathDenied);
+            }
             let mut current = root.clone();
             let mut components = path.split('/').peekable();
             while let Some(part) = components.next() {
@@ -145,16 +201,21 @@ impl Snapshot {
                 }
             }
             let actual = fs::canonicalize(&current).map_err(|_| AgentError::SourceRead)?;
-            if !actual.starts_with(&root) { return Err(AgentError::PathDenied); }
+            if !actual.starts_with(&root) {
+                return Err(AgentError::PathDenied);
+            }
             let file = File::open(actual).map_err(|_| AgentError::SourceRead)?;
             let meta = file.metadata().map_err(|_| AgentError::SourceRead)?;
             if !meta.is_file() || !single_link(&meta) || meta.len() > MAX_FILE_BYTES as u64 {
                 return Err(AgentError::InvalidSnapshot);
             }
             let mut bytes = Vec::new();
-            file.take((MAX_FILE_BYTES + 1) as u64).read_to_end(&mut bytes)
+            file.take((MAX_FILE_BYTES + 1) as u64)
+                .read_to_end(&mut bytes)
                 .map_err(|_| AgentError::SourceRead)?;
-            if bytes.len() > MAX_FILE_BYTES { return Err(AgentError::InvalidSnapshot); }
+            if bytes.len() > MAX_FILE_BYTES {
+                return Err(AgentError::InvalidSnapshot);
+            }
             let text = String::from_utf8(bytes).map_err(|_| AgentError::InvalidSnapshot)?;
             files.push((path.clone(), text));
         }
@@ -162,13 +223,21 @@ impl Snapshot {
     }
 
     pub fn observations(&self) -> Vec<Observation> {
-        self.files.iter().map(|f| Observation {
-            path: f.path.clone(), sha256: hash(&f.text), bytes: f.text.len(),
-        }).collect()
+        self.files
+            .iter()
+            .map(|f| Observation {
+                path: f.path.clone(),
+                sha256: hash(&f.text),
+                bytes: f.text.len(),
+            })
+            .collect()
     }
 
     pub(crate) fn text(&self, path: &str) -> Option<&str> {
-        self.files.iter().find(|f| f.path == path).map(|f| f.text.as_str())
+        self.files
+            .iter()
+            .find(|f| f.path == path)
+            .map(|f| f.text.as_str())
     }
 }
 
@@ -179,12 +248,27 @@ mod tests {
 
     #[test]
     fn portable_allowlist_rejects_escape_and_sensitive_paths() {
-        for path in ["../src/a.rs", "/src/a.rs", "src/../a.rs", "src\\a.rs", "src/a.rs:stream",
-            "src/con.rs", "src/lpt1.rs", "src/A.rs", "src/.hidden.rs", "src/credentials.rs",
-            "src/security/policy.rs", "src/build.rs", "crates/seaf-core/src/lib.rs",
-            "crates/security/src/lib.rs", "crates/auth-service/src/lib.rs", "crates/release-manager/src/lib.rs",
-            ".github/workflows/ci.yml", "Cargo.toml", "crates/x/src/x.rs/extra"]
-        {
+        for path in [
+            "../src/a.rs",
+            "/src/a.rs",
+            "src/../a.rs",
+            "src\\a.rs",
+            "src/a.rs:stream",
+            "src/con.rs",
+            "src/lpt1.rs",
+            "src/A.rs",
+            "src/.hidden.rs",
+            "src/credentials.rs",
+            "src/security/policy.rs",
+            "src/build.rs",
+            "crates/seaf-core/src/lib.rs",
+            "crates/security/src/lib.rs",
+            "crates/auth-service/src/lib.rs",
+            "crates/release-manager/src/lib.rs",
+            ".github/workflows/ci.yml",
+            "Cargo.toml",
+            "crates/x/src/x.rs/extra",
+        ] {
             assert!(!allowed_path(path), "{path}");
         }
         assert!(allowed_path("src/main.rs"));
@@ -193,10 +277,27 @@ mod tests {
 
     #[test]
     fn hash_known_vector_and_snapshot_sorting() {
-        assert_eq!(hash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        let s = Snapshot::from_files(REV, vec![("src/z.rs".into(), "z".into()), ("src/a.rs".into(), "a".into())]).unwrap();
+        assert_eq!(
+            hash("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let s = Snapshot::from_files(
+            REV,
+            vec![
+                ("src/z.rs".into(), "z".into()),
+                ("src/a.rs".into(), "a".into()),
+            ],
+        )
+        .unwrap();
         assert_eq!(s.observations()[0].path, "src/a.rs");
-        assert!(Snapshot::from_files(REV, vec![("src/a.rs".into(), "a".into()), ("src/a.rs".into(), "b".into())]).is_err());
+        assert!(Snapshot::from_files(
+            REV,
+            vec![
+                ("src/a.rs".into(), "a".into()),
+                ("src/a.rs".into(), "b".into())
+            ]
+        )
+        .is_err());
     }
 
     #[test]
@@ -215,10 +316,16 @@ mod tests {
         fs::create_dir_all(export.join("src")).unwrap();
         fs::write(root.0.join("outside.rs"), "fn private() {}").unwrap();
         fs::hard_link(root.0.join("outside.rs"), export.join("src/copy.rs")).unwrap();
-        assert!(matches!(Snapshot::capture(&export, REV, &["src/copy.rs".into()]), Err(AgentError::PathDenied)));
+        assert!(matches!(
+            Snapshot::capture(&export, REV, &["src/copy.rs".into()]),
+            Err(AgentError::PathDenied)
+        ));
         fs::write(export.join("src/ordinary.rs"), "fn ordinary() {}").unwrap();
         symlink(&export, root.0.join("alias")).unwrap();
-        assert!(matches!(Snapshot::capture(&root.0.join("alias"), REV, &["src/ordinary.rs".into()]), Err(AgentError::PathDenied)));
+        assert!(matches!(
+            Snapshot::capture(&root.0.join("alias"), REV, &["src/ordinary.rs".into()]),
+            Err(AgentError::PathDenied)
+        ));
     }
 
     #[cfg(unix)]
@@ -229,6 +336,9 @@ mod tests {
         fs::create_dir(root.0.join("src")).unwrap();
         fs::write(root.0.join("outside.rs"), "private").unwrap();
         symlink(root.0.join("outside.rs"), root.0.join("src/link.rs")).unwrap();
-        assert!(matches!(Snapshot::capture(&root.0, REV, &["src/link.rs".into()]), Err(AgentError::PathDenied)));
+        assert!(matches!(
+            Snapshot::capture(&root.0, REV, &["src/link.rs".into()]),
+            Err(AgentError::PathDenied)
+        ));
     }
 }

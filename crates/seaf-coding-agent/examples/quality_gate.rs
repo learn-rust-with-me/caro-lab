@@ -1,9 +1,9 @@
 //! Independent signed quality evidence check. No benchmark execution here.
 use seaf_coding_agent::quality;
 use std::path::Path;
-type Result<T>=std::result::Result<T,Box<dyn std::error::Error>>;
-fn main()->Result<()>{
-    let a:Vec<_>=std::env::args().skip(1).collect();
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn main() -> Result<()> {
+    let a: Vec<_> = std::env::args().skip(1).collect();
     match(a.first().map(String::as_str),a.len()){
         (Some("suite-check"),2)=>{
             println!("{}",serde_json::to_string_pretty(&quality::inspect_suite(&quality::read_bounded(Path::new(&a[1]))?)?)?);

@@ -12,14 +12,21 @@ use std::path::{Path, PathBuf};
 const SCHEMA: u32 = 1;
 const MAX_GENERATIONS: usize = 256;
 const MAX_RUNS: usize = 1024;
-const BASE: Weights = Weights { attack: 100, defense: 100 };
+const BASE: Weights = Weights {
+    attack: 100,
+    defense: 100,
+};
 
 fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
-    value[key].as_str().ok_or_else(|| format!("missing string: {key}"))
+    value[key]
+        .as_str()
+        .ok_or_else(|| format!("missing string: {key}"))
 }
 
 fn number(value: &Value, key: &str) -> Result<u64, String> {
-    value[key].as_u64().ok_or_else(|| format!("missing number: {key}"))
+    value[key]
+        .as_u64()
+        .ok_or_else(|| format!("missing number: {key}"))
 }
 
 fn decode_weights(value: &Value) -> Result<Weights, String> {
@@ -42,7 +49,10 @@ fn valid_reviewer(reviewer: &str) -> bool {
 }
 
 fn ensure_dir(path: &Path) -> Result<(), String> {
-    if !fs::symlink_metadata(path).map_err(|e| e.to_string())?.is_dir() {
+    if !fs::symlink_metadata(path)
+        .map_err(|e| e.to_string())?
+        .is_dir()
+    {
         return Err(format!("not a regular directory: {}", path.display()));
     }
     Ok(())
@@ -53,7 +63,8 @@ fn seed_dir(root: &Path, seed: u64) -> PathBuf {
 }
 
 fn generation_path(root: &Path, generation: usize) -> PathBuf {
-    root.join("generations").join(format!("{generation:06}.json"))
+    root.join("generations")
+        .join(format!("{generation:06}.json"))
 }
 
 fn reservation(config: &Config, generation: usize) -> Value {
@@ -86,7 +97,10 @@ struct State {
 
 impl State {
     fn current(&self) -> (usize, Weights) {
-        (self.profiles.len() - 1, *self.profiles.last().expect("initial profile"))
+        (
+            self.profiles.len() - 1,
+            *self.profiles.last().expect("initial profile"),
+        )
     }
 }
 
@@ -94,13 +108,18 @@ fn read_config(root: &Path, seed: u64, state: &State) -> Result<(Config, usize),
     let dir = seed_dir(root, seed);
     ensure_dir(&dir)?;
     let saved = audit::read_json(&dir.join("reservation.json"))?;
-    let generation = usize::try_from(number(&saved, "generation")?).map_err(|_| "invalid generation")?;
+    let generation =
+        usize::try_from(number(&saved, "generation")?).map_err(|_| "invalid generation")?;
     let champion = *state.profiles.get(generation).ok_or("unknown generation")?;
     let args = vec![
         dir.join("evidence").to_string_lossy().into_owned(),
-        state.source.clone(), seed.to_string(), number(&saved, "level")?.to_string(),
-        number(&saved, "train_pairs")?.to_string(), number(&saved, "holdout_pairs")?.to_string(),
-        champion.attack.to_string(), champion.defense.to_string(),
+        state.source.clone(),
+        seed.to_string(),
+        number(&saved, "level")?.to_string(),
+        number(&saved, "train_pairs")?.to_string(),
+        number(&saved, "holdout_pairs")?.to_string(),
+        champion.attack.to_string(),
+        champion.defense.to_string(),
     ];
     let config = Config::parse(&args)?;
     if saved != reservation(&config, generation) {
@@ -121,13 +140,20 @@ fn load(root: &Path) -> Result<State, String> {
     ensure_dir(&root.join("generations"))?;
     let meta = audit::read_json(&root.join("registry.json"))?;
     let source = string(&meta, "source_revision_claimed")?.to_owned();
-    if !valid_sha(&source) || meta != json!({
-        "schema": SCHEMA, "source_revision_claimed": source,
-        "initial_champion": weights(BASE), "promotion_mode": "experimental_human_review_only"
-    }) {
+    if !valid_sha(&source)
+        || meta
+            != json!({
+                "schema": SCHEMA, "source_revision_claimed": source,
+                "initial_champion": weights(BASE), "promotion_mode": "experimental_human_review_only"
+            })
+    {
         return Err("invalid registry metadata".into());
     }
-    let mut state = State { source, profiles: vec![BASE], records: Vec::new() };
+    let mut state = State {
+        source,
+        profiles: vec![BASE],
+        records: Vec::new(),
+    };
     let mut entries = Vec::new();
     for entry in fs::read_dir(root.join("generations")).map_err(|e| e.to_string())? {
         entries.push(entry.map_err(|e| e.to_string())?.path());
@@ -145,7 +171,10 @@ fn load(root: &Path) -> Result<State, String> {
         let seed = number(&record, "seed")?;
         let reviewer = string(&record, "reviewer")?;
         let (report, parent) = verified_run(root, seed, &state)?;
-        if parent != i || !valid_reviewer(reviewer) || report["decision"] != "eligible_for_human_review" {
+        if parent != i
+            || !valid_reviewer(reviewer)
+            || report["decision"] != "eligible_for_human_review"
+        {
             return Err("invalid generation approval".into());
         }
         let challenger = decode_weights(&report["challenger"])?;
@@ -172,8 +201,11 @@ fn prepare(root: &Path, state: &State, args: &[String]) -> Result<Config, String
     let (_, champion) = state.current();
     let seed = args[0].parse::<u64>().map_err(|_| "invalid seed")?;
     let dir = seed_dir(root, seed);
-    let mut command = vec![dir.join("evidence").to_string_lossy().into_owned(),
-        state.source.clone(), seed.to_string()];
+    let mut command = vec![
+        dir.join("evidence").to_string_lossy().into_owned(),
+        state.source.clone(),
+        seed.to_string(),
+    ];
     command.extend_from_slice(&args[1..]);
     command.extend([champion.attack.to_string(), champion.defense.to_string()]);
     Config::parse(&command)
@@ -189,18 +221,28 @@ fn run_registered(root: &Path, args: &[String]) -> Result<Value, String> {
     run_prepared(root, &state, &config, None)
 }
 
-fn run_prepared(root: &Path, state: &State, config: &Config, deadline: Option<Instant>) -> Result<Value, String> {
+fn run_prepared(
+    root: &Path,
+    state: &State,
+    config: &Config,
+    deadline: Option<Instant>,
+) -> Result<Value, String> {
     let generation = state.current().0;
     let seed = config.seed;
     let dir = seed_dir(root, seed);
     // Reserve the seed before running. A crash or failed experiment still consumes it.
     fs::create_dir(&dir).map_err(|e| format!("cannot reserve seed {seed}: {e}"))?;
-    create_json(&dir.join("reservation.json"), &reservation(config, generation))
-        .map_err(|e| e.to_string())?;
+    create_json(
+        &dir.join("reservation.json"),
+        &reservation(config, generation),
+    )
+    .map_err(|e| e.to_string())?;
     run_until(config, deadline).map_err(|e| e.to_string())?;
     let verified = audit::verify(config)?;
-    Ok(json!({"seed": seed, "generation": generation, "status": "verified",
-        "report": verified, "production_changed": false}))
+    Ok(
+        json!({"seed": seed, "generation": generation, "status": "verified",
+        "report": verified, "production_changed": false}),
+    )
 }
 
 fn approve(root: &Path, seed: u64, reviewer: &str) -> Result<Value, String> {
@@ -247,8 +289,11 @@ fn list(root: &Path) -> Result<Value, String> {
     dirs.sort();
     let mut runs = Vec::new();
     for dir in dirs {
-        let seed = dir.file_name().and_then(|n| n.to_str())
-            .and_then(|n| n.strip_prefix("seed-")).and_then(|s| s.parse::<u64>().ok());
+        let seed = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix("seed-"))
+            .and_then(|s| s.parse::<u64>().ok());
         let Some(seed) = seed.filter(|s| seed_dir(root, *s) == dir) else {
             runs.push(json!({"path": dir, "status": "unexpected_entry"}));
             continue;
@@ -269,7 +314,7 @@ fn list(root: &Path) -> Result<Value, String> {
                     "stale": parent != generation, "report": report
                 })),
                 Err(error) => runs.push(json!({"seed": seed, "status": "invalid", "error": error})),
-            }
+            },
         }
     }
     Ok(json!({
@@ -278,7 +323,6 @@ fn list(root: &Path) -> Result<Value, String> {
         "approvals": state.records, "runs": runs, "production_changed": false
     }))
 }
-
 
 /// One cooperative writer/reader lock for registry CLI v0.3 processes.
 /// A crash leaves the lock present: operator must inspect it before recovery.
@@ -304,8 +348,11 @@ fn reservations(root: &Path, state: &State) -> Result<Vec<(Config, usize)>, Stri
     let mut entries = Vec::new();
     for entry in fs::read_dir(root.join("runs")).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
-        let seed = path.file_name().and_then(|s| s.to_str())
-            .and_then(|s| s.strip_prefix("seed-")).and_then(|s| s.parse::<u64>().ok())
+        let seed = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_prefix("seed-"))
+            .and_then(|s| s.parse::<u64>().ok())
             .filter(|seed| seed_dir(root, *seed) == path)
             .ok_or("unexpected run entry; inspect registry before continuing")?;
         entries.push(read_config(root, seed, state)?);
@@ -318,11 +365,19 @@ fn reservations(root: &Path, state: &State) -> Result<Vec<(Config, usize)>, Stri
 }
 
 fn keys(config: &Config) -> Result<BTreeSet<Opening>, String> {
-    Ok(arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?
-        .into_iter().map(arena::position_key).collect())
+    Ok(
+        arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?
+            .into_iter()
+            .map(arena::position_key)
+            .collect(),
+    )
 }
 
-fn pool_overlap(config: &Config, history: &[(Config, usize)], exclude: Option<u64>) -> Result<bool, String> {
+fn pool_overlap(
+    config: &Config,
+    history: &[(Config, usize)],
+    exclude: Option<u64>,
+) -> Result<bool, String> {
     let proposed = keys(config)?;
     if proposed.len() != config.train_pairs + config.holdout_pairs {
         return Ok(true);
@@ -338,12 +393,17 @@ fn pool_overlap(config: &Config, history: &[(Config, usize)], exclude: Option<u6
 /// One level-three holdout exposure per experimental generation. A missing
 /// or inconsistent completed report could have exposed the holdout, so fail closed.
 fn level3_blocked(generation: usize, history: &[(Config, usize)]) -> bool {
-    history.iter().filter(|(c, g)| *g == generation && c.level == 3).any(|(c, _)| {
-        audit::verify(c).map_or(true, |report| report.get("holdout").is_some())
-    })
+    history
+        .iter()
+        .filter(|(c, g)| *g == generation && c.level == 3)
+        .any(|(c, _)| audit::verify(c).map_or(true, |report| report.get("holdout").is_some()))
 }
 
-fn new_run_blocker(config: &Config, generation: usize, history: &[(Config, usize)]) -> Result<Option<&'static str>, String> {
+fn new_run_blocker(
+    config: &Config,
+    generation: usize,
+    history: &[(Config, usize)],
+) -> Result<Option<&'static str>, String> {
     if history.len() >= MAX_RUNS {
         return Ok(Some("registry_run_limit"));
     }
@@ -391,14 +451,21 @@ mod tests {
     impl TestDir {
         pub(super) fn new() -> Self {
             static SEQ: AtomicU64 = AtomicU64::new(0);
-            let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                .unwrap().as_nanos();
-            Self(std::env::temp_dir().join(format!("seaf-registry-{}-{nonce}-{}",
-                std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed))))
+            let nonce = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            Self(std::env::temp_dir().join(format!(
+                "seaf-registry-{}-{nonce}-{}",
+                std::process::id(),
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            )))
         }
     }
     impl Drop for TestDir {
-        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     pub(super) const SHA: &str = "0123456789012345678901234567890123456789";
@@ -456,7 +523,10 @@ mod tests {
         create_json(&dir.join("reservation.json"), &reservation(&first, 0)).unwrap();
         let history = reservations(&root.0, &state).unwrap();
         let next = prepare(&root.0, &state, &["43", "3", "1", "32"].map(str::to_owned)).unwrap();
-        assert_eq!(new_run_blocker(&next, 0, &history).unwrap(), Some("level3_holdout_already_exposed_or_uncertain"));
+        assert_eq!(
+            new_run_blocker(&next, 0, &history).unwrap(),
+            Some("level3_holdout_already_exposed_or_uncertain")
+        );
         assert!(pool_overlap(&first, &history, None).unwrap());
     }
 

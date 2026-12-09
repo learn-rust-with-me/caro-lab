@@ -78,7 +78,6 @@ impl Summary {
     }
 }
 
-
 /// Stable selection: only an improvement over neutral can advance, and ties
 /// preserve the declared generator order. Holdout results never enter selection.
 pub fn prefer_candidate(candidate: Summary, best: Option<Summary>) -> bool {

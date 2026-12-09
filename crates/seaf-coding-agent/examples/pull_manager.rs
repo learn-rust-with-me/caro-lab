@@ -1,10 +1,12 @@
-#[cfg(target_os="linux")]
-fn main()->Result<(),Box<dyn std::error::Error>>{
-    use seaf_coding_agent::pull_manager::{self,GitHub,Inputs};
+#[cfg(target_os = "linux")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use seaf_coding_agent::pull_manager::{self, GitHub, Inputs};
     use std::path::Path;
-    let a:Vec<String>=std::env::args().skip(1).collect();
-    let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let api=GitHub::from_env()?;
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let api = GitHub::from_env()?;
     let v=match(a.first().map(String::as_str),a.len()){
         (Some("status"),3)=>rt.block_on(api.status(a[1].parse()?,&a[2]))?,
         (Some("ticket"),12)|(Some("create"),14)=>{
@@ -16,7 +18,10 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
         }
         _=>return Err("usage: pull_manager status PR SHA | ticket SESSION EXPORT BARE_REPO SLUG COMMIT BASE SUITE SUITE_SHA EVIDENCE SIGNATURE KEY | create [same arguments] TICKET_SHA NEW_OUTPUT".into())
     };
-    println!("{}",serde_json::to_string_pretty(&v)?);Ok(())
+    println!("{}", serde_json::to_string_pretty(&v)?);
+    Ok(())
 }
-#[cfg(not(target_os="linux"))]
-fn main()->Result<(),Box<dyn std::error::Error>>{Err("PR manager requires Linux".into())}
+#[cfg(not(target_os = "linux"))]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    Err("PR manager requires Linux".into())
+}

@@ -1,9 +1,17 @@
 //! Bounded whole-tree export capture. The caller supplies a trusted immutable
 //! Git export, never a live checkout or an untrusted archive to extract.
 use super::{Error, Result};
-use crate::{spec::{Implementation, PlanBundle}, Snapshot};
+use crate::{
+    spec::{Implementation, PlanBundle},
+    Snapshot,
+};
 use ring::digest::{Context, SHA256};
-use std::{collections::BTreeMap, fs::{self, File}, io::Read, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io::Read,
+    path::Path,
+};
 #[cfg(target_os = "linux")]
 use std::{fs::OpenOptions, io::Write};
 
@@ -15,21 +23,37 @@ const MAX_DEPTH: usize = 24;
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut result = String::with_capacity(bytes.len() * 2);
-    for b in bytes { write!(&mut result, "{b:02x}").expect("String write"); }
+    for b in bytes {
+        write!(&mut result, "{b:02x}").expect("String write");
+    }
     result
 }
 
 #[derive(Clone)]
-struct Entry { bytes: Vec<u8>, executable: bool }
+struct Entry {
+    bytes: Vec<u8>,
+    executable: bool,
+}
 
-pub(crate) struct Tree { files: BTreeMap<String, Entry> }
+pub(crate) struct Tree {
+    files: BTreeMap<String, Entry>,
+}
 
 fn component(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 128 && name != "." && name != ".."
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        && !matches!(name.to_ascii_lowercase().as_str(), ".git" | "target" | ".ssh" | ".aws" | ".gnupg")
+    !name.is_empty()
+        && name.len() <= 128
+        && name != "."
+        && name != ".."
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        && !matches!(
+            name.to_ascii_lowercase().as_str(),
+            ".git" | "target" | ".ssh" | ".aws" | ".gnupg"
+        )
         && (!name.to_ascii_lowercase().starts_with(".env") || name == ".env.example")
-        && !name.ends_with(".pem") && !name.ends_with(".key")
+        && !name.ends_with(".pem")
+        && !name.ends_with(".key")
 }
 
 #[cfg(unix)]
@@ -38,7 +62,9 @@ fn executable(meta: &fs::Metadata) -> bool {
     meta.permissions().mode() & 0o111 != 0
 }
 #[cfg(not(unix))]
-fn executable(_: &fs::Metadata) -> bool { false }
+fn executable(_: &fs::Metadata) -> bool {
+    false
+}
 
 #[cfg(unix)]
 fn single_link(meta: &fs::Metadata) -> bool {
@@ -46,30 +72,64 @@ fn single_link(meta: &fs::Metadata) -> bool {
     meta.nlink() == 1
 }
 #[cfg(not(unix))]
-fn single_link(_: &fs::Metadata) -> bool { true }
+fn single_link(_: &fs::Metadata) -> bool {
+    true
+}
 
-fn walk(root: &Path, relative: &str, depth: usize, tree: &mut Tree, total: &mut usize, count: &mut usize) -> Result<()> {
-    if depth > MAX_DEPTH { return Err(Error::Invalid("tree_depth")); }
+fn walk(
+    root: &Path,
+    relative: &str,
+    depth: usize,
+    tree: &mut Tree,
+    total: &mut usize,
+    count: &mut usize,
+) -> Result<()> {
+    if depth > MAX_DEPTH {
+        return Err(Error::Invalid("tree_depth"));
+    }
     for item in fs::read_dir(root.join(relative))? {
         let item = item?;
-        let name = item.file_name().into_string().map_err(|_| Error::Invalid("non_utf8_path"))?;
-        if !component(&name) { return Err(Error::Invalid("unsafe_export_path")); }
-        let path = if relative.is_empty() { name } else { format!("{relative}/{name}") };
+        let name = item
+            .file_name()
+            .into_string()
+            .map_err(|_| Error::Invalid("non_utf8_path"))?;
+        if !component(&name) {
+            return Err(Error::Invalid("unsafe_export_path"));
+        }
+        let path = if relative.is_empty() {
+            name
+        } else {
+            format!("{relative}/{name}")
+        };
         *count += 1;
-        if *count > MAX_FILES || path.len() > 512 { return Err(Error::Invalid("tree_entry_limit")); }
+        if *count > MAX_FILES || path.len() > 512 {
+            return Err(Error::Invalid("tree_entry_limit"));
+        }
         let meta = fs::symlink_metadata(item.path())?;
         if meta.is_dir() {
             walk(root, &path, depth + 1, tree, total, count)?;
         } else if meta.is_file() && single_link(&meta) {
-            if meta.len() > MAX_FILE as u64 { return Err(Error::Invalid("file_size_limit")); }
+            if meta.len() > MAX_FILE as u64 {
+                return Err(Error::Invalid("file_size_limit"));
+            }
             let file = File::open(item.path())?;
             let opened = file.metadata()?;
-            if !opened.is_file() || !single_link(&opened) { return Err(Error::Invalid("not_regular_single_link")); }
+            if !opened.is_file() || !single_link(&opened) {
+                return Err(Error::Invalid("not_regular_single_link"));
+            }
             let mut bytes = Vec::new();
             file.take((MAX_FILE + 1) as u64).read_to_end(&mut bytes)?;
             *total += bytes.len();
-            if bytes.len() > MAX_FILE || *total > MAX_BYTES { return Err(Error::Invalid("tree_size_limit")); }
-            tree.files.insert(path, Entry { bytes, executable: executable(&opened) });
+            if bytes.len() > MAX_FILE || *total > MAX_BYTES {
+                return Err(Error::Invalid("tree_size_limit"));
+            }
+            tree.files.insert(
+                path,
+                Entry {
+                    bytes,
+                    executable: executable(&opened),
+                },
+            );
         } else {
             return Err(Error::Invalid("symlink_hardlink_or_special_file"));
         }
@@ -79,8 +139,12 @@ fn walk(root: &Path, relative: &str, depth: usize, tree: &mut Tree, total: &mut 
 
 impl Tree {
     pub(crate) fn capture(root: &Path) -> Result<Self> {
-        if !fs::symlink_metadata(root)?.is_dir() { return Err(Error::Invalid("export_root")); }
-        let mut tree = Self { files: BTreeMap::new() };
+        if !fs::symlink_metadata(root)?.is_dir() {
+            return Err(Error::Invalid("export_root"));
+        }
+        let mut tree = Self {
+            files: BTreeMap::new(),
+        };
         let mut bytes = 0;
         let mut entries = 0;
         walk(root, "", 0, &mut tree, &mut bytes, &mut entries)?;
@@ -103,24 +167,39 @@ impl Tree {
         hex(digest.finish().as_ref())
     }
 
-    pub(crate) fn validate(&self, plan: &PlanBundle, implementation: &Implementation,
-        plan_digest: &str, implementation_digest: &str) -> Result<()> {
+    pub(crate) fn validate(
+        &self,
+        plan: &PlanBundle,
+        implementation: &Implementation,
+        plan_digest: &str,
+        implementation_digest: &str,
+    ) -> Result<()> {
         let mut sources = Vec::new();
         for path in plan.paths() {
-            let e = self.files.get(&path).ok_or(Error::Invalid("observed_file_missing"))?;
-            let text = String::from_utf8(e.bytes.clone()).map_err(|_| Error::Invalid("source_utf8"))?;
+            let e = self
+                .files
+                .get(&path)
+                .ok_or(Error::Invalid("observed_file_missing"))?;
+            let text =
+                String::from_utf8(e.bytes.clone()).map_err(|_| Error::Invalid("source_utf8"))?;
             sources.push((path, text));
         }
-        let snapshot = Snapshot::from_files(plan.revision(), sources).map_err(|_| Error::Invalid("snapshot"))?;
-        implementation.validate_for_sandbox(plan, &snapshot, plan_digest, implementation_digest)
+        let snapshot = Snapshot::from_files(plan.revision(), sources)
+            .map_err(|_| Error::Invalid("snapshot"))?;
+        implementation
+            .validate_for_sandbox(plan, &snapshot, plan_digest, implementation_digest)
             .map_err(|_| Error::Invalid("plan_or_implementation_binding"))
     }
 
     pub(crate) fn candidate(&self, implementation: &Implementation) -> Result<Self> {
         let mut files = self.files.clone();
         for p in &implementation.patches {
-            let e = files.get_mut(&p.path).ok_or(Error::Invalid("patch_target"))?;
-            if e.bytes != p.original.as_bytes() { return Err(Error::Invalid("stale_patch")); }
+            let e = files
+                .get_mut(&p.path)
+                .ok_or(Error::Invalid("patch_target"))?;
+            if e.bytes != p.original.as_bytes() {
+                return Err(Error::Invalid("stale_patch"));
+            }
             e.bytes = p.replacement.as_bytes().to_vec();
         }
         Ok(Self { files })
@@ -130,13 +209,22 @@ impl Tree {
     /// SHA-1 Git repositories, not authentication. The reviewed export and
     /// sandbox remain bound separately with SHA-256.
     #[cfg(target_os = "linux")]
-    pub(crate) fn git_entries(&self) -> BTreeMap<String,(String,String)> {
-        self.files.iter().map(|(path,e)| {
-            let mut d=Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
-            d.update(format!("blob {}\0",e.bytes.len()).as_bytes());
-            d.update(&e.bytes);
-            (path.clone(),((if e.executable{"100755"}else{"100644"}).into(),hex(d.finish().as_ref())))
-        }).collect()
+    pub(crate) fn git_entries(&self) -> BTreeMap<String, (String, String)> {
+        self.files
+            .iter()
+            .map(|(path, e)| {
+                let mut d = Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
+                d.update(format!("blob {}\0", e.bytes.len()).as_bytes());
+                d.update(&e.bytes);
+                (
+                    path.clone(),
+                    (
+                        (if e.executable { "100755" } else { "100644" }).into(),
+                        hex(d.finish().as_ref()),
+                    ),
+                )
+            })
+            .collect()
     }
 
     #[cfg(target_os = "linux")]

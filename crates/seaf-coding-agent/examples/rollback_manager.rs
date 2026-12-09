@@ -1,9 +1,12 @@
 //! Managed artifact slots, never launches or overwrites a live application.
-#[cfg(target_os="linux")]
-fn main()->Result<(),Box<dyn std::error::Error>>{
-    use seaf_coding_agent::{release,rollback::{Policy,Store,Update}};
+#[cfg(target_os = "linux")]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use seaf_coding_agent::{
+        release,
+        rollback::{Policy, Store, Update},
+    };
     use std::path::Path;
-    let a:Vec<String>=std::env::args().skip(1).collect();
+    let a: Vec<String> = std::env::args().skip(1).collect();
     let result=match(a.first().map(String::as_str),a.len()){
         (Some("init"),4)=>{
             let policy:Policy=serde_json::from_slice(&release::read_metadata(Path::new(&a[2]))?)?;
@@ -31,7 +34,10 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
         }
         _=>return Err("usage: rollback_manager init NEW_STORE POLICY INITIAL_ARTIFACT | status STORE | reconcile STORE | resolve STORE | abort STORE TRIAL_HEAD | health STORE HEALTH_JSON SIGNATURE | ticket STORE MANIFEST SIGNATURE ARTIFACT QUALITY ACCEPTANCE CI WINDOW_SECONDS | begin [same arguments] TICKET_SHA".into())
     };
-    println!("{}",serde_json::to_string_pretty(&result)?);Ok(())
+    println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(())
 }
-#[cfg(not(target_os="linux"))]
-fn main()->Result<(),Box<dyn std::error::Error>>{Err("managed rollback store requires Linux local filesystem".into())}
+#[cfg(not(target_os = "linux"))]
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    Err("managed rollback store requires Linux local filesystem".into())
+}
