@@ -185,3 +185,29 @@ Six deterministic policy/telemetry tests and a completed-checkpoint
 assertion were added. Phase 3 is source-complete, not accepted by CI or
 8 GiB measurements. This is not an OS quota and may not meaningfully
 lower CPU during a long search. Phase 4 remains gated on verification.
+
+## Phase 4 — adaptive worker admission
+
+Owner instruction: skip hard CPU quota and proceed with later roadmap
+steps. No new CPU limit or CPU-driven admission is introduced. Existing
+cooperative yield and telemetry remain. Previous Phase 3 run 48224435085
+failed at three Rustfmt differences (Expert proof imports, parallel test,
+throttle predicate); all three are corrected separately. Source work on
+Phase 4 proceeds by owner instruction, without waiving CI acceptance.
+
+See [Phase 4 spec](../specs/002-v14-38-adaptive-worker-pool/spec.md).
+The existing fixed one/two-thread pool now has RAM-based admission:
+start at one; sample no more than every 500 ms; reduce at RSS >=1536 MiB
+or available <2048 MiB (also reduce when sampling is unavailable).
+Restore the configured maximum after three consecutive samples at
+RSS <=1280 MiB and available >=2560 MiB. Drain in-flight work without
+preemption; bound pending plus in-flight to twice configured capacity.
+The existing memory-pressure guard still stops the batch safely at its
+existing thresholds. GUI exposes requested/capped/admitted workers,
+parallel in-flight/buffered games and down/up transitions. Five tests
+cover admission, telemetry and simulated out-of-order dispatch.
+
+No engine, journal, dependency or lockfile change. Phase 3 and Phase 4
+acceptance require combined exact-head strict CI. Real target-device
+measurements remain deferred. Phase 5 (engine memory budget) is next;
+no new PR, merge, or release.

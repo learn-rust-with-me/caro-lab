@@ -23,10 +23,12 @@
 - [ ] T014 Converge against requirements; close any gaps. Record CI links and actual results.
 - [ ] T015 Phase 8 target-device benchmark: measure CPU, throughput, UI responsiveness and wait impact (FR-008).
 
-No Phase 4 implementation before Phase 3 acceptance. T015 is an explicit
+Owner subsequently authorized proceeding with Phase 4 while Phase 3 CI is pending; no hard CPU quota and no acceptance waiver. T015 is an explicit
 deferred measurement, not a completed requirement. No merge or new PR.
 
 Implementation review: requirements map to resources/throttle.rs,
 resources.rs, parallel.rs, lib.rs and src/selfplay.rs. T005–T012 are
 source-complete, not CI-passed. T004, T013 and T014 remain open pending
 exact-head evidence.
+
+Run 48224435085 failed formatting; three exact corrections committed separately. Phase 3 CI acceptance remains open. No OS quota implementation planned.

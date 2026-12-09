@@ -89,6 +89,7 @@ pub fn run_batch_with_workers(
     progress.total.store(count, Ordering::Relaxed);
     progress.reset_results();
     progress.throttle.reset();
+    progress.worker_stats.reset(0);
     progress.duplicates.store(0, Ordering::Relaxed);
     progress.completed.store(0, Ordering::Relaxed);
     progress.current.store(0, Ordering::Relaxed);
@@ -195,6 +196,7 @@ pub fn run_batch_with_workers(
     progress.recovered.store(index, Ordering::Relaxed);
     progress.completed.store(index, Ordering::Relaxed);
     let workers = requested.clamp(1, worker_limit());
+    progress.worker_stats.reset(workers);
     let mut pool = if workers > 1 {
         Some(parallel::Pool::new_checkpointed(
             seed,
@@ -203,6 +205,7 @@ pub fn run_batch_with_workers(
             nc,
             Some(worker_dir.clone()),
             progress.throttle.clone(),
+            progress.worker_stats.clone(),
         )?)
     } else {
         None
@@ -331,6 +334,7 @@ pub fn run_batch_with_workers(
 #[derive(Default)]
 pub struct Progress {
     throttle: std::sync::Arc<resources::ThrottleStats>,
+    worker_stats: std::sync::Arc<resources::WorkerStats>,
     results: std::sync::Mutex<Results>,
     recovered: std::sync::atomic::AtomicU32,
     total: std::sync::atomic::AtomicU32,
@@ -345,6 +349,10 @@ pub struct Results {
     pub recent: std::collections::VecDeque<(u32, u8)>,
 }
 impl Progress {
+    pub fn worker_snapshot(&self) -> resources::WorkerSnapshot {
+        self.worker_stats.snapshot()
+    }
+
     pub fn throttle_snapshot(&self) -> resources::ThrottleSnapshot {
         self.throttle.snapshot()
     }

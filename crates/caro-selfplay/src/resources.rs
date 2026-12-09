@@ -289,3 +289,7 @@ mod cpu_tests {
 mod throttle;
 pub use throttle::ThrottleSnapshot;
 pub(crate) use throttle::{CpuThrottle, ThrottleStats};
+
+mod admission;
+pub use admission::WorkerSnapshot;
+pub(crate) use admission::{Admission, WorkerStats};

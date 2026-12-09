@@ -2,13 +2,13 @@
 use crate::{
     diversity::Plan,
     engine,
-    resources::{CpuThrottle, ThrottleStats},
+    resources::{Admission, CpuThrottle, ThrottleStats, WorkerStats},
     Rule, N,
 };
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub fn workers() -> usize {
@@ -125,7 +125,7 @@ fn compute_checkpointed(
     }
 }
 
-/// Fixed workers, bounded look-ahead, ordered delivery. Only coordinator writes.
+/// Fixed threads with adaptive admission and ordered, bounded delivery.
 pub(crate) struct Pool {
     jobs: Vec<std::sync::mpsc::SyncSender<u32>>,
     results: std::sync::mpsc::Receiver<(usize, u32, io::Result<Option<Computed>>)>,
@@ -135,11 +135,22 @@ pub(crate) struct Pool {
     idle: Vec<usize>,
     next: Option<u32>,
     inflight: usize,
+    admission: Admission,
+    worker_stats: std::sync::Arc<WorkerStats>,
+    next_sample: Instant,
 }
 impl Pool {
     #[cfg(test)]
     pub(crate) fn new(seed: u64, count: usize, rule: Rule, nc: bool) -> io::Result<Self> {
-        Self::new_checkpointed(seed, count, rule, nc, None, Default::default())
+        Self::new_checkpointed(
+            seed,
+            count,
+            rule,
+            nc,
+            None,
+            Default::default(),
+            Default::default(),
+        )
     }
     pub(crate) fn new_checkpointed(
         seed: u64,
@@ -148,14 +159,16 @@ impl Pool {
         nc: bool,
         dir: Option<std::path::PathBuf>,
         stats: std::sync::Arc<ThrottleStats>,
+        worker_stats: std::sync::Arc<WorkerStats>,
     ) -> io::Result<Self> {
         use std::sync::{mpsc, Arc};
-        if !(1..=8).contains(&count) {
+        if !(1..=2).contains(&count) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "Invalid worker count",
             ));
         }
+        worker_stats.reset(count);
         let (tx, results) = mpsc::sync_channel(count);
         let mut pool = Self {
             jobs: Vec::new(),
@@ -166,6 +179,9 @@ impl Pool {
             idle: Vec::new(),
             next: None,
             inflight: 0,
+            admission: Admission::new(count),
+            worker_stats,
+            next_sample: Instant::now(),
         };
         for i in 0..count {
             let (send, recv) = mpsc::sync_channel(1);
@@ -209,9 +225,25 @@ impl Pool {
         }
         Ok(pool)
     }
+    fn publish(&self) {
+        self.worker_stats
+            .update(self.admission.target(), self.inflight, self.pending.len());
+    }
+
+    fn refresh_admission(&mut self) {
+        let now = Instant::now();
+        if now >= self.next_sample {
+            self.admission.observe(crate::resources::sample());
+            self.next_sample = now + Duration::from_millis(500);
+            self.publish();
+        }
+    }
+
     fn dispatch(&mut self, end: u32) -> io::Result<()> {
-        // Bound all unconsumed games, including finished games and jobs in flight.
-        while self.pending.len() + self.inflight < self.jobs.len() * 2 {
+        // A reduced target drains existing work, rather than cancelling it.
+        while self.inflight < self.admission.target()
+            && self.pending.len() + self.inflight < self.jobs.len() * 2
+        {
             let Some(index) = self.next.filter(|&n| n < end) else {
                 break;
             };
@@ -224,6 +256,7 @@ impl Pool {
             self.next = Some(index + 1);
             self.inflight += 1;
         }
+        self.publish();
         Ok(())
     }
     pub(crate) fn take(
@@ -246,7 +279,9 @@ impl Pool {
             if self.stop.load(Ordering::Relaxed) {
                 return Err(io::Error::other("Worker stopped unexpectedly"));
             }
+            self.refresh_admission();
             if let Some(game) = self.pending.remove(&index) {
+                self.publish();
                 if game.is_ok() {
                     self.dispatch(end)?;
                 }
@@ -261,7 +296,7 @@ impl Pool {
             }
             match self
                 .results
-                .recv_timeout(std::time::Duration::from_millis(50))
+                .recv_timeout(Duration::from_millis(50))
             {
                 Ok((worker, idx, game)) => {
                     if worker >= self.jobs.len()
@@ -277,6 +312,7 @@ impl Pool {
                     self.inflight -= 1;
                     self.idle.push(worker);
                     self.pending.insert(idx, game);
+                    self.publish();
                 }
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => {
@@ -297,6 +333,7 @@ impl Drop for Pool {
         for handle in self.handles.drain(..) {
             let _ = handle.join();
         }
+        self.worker_stats.finish();
     }
 }
 #[cfg(test)]
@@ -319,6 +356,65 @@ fn wave(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adaptive_dispatch_drains_without_preempting_and_resumes() {
+        use crate::resources::{Memory, MIB};
+        use std::sync::{mpsc, Arc};
+        let (a_tx, a_rx) = mpsc::sync_channel(1);
+        let (b_tx, b_rx) = mpsc::sync_channel(1);
+        let (_tx, results) = mpsc::sync_channel(2);
+        let stats = Arc::new(WorkerStats::default());
+        stats.reset(2);
+        let mut pool = Pool {
+            jobs: vec![a_tx, b_tx],
+            results,
+            stop: Arc::new(AtomicBool::new(false)),
+            handles: Vec::new(),
+            pending: Default::default(),
+            idle: vec![0, 1],
+            next: Some(0),
+            inflight: 0,
+            admission: Admission::new(2),
+            worker_stats: stats.clone(),
+            next_sample: Instant::now(),
+        };
+        pool.dispatch(5).unwrap();
+        assert_eq!(b_rx.try_recv().unwrap(), 0);
+        assert!(a_rx.try_recv().is_err());
+        for _ in 0..3 {
+            pool.admission.observe(Some(Memory {
+                rss: 1000 * MIB,
+                available: 4096 * MIB,
+            }));
+        }
+        pool.dispatch(5).unwrap();
+        assert_eq!(a_rx.try_recv().unwrap(), 1);
+        pool.admission.observe(None);
+        pool.dispatch(5).unwrap();
+        assert_eq!(pool.inflight, 2);
+        assert_eq!(stats.snapshot().target, 1);
+        assert!(!pool.stop.load(Ordering::Relaxed));
+        // Simulate result 1 arriving before result 0.
+        pool.inflight -= 1;
+        pool.idle.push(0);
+        pool.pending.insert(1, Ok(None));
+        pool.dispatch(5).unwrap();
+        assert_eq!(pool.next, Some(2));
+        pool.inflight -= 1;
+        pool.idle.push(1);
+        pool.pending.insert(0, Ok(None));
+        pool.dispatch(5).unwrap();
+        assert_eq!(b_rx.try_recv().unwrap(), 2);
+        assert_eq!(pool.pending.keys().copied().collect::<Vec<_>>(), vec![0, 1]);
+        assert_eq!(stats.snapshot().inflight, 1);
+        assert_eq!(stats.snapshot().buffered, 2);
+        assert!(pool.pending.len() + pool.inflight <= pool.jobs.len() * 2);
+        assert!(!pool.stop.load(Ordering::Relaxed));
+        drop(pool);
+        assert_eq!(stats.snapshot().inflight, 0);
+        assert_eq!(stats.snapshot().buffered, 0);
+    }
+
     #[test]
     fn cancelled_wave_has_no_results() {
         let cancel = AtomicBool::new(true);

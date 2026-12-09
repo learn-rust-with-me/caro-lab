@@ -68,6 +68,7 @@ impl Progress {
             })
             .unwrap_or_else(|| "CPU: sampling / unavailable".into());
         let throttle = self.0.throttle_snapshot();
+        let workers = self.0.worker_snapshot();
         column![
             text(memory),
             text(cpu),
@@ -78,8 +79,16 @@ impl Progress {
             text(format!("{} / {} completed", s.completed, s.total)),
             progress_bar(0.0..=s.total.max(1) as f32, s.completed as f32),
             text(format!(
-                "Match {} | Ply {} | Duplicates {} | Workers {}",
-                s.current, s.ply, s.duplicates, self.2
+                "Match {} | Ply {} | Duplicates {}",
+                s.current, s.ply, s.duplicates
+            )),
+            text(format!(
+                "Workers: requested {} | cap {} | admission {}",
+                self.2, workers.configured, workers.target
+            )),
+            text(format!(
+                "Parallel games: {} in flight | {} buffered | down/up {}/{}",
+                workers.inflight, workers.buffered, workers.reductions, workers.restorations
             )),
             text(format!(
                 "Elapsed {:.0}s | New games / min {:.1}",
