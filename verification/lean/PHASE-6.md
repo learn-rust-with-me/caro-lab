@@ -4,8 +4,7 @@
 
 Phase 5 repair aa0a72e passed both exact-commit Lean and Rust workflows
 48261800977 and 48261801219. See PHASE-5.md for the independently verified
-artifact and guard counts. Phase 6A remains an unverified source
-candidate until its own exact-head CI passes.
+artifact and guard counts. Phase 6A was accepted after the unused simp argument repair at 90b276a.
 
 The new generic finite-horizon Game contract separates trusted state
 transitions and legal moves from untrusted certificates. A terminal
@@ -54,3 +53,13 @@ multiple quiet attacks, independently proven non-win certificates,
 and production solver integration remain later work. Full board VCT
 certificates may be large; introduce verified compression rather than
 omitting defenses. Preserve the axiom allowlist and prior checks.
+
+## Acceptance record
+Exact source 90b276a90dce44f02a140e46704943999cdf30f0:
+Lean run 48265600455 and Rust run 48265600383 succeeded. Kernel build,
+797 audited declarations, 20952 generated guards, five archived-witness
+Rust tests, Linux/Windows workspace checks, dependency audit and Gitleaks
+passed. Retained artifact 16265162048, 161012 bytes, reported digest
+sha256:125095c6345f0d2e04e651366e68db7b394e259c65bce51d797fc0d900a7cc50.
+Artifact metadata verified, not independently downloaded/hashed. UAT and
+release packaging skipped by workflow conditions, not counted as passes.

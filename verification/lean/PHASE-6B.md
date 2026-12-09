@@ -1,7 +1,6 @@
 # Phase 6B.1 — Full-board Free VCT and shared-policy compression
 
-Status: source candidate, not accepted CI evidence. Based on Phase 6A
-repair 90b276a. Promotion requires exact CI for both candidates.
+Status: accepted and fast-forward promoted to integration/lean4 at a0ee5d5. Based on accepted Phase 6A repair 90b276a.
 
 The policy is a shared continuation: attack menus are existential and
 the defender operator quantifies over the complete legal list provided
@@ -37,3 +36,14 @@ only. No completeness, optimality, production Rust engine refinement,
 arbitrary-board proof, or measured speedup. Theorem soundness is
 relative to the supplied Game contract. Blocked/Exact/Renju and
 production integration remain open. No master merge.
+
+## Acceptance record
+Exact source a0ee5d599f4177cbd9f11098eb5d12c9d61e241c:
+Lean run 48266104732 and Rust run 48266104833 succeeded. Kernel build,
+877 audited declarations, 20966 generated guards, five VCT Rust tests,
+Linux/Windows workspace checks, dependency audit and Gitleaks passed.
+Artifact 16265294025, 161616 bytes, reported digest
+sha256:ee0cc671fee56c56842fbef5e8efc72c4c6a7ec0d39959fb7fc63328ad3a1f46.
+Artifact metadata verified, not independently downloaded/hashed. UAT and
+release packaging skipped by workflow conditions. Fast-forward promotion
+verified at exact a0ee5d5; no force update or master merge.

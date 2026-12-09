@@ -8,3 +8,4 @@ import CaroVerify.Minimax
 import CaroVerify.AlphaBeta
 import CaroVerify.Threat
 import CaroVerify.Vct
+import CaroVerify.MultiRule

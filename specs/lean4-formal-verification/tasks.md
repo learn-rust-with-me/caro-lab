@@ -24,7 +24,7 @@
 - [x] T015 Verify Phase 4 Rust workspace/security gates and record acceptance (e61fab4; run 48257645586).
 - [ ] T016 Extend AlphaBeta and later Aeneas with separately reviewed scope.
 
-T011–T013 are source-complete; new kernel/Rust execution is pending. T007c3 remains open; no production implementation proof or automatic merge.
+T011–T015 accepted. T007c3 remains open; no production implementation proof or automatic merge.
 
 ## Phase 5 — fail-hard alpha-beta reference
 - [x] T017 Record Phase 4 exact-commit PASS and artifact identity.
@@ -35,7 +35,7 @@ T011–T013 are source-complete; new kernel/Rust execution is pending. T007c3 re
 - [x] T022 Verify Phase 5 Rust workspace/security, example tests and retained evidence (aa0a72e; run 48261801219; artifact 16263148144).
 - [x] T023 Specify Phase 6A threat certificates; later TT and Aeneas remain pending.
 
-Phase 5 source is complete; proofs and Rust comparisons are not yet executed.
+Phase 5 accepted; see exact evidence below.
 T016 remains open for later extraction. No production engine proof or merge.
 
 ### Phase 5 repair
@@ -56,16 +56,26 @@ T021–T023 accepted/implemented as specified; see Phase 5 exact-commit evidence
 - [x] T030 Author Rust replay/certificate example, five tests and twelve
   generated guards, and wire formal CI.
 - [x] T031 Obtain exact Phase 5 acceptance before advancing integration.
-- [ ] T032 Obtain Phase 6A kernel/axiom, 20952 generated guards and Rust
+- [x] T032 Obtain Phase 6A kernel/axiom, 20952 generated guards and Rust
   workspace/security evidence; fix failures without weakening checks.
-- [ ] T033 Phase 6B actual board VCT and verified compression; other rules
+- [x] T033 Phase 6B actual board VCT and verified compression; other rules
   and production solver mapping remain open.
 
-Phase 6A source only, no new proof acceptance. No master merge.
+Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master merge.
 
 ## Phase 6B.1 — compressed Free VCT candidate
 - [x] T034 Author shared-policy verifier and generic soundness theorem.
 - [x] T035 Author legal replay double-three fixture, independent defense enumeration and counterwin controls.
 - [x] T036 Add Rust example tests, fourteen differential guards, imports and retained CI artifact.
-- [ ] T037 Verify Phase 6A repaired exact CI and Phase 6B exact kernel/axiom, all 20966 generated guards and Rust evidence.
-- [ ] T038 Review accepted compression and promote to integration/lean4; extend Blocked/Exact then Renju separately. No master merge.
+- [x] T037 Verify Phase 6A repaired exact CI and Phase 6B exact kernel/axiom, all 20966 generated guards and Rust evidence.
+- [x] T038 Promote accepted compression a0ee5d5 to integration/lean4 by fast-forward; no master merge.
+
+## Phase 6B.2 — multi-rule candidate
+- [x] T039 Record exact Phase 6A and Phase 6B.1 acceptance in documentation.
+- [x] T040 Author MultiRule game and fail-closed replay entry point.
+- [x] T041 Author replay-level soundness and move/terminal theorems (kernel pending).
+- [x] T042 Author four-rule Rust differential fixtures.
+- [x] T043 Add forbidden-move, counterwin and invalid-history tests.
+- [x] T044 Wire CI, imports and retained fixtures; expected cumulative guards 21056.
+- [ ] T045 Verify exact-commit kernel, axiom audit, all 21056 generated guards and Rust workspace/security; promote only after success.
+- [ ] T046 Phase 6B.3 map production engine certificate output and validate real search.

@@ -144,6 +144,18 @@ jobs:
           echo "VCT policy: $count generated differential cases"
           test "$count" -eq 14
           lake env lean "$file"
+      - name: Check rule-aware VCT replay and forbidden moves
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_multirule_fixtures
+          file="$RUNNER_TEMP/CaroMultiRule.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_multirule_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Multi-rule VCT: $count generated differential cases"
+          test "$count" -eq 90
+          lake env lean "$file"
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -191,6 +203,7 @@ jobs:
             ${{ runner.temp }}/CaroAlphaBeta-*.lean
             ${{ runner.temp }}/CaroThreatArchive.lean
             ${{ runner.temp }}/CaroVctPolicy.lean
+            ${{ runner.temp }}/CaroMultiRule.lean
             ${{ runner.temp }}/FalseAlphaBeta.log
           if-no-files-found: warn
           retention-days: 14

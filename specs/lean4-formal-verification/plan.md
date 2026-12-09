@@ -38,3 +38,9 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 3. Replay cross double-three and defender counterwin controls through caro-core and Lean board model; compare 216 first replies and 46224 second-level defense edges in Rust.
 4. Add 14 generated guards and five Rust tests; preserve existing gates and artifacts. Require both Phase 6A and Phase 6B exact CI before promotion.
 5. Next extend replay/game contract to Blocked and Exact, then review Renju legality separately; TT remains Phase 7.
+
+## Phase 6B.2 — multi-rule verification
+1. Record exact Phase 6A and 6B.1 acceptance and fast-forward promotion.
+2. Add rule-aware reference game, fail-closed replay entry point and kernel proofs; reuse the existing Renju model and shared policy checker.
+3. Add sixteen replay cases, five invalid histories, five Rust tests and ninety generated guards. Cross-check full legal move lists, transitions and policy verdicts; include black forbidden actions and white VCT.
+4. Preserve all prior gates; require exact candidate Lean/axiom and Rust CI before promotion. Then map certificates to actual production solver (6B.3).

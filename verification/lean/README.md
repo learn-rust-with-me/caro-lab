@@ -35,6 +35,9 @@ See [Finite-tree minimax correctness](PHASE-4.md). The formal strategy model and
 See [Fail-hard alpha-beta pruning](PHASE-5.md). Phase 4 passed on e61fab4. Phase 5 passed on aa0a72e; see PHASE-5.md for evidence.
 
 ## Phase 6A
-See [Threat certificates](PHASE-6.md). Generic AND/OR certificate soundness and archived Free VCF comparison are source candidates, not production-engine proof.
+See [Threat certificates](PHASE-6.md). Generic AND/OR certificate soundness and archived Free VCF comparison passed exact CI on 90b276a; not a production-engine proof.
 
-Phase 6B.1 candidate: see [PHASE-6B.md](PHASE-6B.md) for shared-policy soundness, full-board Free VCT, coverage, limits and acceptance gates.
+Phase 6B.1 accepted and promoted to integration/lean4 at a0ee5d5: see [PHASE-6B.md](PHASE-6B.md) for shared-policy soundness, full-board Free VCT, coverage, limits and acceptance gates.
+
+## Phase 6B.2
+See [PHASE-6B2.md](PHASE-6B2.md). Rule-aware replay and VCT policy verification is a source candidate, pending exact CI. Checkpoint LEAN4_PHASE6B2_MULTIRULE_CI_PENDING.
