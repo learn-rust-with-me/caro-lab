@@ -3,6 +3,9 @@
 
 mod patch;
 mod snapshot;
+pub mod spec;
+#[doc(hidden)]
+pub mod spec_fixture;
 pub use patch::FilePatch;
 pub use snapshot::{Observation, Snapshot};
 
@@ -94,6 +97,7 @@ fn context(snapshot: &Snapshot, objective: &str, stage: Task, results: &[StageRe
         Task::Develop => &["plan"],
         Task::Test => &["plan", "develop"],
         Task::Review => &["develop", "test"],
+        _ => return Err(AgentError::InvalidOptions),
     };
     let previous: Vec<_> = results.iter().filter(|r| needed.contains(&r.stage)).collect();
     let text = json!({
@@ -215,6 +219,7 @@ pub mod fixture {
                     Task::Develop => json!({"edits":[{"path":PATH,"before":"value + 1","after":"value.saturating_add(1)"}]}).to_string(),
                     Task::Test => "Proposed tests: zero, ordinary values and u32::MAX.".into(),
                     Task::Review => json!({"verdict":"reviewable"}).to_string(),
+                    _ => return Err(Error::InvalidRequest),
                 };
                 let proposal = Proposal {
                     title: format!("Synthetic {} fixture", req.task.name()),

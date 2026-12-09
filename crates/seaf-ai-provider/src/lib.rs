@@ -21,14 +21,18 @@ impl Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Task { Analyze, Research, Plan, Develop, Test, Review }
+pub enum Task { Analyze, Research, Plan, Develop, Test, Review, Specify, Clarify, SpecPlan, SpecTasks, SpecVerify }
 impl Task {
     pub const ALL: [Self; 6] = [Self::Analyze, Self::Research, Self::Plan, Self::Develop, Self::Test, Self::Review];
+
+    pub const SPEC: [Self; 7] = [Self::Specify, Self::Clarify, Self::SpecPlan, Self::SpecTasks, Self::Develop, Self::SpecVerify, Self::Review];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Analyze => "analyze", Self::Research => "research", Self::Plan => "plan",
             Self::Develop => "develop", Self::Test => "test", Self::Review => "review",
+            Self::Specify => "specify", Self::Clarify => "clarify", Self::SpecPlan => "spec_plan",
+            Self::SpecTasks => "spec_tasks", Self::SpecVerify => "spec_verify",
         }
     }
 
@@ -37,7 +41,12 @@ impl Task {
             Self::Analyze => "Identify a concrete weakness from supplied observations; distinguish facts from hypotheses.",
             Self::Research => "Compare plausible alternatives using only supplied context. No web access; label unsupported assumptions.",
             Self::Plan => "Describe a bounded improvement plan and acceptance criteria; do not claim implementation.",
-            Self::Develop => "The change field MUST be a string containing a JSON object of the form {\"edits\":[{\"path\":\"src/example.rs\",\"before\":\"exact unique source substring\",\"after\":\"replacement substring\"}]}. Edit only supplied source files. At most one edit per file, at most four files. No new files, commands, or execution. The example path is illustrative, not permission.",
+            Self::Develop => "The change field MUST be a string containing a JSON object of the form {\"edits\":[{\"path\":\"src/example.rs\",\"before\":\"exact unique source substring\",\"after\":\"replacement substring\"}]}. Edit only supplied source files; when an approved plan is supplied, edit exactly its target paths. At most one edit per file, at most four files. No new files, commands, or execution. The example path is illustrative, not permission.",
+            Self::Specify => r#"The change string must encode JSON {"requirements":[{"id":"R1","description":"observable requirement","acceptance":"testable criterion"}]}. Use consecutive R1..R16 IDs; do not invent decisions."#,
+            Self::Clarify => r#"The change string must encode JSON {"questions":["unresolved question"]}. Empty only if no material ambiguity or conflict remains. Do not invent answers."#,
+            Self::SpecPlan => r#"The change string must encode JSON {"summary":"implementation approach","targets":[{"path":"observed Rust path","requirements":["R1"]}]}. Cover all requirements. Use observed paths only, no new files."#,
+            Self::SpecTasks => r#"The change string must encode JSON {"tasks":[{"id":"T1","path":"planned path","requirements":["R1"],"depends_on":[],"description":"work"}]}. Exactly one task per target. IDs consecutive; dependencies only on earlier tasks; same requirements as target."#,
+            Self::SpecVerify => r#"The change string must encode JSON {"checks":[{"requirement":"R1","test":"proposed test","expected":"expected outcome"}]}. Exactly one proposed check per requirement. Do not claim tests ran."#,
             Self::Test => "Propose test cases and expected results for the supplied candidate patch; do not claim tests ran.",
             Self::Review => "Identify correctness, security and regression concerns; do not approve deployment. For a coding-agent review, the change field MUST be a string containing exactly {\"verdict\":\"reviewable\"} or {\"verdict\":\"revise\"}. Use revise if unresolved issues require changes. This is advice only.",
         }
@@ -215,7 +224,7 @@ pub struct ResultData {
 
 impl Router {
     pub fn new(routes: Vec<Route>) -> Result<Self, Error> {
-        if routes.is_empty() || routes.len() > Task::ALL.len() { return Err(Error::InvalidConfig); }
+        if routes.is_empty() || routes.len() > 11 { return Err(Error::InvalidConfig); }
         for (i, route) in routes.iter().enumerate() {
             if routes[..i].iter().any(|r| r.task == route.task)
                 || (route.provider.kind().external()
