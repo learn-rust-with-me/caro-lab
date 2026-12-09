@@ -1,5 +1,5 @@
 //! Fixed, non-streaming JSON HTTP adapters. No arbitrary endpoint or tool name.
-use super::{AiProvider, Error, Kind, ProviderFuture, RawResponse, Request, Usage, SYSTEM};
+use super::{AiProvider, Error, Kind, ProviderFuture, RawResponse, Request, Usage};
 use reqwest::{Client, RequestBuilder};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -117,7 +117,8 @@ impl AiProvider for HttpProvider {
 
 fn body(kind: Kind, model: &str, r: &Request) -> Value {
     let prompt = r.prompt();
-    let messages = json!([{"role":"system","content":SYSTEM},{"role":"user","content":prompt}]);
+    let system = r.system();
+    let messages = json!([{"role":"system","content":system},{"role":"user","content":prompt}]);
     match kind {
         Kind::OpenAi => json!({
             "model": model, "messages": messages, "stream": false, "n": 1,
@@ -133,18 +134,18 @@ fn body(kind: Kind, model: &str, r: &Request) -> Value {
             "keep_alive": 0, "options": {"num_predict":r.max_output_tokens, "num_ctx":r.input_token_allowance + r.max_output_tokens}
         }),
         Kind::Claude => json!({
-            "model": model, "system": SYSTEM, "messages":[{"role":"user","content":prompt}],
+            "model": model, "system": system, "messages":[{"role":"user","content":prompt}],
             "max_tokens":r.max_output_tokens, "stream":false
         }),
         Kind::Gemini => json!({
-            "systemInstruction":{"parts":[{"text":SYSTEM}]},
+            "systemInstruction":{"parts":[{"text":system}]},
             "contents":[{"role":"user","parts":[{"text":prompt}]}],
             "generationConfig":{"candidateCount":1,"maxOutputTokens":r.max_output_tokens,"responseMimeType":"application/json"}
         }),
         Kind::Mcp => json!({
             "jsonrpc":"2.0","id":1,"method":"tools/call",
             "params":{"name":MCP_TOOL,"arguments":{
-                "model":model,"system":SYSTEM,"prompt":prompt,
+                "model":model,"system":system,"prompt":prompt,
                 "input_token_allowance":r.input_token_allowance,"max_output_tokens":r.max_output_tokens
             },"_meta":{
                 "io.modelcontextprotocol/protocolVersion":MCP_VERSION,
