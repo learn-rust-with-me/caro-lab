@@ -15,8 +15,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # Keep exact-commit acceptance evidence when a later RC repair is pushed.
-  group: caro-ci-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/dev/v14.37-storage-recovery' && format('-{0}', github.sha) || '' }}
+  # Preserve exact-commit acceptance evidence when a later repair is pushed.
+  group: caro-ci-${{ github.workflow }}-${{ github.ref }}${{ (github.ref == 'refs/heads/dev/v14.37-storage-recovery' || github.ref == 'refs/heads/dev/v14.38-rules-resource') && format('-{0}', github.sha) || '' }}
   cancel-in-progress: true
 jobs:
   dependency-audit:

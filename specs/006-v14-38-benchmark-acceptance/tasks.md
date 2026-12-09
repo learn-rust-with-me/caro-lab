@@ -18,3 +18,7 @@ Do not mark acceptance based on scheduled execution. All Phase 3–7
 acceptance tasks remain open until verified. No new CPU quota or PR.
 
 T004–T007 are source-complete. T008–T012 remain open until execution and review; no hosted/device PASS recorded.
+
+### CI convergence — 2026-12-09
+
+Run [48233128987](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48233128987) at `2ee4853` passed Resolve, Cargo Audit, Gitleaks and original Rustfmt. Independent strict source job 148061857980 reported original_format_exit=0 and original_clippy_exit=101 (`clippy::some_filter`, caro-engine/src/lib.rs:372). Apply the exact suggested `then_some` correction; retain -D warnings. Both platform verify jobs were still running at this snapshot; their logs were unavailable until completion. Extend existing exact-SHA concurrency grouping to the V14.38 branch so a repair push does not cancel older diagnostic evidence. T008–T012 remain open; the final acceptance evidence must match the new HEAD.

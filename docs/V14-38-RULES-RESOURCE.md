@@ -339,3 +339,15 @@ runs, not a single continuous batch. No actual win rate, RAM reduction,
 or target-device result claimed yet. Desktop builds retain current
 0.14.37 pre-RC identity. Versioned RC, package verification and release
 remain separately authorized. No new PR, master merge or CPU quota.
+
+### Phase 8 convergence: first strict Clippy repair
+
+Run 48233128987 at 2ee4853 passed resolution, security and the original
+Rustfmt check; independent strict-source job 148061857980 failed on
+`clippy::some_filter` in caro-engine/src/lib.rs:372. Apply the exact
+suggested `then_some` replacement without changing cancellation semantics
+or suppressing warnings. Platform verify jobs were still in progress
+at the initial diagnosis. Use per-commit concurrency groups on V14.38
+(as already used for V14.37) to retain evidence while repairing; only the
+current exact-head run can satisfy acceptance. No engine budget, rule,
+dependency, persisted data, version or release change.
