@@ -51,3 +51,7 @@ both optimized binary smoke checks pass.
 SC-003: Device and gameplay evidence recorded, or explicitly waived by
 owner (waived does not mean passed).
 SC-004: Versioned RC acceptance and release authorized separately.
+
+## Hosted acceptance convergence addendum
+
+The exact baseline 4dc7679 passed all required hosted gates in run 48233719011. For manual UAT only, produce unsigned portable engineering packages after optimized benchmark/build, with source SHA, workflow run/attempt, canonical lock digest, executable SHA-256 and native --version/--print-data-dir smoke. Reuse the existing release_package.py format and pinned actions. Download both packages on a separate verification runner and validate every manifest file, architecture, build identity and independent build checksum without executing downloaded binaries. The new aggregate gate must require this verification. Artifact names explicitly say pre-rc; root version remains 0.14.37. No versioned RC, tag, GitHub Release, permission change or merge is authorized. Real 8 GiB UAT remains pending.

@@ -18,3 +18,7 @@
 
 Keep existing pinned actions/toolchain and read-only workflow permissions.
 No local Rust toolchain is available. New validators are exercised in CI.
+
+## Pre-RC portable distribution
+
+Use existing optimized binaries rather than recompiling in another packaging job. Download the canonical resolve metadata/lock; compare lock content normalized for Windows line endings. Hash the local built executable, run existing packer self-tests and native smoke, upload unsigned pre-RC packages. Independent job downloads packages and benchmark evidence, checks canonical lock and recomputes SHA-256 through the existing verifier. Extend hosted aggregate prerequisites; retain historical V14.37 job conditions. Record acceptance of the previous SHA before changing workflow. New packaging workflow must pass on its own exact head before any UAT artifact is offered as verified.

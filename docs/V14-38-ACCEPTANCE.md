@@ -71,3 +71,7 @@ a waiver is not PASS. Current builds still carry 0.14.37, so do not
 publish as 0.14.38. Obtain explicit authorization, bump version with real
 lockfile consistency, rerun strict gates and independent SHA-256 package
 verification before any release or master merge.
+
+## Hosted baseline and pre-RC package procedure
+
+The accepted hosted baseline is recorded in [V14-38-HOSTED-EVIDENCE.md](V14-38-HOSTED-EVIDENCE.md). The new V14.38 workflow produces unsigned `v14-38-pre-rc-<os>-<sha>-a<attempt>` portable package artifacts only after successful benchmark/build and native CLI smoke. Require the same-run independent `v14_38_verify_pre_rc` job and aggregate hosted gate to pass. Download the matching platform artifact; extract it into a new writable directory, verify every file listed in SHA256SUMS.txt, and check BUILD-INFO.json against the candidate SHA and run. On Windows verify each SHA-256 with Get-FileHash; on Linux use sha256sum -c SHA256SUMS.txt. Set CARO_DATA_DIR to a new absolute disposable path before launching. The binary still identifies as 0.14.37, not a published 0.14.38 release. Never overwrite a live install or load original production data during UAT. New exact-head verification and all manual cases remain pending until observed.

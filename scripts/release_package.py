@@ -134,7 +134,7 @@ def package(args):
     (args.out / "BUILD-INFO.json").write_text(
         json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (args.out / "README.txt").write_text(
-        "CARO LAB - unsigned release candidate\n"
+        "CARO LAB - unsigned CI build (not a published release)\n"
         "Verify SHA256SUMS.txt before use. Keep files together in a writable directory.\n"
         "Linux: chmod +x caro-lab; sha256sum -c SHA256SUMS.txt; ./caro-lab\n"
         "Windows: Get-FileHash .\\caro-lab.exe -Algorithm SHA256; compare SHA256SUMS.txt.\n"

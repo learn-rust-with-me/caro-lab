@@ -7,7 +7,11 @@
 - [x] Hosted results separate from target device and gameplay.
 - [x] Endurance campaign is not a single uninterrupted 10000-game batch.
 - [x] No CPU quota, dependency, PR, merge or release.
-- [ ] Workflow and validator execution verified.
-- [ ] All hosted acceptance evidence verified.
+- [x] Workflow and validator execution verified on 4dc7679.
+- [x] Hosted acceptance job logs and artifact metadata reviewed for 4dc7679.
 - [ ] Target-device evidence recorded or explicitly waived.
 - [ ] Versioned RC and release authorization.
+
+- [x] Pre-RC packaging contract and independent verification wiring implemented.
+- [ ] New exact-head pre-RC packaging and hosted gate execution verified.
+- [ ] Downloaded pre-RC packages used for target-device UAT.

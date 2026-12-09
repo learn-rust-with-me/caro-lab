@@ -7,9 +7,9 @@
 - [x] T005 Add cross-platform optimized benchmark/build and CSV validator.
 - [x] T006 Add actual-engine profiles and aggregate hosted gate.
 - [x] T007 Add target-device/manual endurance and gameplay checklist.
-- [ ] T008 Validate workflow and validator execution.
-- [ ] T009 Fix all exact-head CI build/test/lint/security failures.
-- [ ] T010 Review actual benchmark, stress, build and hosted gate evidence.
+- [x] T008 Validate workflow and validator execution.
+- [x] T009 Fix all exact-head CI build/test/lint/security failures.
+- [x] T010 Review actual benchmark, stress, build and hosted gate evidence.
 - [ ] T011 Perform 8 GiB GUI/recovery/cancel/gameplay tests.
 - [ ] T012 Prepare versioned RC and exact package verification; seek owner
   decision before merging or publishing.
@@ -22,3 +22,18 @@ T004–T007 are source-complete. T008–T012 remain open until execution and rev
 ### CI convergence — 2026-12-09
 
 Run [48233128987](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48233128987) at `2ee4853` passed Resolve, Cargo Audit, Gitleaks and original Rustfmt. Independent strict source job 148061857980 reported original_format_exit=0 and original_clippy_exit=101 (`clippy::some_filter`, caro-engine/src/lib.rs:372). Apply the exact suggested `then_some` correction; retain -D warnings. Both platform verify jobs were still running at this snapshot; their logs were unavailable until completion. Extend existing exact-SHA concurrency grouping to the V14.38 branch so a repair push does not cancel older diagnostic evidence. T008–T012 remain open; the final acceptance evidence must match the new HEAD.
+
+
+
+### Verified hosted baseline — 2026-12-09
+
+[Run 48233719011](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48233719011) passed every required strict and security job on exact source `4dc7679ae3085a21ef737166ebe839e590df0a11`; see [hosted acceptance evidence](../../docs/V14-38-HOSTED-EVIDENCE.md). The checked CI tasks refer to that tested source, not a claim that subsequent commits passed. Real device, GUI and strength acceptance remain open.
+
+## Pre-RC UAT distribution addendum
+
+- [x] T013 Record measured accepted-baseline evidence and artifact references.
+- [x] T014 Implement unsigned Windows/Linux portable pre-RC packages, independent byte verification, and mandatory aggregate gate dependency. Source complete; execution pending.
+- [ ] T015 Verify new exact-head CI, both pre-RC package artifacts, SHA-256/architecture/identity and native CLI smoke.
+- [ ] T016 Run manual target-device UAT with verified pre-RC artifacts; preserve version 0.14.37 until explicit versioned-RC approval.
+
+T011/T012 remain open. A new workflow change requires new exact-head hosted acceptance; do not transfer the previous PASS to new HEAD.

@@ -424,7 +424,7 @@ jobs:
 
   v14_38_benchmarks:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
-    needs: [verify, strict_source, dependency-audit, secret-scan]
+    needs: [resolve, verify, strict_source, dependency-audit, secret-scan]
     strategy:
       fail-fast: false
       matrix:
@@ -437,6 +437,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: workspace-lock
+          path: reports/resolved-lock
       - name: Install Linux native dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
@@ -459,6 +463,34 @@ jobs:
           }
           python scripts/validate_expert_benchmark.py desktop --out reports/v14-38/desktop.json
           git diff --exit-code -- Cargo.lock Cargo.toml
+      - name: Package unsigned pre-RC engineering build
+        shell: bash
+        run: |
+          set -euo pipefail
+          platform=linux-x86_64
+          binary=target/release/caro-lab
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            platform=windows-x86_64
+            binary+=.exe
+          fi
+          python -c "from pathlib import Path; a=Path('Cargo.lock').read_bytes().replace(b'\\r\\n',b'\\n'); b=Path('reports/resolved-lock/Cargo.lock').read_bytes().replace(b'\\r\\n',b'\\n'); assert a==b, 'Resolved lock mismatch'"
+          sha256sum "$binary" > reports/v14-38/release-binary.sha256
+          python scripts/release_package.py self-test
+          python scripts/release_package.py pack --target "$platform" \
+            --binary "$binary" --out reports/v14-38-pre-rc \
+            --metadata reports/resolved-lock/workspace-metadata.json \
+            --lock reports/resolved-lock/Cargo.lock \
+            --build-checksum reports/v14-38/release-binary.sha256 \
+            --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            > reports/v14-38/pre-rc-package.json
+          cat reports/v14-38/pre-rc-package.json
+      - name: Upload unsigned pre-RC portable package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v14-38-pre-rc-${{ matrix.os }}-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/v14-38-pre-rc/
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload exact-source benchmark and build evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -506,9 +538,65 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  v14_38_verify_pre_rc:
+    # Independent artifact-byte verification. No execution of downloaded binaries.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
+    needs: [resolve, v14_38_benchmarks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: workspace-lock
+          path: reports/resolved-lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: v14-38-pre-rc-windows-2022-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/downloaded/windows
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: v14-38-pre-rc-ubuntu-24.04-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/downloaded/linux
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: v14-38-benchmark-windows-2022-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/benchmark/windows
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: v14-38-benchmark-ubuntu-24.04-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/benchmark/linux
+      - name: Verify package bytes, exact identity and independent build hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cmp Cargo.lock reports/resolved-lock/Cargo.lock
+          mkdir -p reports/v14-38-pre-rc-verification
+          python3 scripts/release_package.py self-test
+          for os in windows linux; do
+            python3 scripts/release_package.py verify \
+              --target "$os-x86_64" --out "reports/downloaded/$os" \
+              --metadata reports/resolved-lock/workspace-metadata.json \
+              --lock Cargo.lock \
+              --build-checksum "reports/benchmark/$os/release-binary.sha256" \
+              --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+              > "reports/v14-38-pre-rc-verification/$os.json"
+            cat "reports/v14-38-pre-rc-verification/$os.json"
+          done
+      - name: Upload independent pre-RC verification evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v14-38-pre-rc-verification-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/v14-38-pre-rc-verification/
+          if-no-files-found: error
+          retention-days: 30
+
   v14_38_hosted_acceptance:
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
-    needs: [resolve, verify, strict_source, dependency-audit, secret-scan, v14_38_benchmarks, v14_38_engine_stress]
+    needs: [resolve, verify, strict_source, dependency-audit, secret-scan, v14_38_benchmarks, v14_38_engine_stress, v14_38_verify_pre_rc]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -522,7 +610,7 @@ jobs:
           import json
           import os
           from pathlib import Path
-          required = {"resolve", "verify", "strict_source", "dependency-audit", "secret-scan", "v14_38_benchmarks", "v14_38_engine_stress"}
+          required = {"resolve", "verify", "strict_source", "dependency-audit", "secret-scan", "v14_38_benchmarks", "v14_38_engine_stress", "v14_38_verify_pre_rc"}
           results = {key: item["result"] for key, item in json.loads(os.environ["GATE_RESULTS"]).items()}
           passed = set(results) == required and all(value == "success" for value in results.values())
           report = {

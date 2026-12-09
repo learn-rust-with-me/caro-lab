@@ -351,3 +351,7 @@ at the initial diagnosis. Use per-commit concurrency groups on V14.38
 (as already used for V14.37) to retain evidence while repairing; only the
 current exact-head run can satisfy acceptance. No engine budget, rule,
 dependency, persisted data, version or release change.
+
+### Hosted technical acceptance completed — 2026-12-09
+
+Exact source 4dc7679 passed run 48233719011: 12 successful jobs, five intentionally skipped historical V14.37 jobs, no failed/cancelled jobs. Windows/Linux strict gates, both Expert benchmark jobs, three actual-engine stress profiles (1200 games total) and hosted aggregate passed. See [measured evidence](V14-38-HOSTED-EVIDENCE.md). This supersedes earlier pending CI statements for the accepted source, not any subsequent commit. Pre-RC package workflow is now extended for unsigned portable test builds and independent verification. It must pass anew on the changed head. No version bump, target-device waiver, release or merge.
