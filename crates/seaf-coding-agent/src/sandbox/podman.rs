@@ -54,7 +54,7 @@ case "$step" in
 esac
 "#;
 
-fn command() -> Command {
+pub(crate) fn command() -> Command {
     let mut cmd = Command::new(PODMAN);
     cmd.env_clear().env("PATH", "/usr/bin:/bin").env("LANG", "C")
         .current_dir("/").arg("--remote=false").stdin(Stdio::null());
@@ -66,7 +66,7 @@ fn command() -> Command {
     cmd
 }
 
-fn wait(cmd: &mut Command, seconds: u64) -> Result<Option<ExitStatus>> {
+pub(crate) fn wait(cmd: &mut Command, seconds: u64) -> Result<Option<ExitStatus>> {
     let mut child = cmd.spawn()?;
     let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {

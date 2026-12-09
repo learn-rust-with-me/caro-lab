@@ -2,7 +2,7 @@
 //! for execution. No Git writes, promotion, release, or general command API.
 pub(crate) mod staging;
 #[cfg(target_os = "linux")]
-mod podman;
+pub(crate) mod podman;
 
 use crate::spec::{Implementation, PlanBundle};
 use ring::rand::{SecureRandom, SystemRandom};

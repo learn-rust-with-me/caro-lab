@@ -11,6 +11,7 @@ const MIN_PAIRS:usize=32;
 const MAX_PAIRS:usize=128;
 const MAX_FILE:usize=2*1024*1024;
 const MAX_METRIC:u64=1_000_000_000_000_000;
+pub mod benchmark;
 pub const POLICY:&str="seaf-caro-quality/1";
 pub const SIGNING_PREFIX:&[u8]=b"SEAF-QUALITY-EVIDENCE-v1\0";
 
@@ -199,10 +200,13 @@ fn sign_tail(won:u32,lost:u32)->f64{
     tail.min(1.0)
 }
 fn matches(s:&Suite,e:&Evidence)->Result<MatchSummary>{
-    check(e.pairs.len()==s.openings.len(),"pair_count")?;
+    summarize_pairs(s,&e.pairs)
+}
+fn summarize_pairs(s:&Suite,pairs:&[Pair])->Result<MatchSummary>{
+    check(pairs.len()==s.openings.len(),"pair_count")?;
     let mut a=MatchSummary{pairs:s.openings.len() as u32,wins:0,draws:0,losses:0,pairs_won:0,pairs_tied:0,
         pairs_lost:0,score:0.0,one_sided_sign_p:1.0,descriptive_elo_delta:None};
-    for (p,&opening) in e.pairs.iter().zip(&s.openings){
+    for (p,&opening) in pairs.iter().zip(&s.openings){
         check(p.opening==opening,"opening_order")?;
         let x=replay(&p.games[0],opening,1)?;let y=replay(&p.games[1],opening,2)?;
         for result in [x,y]{match result{2=>a.wins+=1,1=>a.draws+=1,_=>a.losses+=1}}
