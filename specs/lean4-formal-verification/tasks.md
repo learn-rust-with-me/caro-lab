@@ -85,11 +85,25 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T048 Implement opt-in bounded candidate witness synthesis and Lean root-binding theorem (kernel pending).
 - [x] T049 Add real choose immediate/VCF/VCT fixtures, invalid/cancel/budget/negative tests and seventeen generated guards.
 - [x] T050 Wire formal CI and retained artifact; expected cumulative 21073 guards.
-- [ ] T051 Verify exact candidate Lean and Rust CI, record acceptance and promote if eligible.
-- [ ] T052 Phase 6B.3.2 integrate actual Expert VCF/VCT output on compatible V14.38 baseline and verify provenance; no unrelated branch merge.
+- [x] T051 Accept df67aa6 and fast-forward to integration/lean4.
+- [x] T052 Implement and accept isolated Expert mapping; no unrelated branch merge.
 
 ## Phase 6B.3.2 — isolated actual Expert mapping
 - [x] T053 Create isolated Expert-baseline candidate, retain formal-only files from 6B.3.1.
 - [x] T054 Add opt-in search_expert_with_witness and actual positive solver output fixtures, four tests and seventeen guards (source only).
-- [ ] T055 Obtain exact candidate kernel/axiom, all 21090 guards and Rust workspace/security gates. Review any rule/API drift and record evidence.
-- [ ] T056 Plan compatible promotion after both mapping candidates pass; no cross-branch or master merge yet.
+- [x] T055 Accept df2b68c: Lean 48270901522 and Rust 48270900635 PASS, 21090 guards.
+- [x] T056 Promote shared mapping only; retain Expert-specific source separately.
+
+## Phase 7A — accepted
+- [x] T057–T060 Author hash/probe/cache contracts and actual legacy search tests.
+- [x] T061 Accept a5d0333: Lean 48272780539 and Rust 48272780564 PASS, 24006 guards, artifact 16269000838.
+- [x] T062 Fast-forward integration/lean4 to a5d0333; no master merge.
+
+## Phase 7B — packed Expert table candidate
+- [x] T063 Create isolated branch from accepted Expert df2b68c; carry forward Phase 7A model and adapted tests.
+- [x] T064 Author base-four word/board roundtrip and injectivity proofs (kernel pending).
+- [x] T065 Author bounded scan soundness and conditional reachability proof.
+- [x] T066 Author payload identity and physical collision traces.
+- [x] T067 Author count, saturation and memory contracts and actual allocation tests.
+- [x] T068 Wire 4456 new guards, all 2933 adapted TT guards, prior Expert gates and negative control (28479 cumulative expected).
+- [ ] T069 Verify exact candidate CI, evidence and compatibility; only then accept. No cross-branch engine merge.

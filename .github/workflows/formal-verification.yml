@@ -180,6 +180,58 @@ jobs:
           echo "Expert mapping: $count generated differential cases"
           test "$count" -eq 17
           lake env lean "$file"
+      - name: Check actual transposition hash, probe and cache reuse
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --lib tt_verification::
+          file="$RUNNER_TEMP/CaroTransposition.lean"
+          CARO_LEAN_TT_FIXTURES="$file" cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --lib tt_verification::export_fixtures -- --exact
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Transposition: $count generated differential cases"
+          test "$count" -eq 2933
+          lake env lean "$file"
+      - name: Transposition collision negative control
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify.Transposition\n#guard probe (⟨7, [(0,1)], 1, 2⟩ : ProbeKey) ⟨7, [(0,2)], 1, 2⟩ .exact 10 (-20) 20 == none\n' > "$RUNNER_TEMP/TrueTT.lean"
+          lake env lean "$RUNNER_TEMP/TrueTT.lean"
+          printf 'import CaroVerify\nopen CaroVerify.Transposition\n#guard probe (⟨7, [(0,1)], 1, 2⟩ : ProbeKey) ⟨7, [(0,2)], 1, 2⟩ .exact 10 (-20) 20 == some 10\n' > "$RUNNER_TEMP/FalseTT.lean"
+          if lake env lean "$RUNNER_TEMP/FalseTT.lean" > "$RUNNER_TEMP/FalseTT.log" 2>&1; then
+            echo "::error::False collision check unexpectedly succeeded"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/FalseTT.log"
+          grep -F 'error: Expression' "$RUNNER_TEMP/FalseTT.log"
+      - name: Verify Expert packed board and open-addressing table
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --lib transposition::packed_verification::
+          file="$RUNNER_TEMP/CaroPackedTable.lean"
+          CARO_LEAN_PACKED_FIXTURES="$file" cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --lib transposition::packed_verification::export_fixtures -- --exact
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Packed table: $count generated differential cases"
+          test "$count" -eq 4456
+          lake env lean "$file"
+      - name: Packed table negative control
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify.PackedTable\n#guard locateIndex [none,none,none,some (7,samplePayload)] 11 == some 0\n' > "$RUNNER_TEMP/TruePacked.lean"
+          lake env lean "$RUNNER_TEMP/TruePacked.lean"
+          printf 'import CaroVerify\nopen CaroVerify.PackedTable\n#guard locateIndex [none,none,none,some (7,samplePayload)] 11 == some 3\n' > "$RUNNER_TEMP/FalsePacked.lean"
+          if lake env lean "$RUNNER_TEMP/FalsePacked.lean" > "$RUNNER_TEMP/FalsePacked.log" 2>&1; then
+            echo "::error::False slot-collision check unexpectedly succeeded"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/FalsePacked.log"
+          grep -F 'error: Expression' "$RUNNER_TEMP/FalsePacked.log"
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -230,6 +282,10 @@ jobs:
             ${{ runner.temp }}/CaroMultiRule.lean
             ${{ runner.temp }}/CaroEngineMapping.lean
             ${{ runner.temp }}/CaroExpertMapping.lean
+            ${{ runner.temp }}/CaroTransposition.lean
+            ${{ runner.temp }}/FalseTT.log
+            ${{ runner.temp }}/CaroPackedTable.lean
+            ${{ runner.temp }}/FalsePacked.log
             ${{ runner.temp }}/FalseAlphaBeta.log
           if-no-files-found: warn
           retention-days: 14

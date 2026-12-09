@@ -43,7 +43,13 @@ Phase 6B.1 accepted and promoted to integration/lean4 at a0ee5d5: see [PHASE-6B.
 See [PHASE-6B2.md](PHASE-6B2.md). Rule-aware replay and VCT policy verification passed exact CI at ebda76c and was promoted to integration/lean4.
 
 ## Phase 6B.3
-See [PHASE-6B3.md](PHASE-6B3.md). Candidate-bound engine witness construction and root-binding proof are source candidates. Actual Expert VCF/VCT output integration remains separate. Checkpoint LEAN4_PHASE6B3_1_ENGINE_MAPPING_CI_PENDING.
+See [PHASE-6B3.md](PHASE-6B3.md). Candidate-bound engine witness construction and root-binding proof passed exact CI. Actual Expert VCF/VCT output integration remains separate. Checkpoint LEAN4_PHASE6B3_1_ENGINE_MAPPING_CI_PENDING.
 
 ### Phase 6B.3.2 isolated Expert candidate
 Baseline 48b9ff4; copied formal-only candidate df67aa6 and added actual Expert search adapter. Expected 21090 generated guards, pending CI. This branch is not the integration branch. See PHASE-6B3-EXPERT.md.
+
+## Phase 7A — accepted
+See [PHASE-7.md](PHASE-7.md). Accepted a5d0333, 24006 guards, promoted to integration/lean4.
+
+## Phase 7B — isolated Expert candidate
+See [PHASE-7B.md](PHASE-7B.md). Expected 28479 guards (21090 Expert baseline + 2933 Phase 7A adapted + 4456 packed table). Kernel and full CI pending. Checkpoint LEAN4_PHASE7B_PACKED_TABLE_CI_PENDING.

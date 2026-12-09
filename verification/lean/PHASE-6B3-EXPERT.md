@@ -1,10 +1,9 @@
 # Phase 6B.3.2 — Actual Expert VCF/VCT output mapping
 
-Status: source candidate, isolated branch. Expert engine baseline
+Status: accepted on isolated branch, not merged into integration/lean4. Expert engine baseline
 48b9ff42e318bdd798fd3a905d77e12db02d533d (Rust workspace run
 48254293743 passed). Formal-only files and candidate bridge copied
-from df67aa6af08502b04ee0bca9a5e62daed0e8b604, which remains a separate
-candidate until its exact CI passes. The Expert branch was not merged
+from df67aa6af08502b04ee0bca9a5e62daed0e8b604, which passed exact CI and was promoted to integration/lean4. The Expert branch was not merged
 into integration/lean4. Existing Expert and legacy search implementations
 are unchanged; no dependency changes. Different caro-core blobs require
 the complete previous differential suite again.
@@ -37,3 +36,17 @@ builder reconstructs the strategy; it does not prove equivalence of
 the solver's internal threat reductions. No TT formal equivalence,
 Swap2, runtime Lean integration, or master merge. Review both isolated
 candidates and branch alignment before promotion.
+
+## Acceptance record — 6B.3.2
+Exact commit df2b68c5118e311b2d1ac9681babfee8e3f761e6: Lean run
+48270901522 and Rust run 48270900635 succeeded. Kernel, 916 audited
+declarations, all 21090 generated guards including 17 Expert guards,
+four Expert unit tests, Linux/Windows, dependency audit and Gitleaks
+passed. Artifact 16267092329, 165323 bytes, reported digest
+sha256:ae0ec0fe8f8b31878196c21ce2cf4e7e78f3212e19631bf6ee78a0050bd09a53.
+Metadata verified, not independently downloaded/hashed. Conditional
+UAT, V14.38 stress/benchmark/hosted acceptance and release jobs skipped;
+not counted as passes. Shared source df67aa6 promoted to integration/lean4.
+Expert-specific adapter and packed TT remain on compatible Expert branch;
+this acceptance document is compatible with both branches. No cross-branch
+engine merge or master merge. Phase 7B will target its packed TT.

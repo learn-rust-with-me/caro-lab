@@ -263,3 +263,7 @@ mod tests {
         assert!(smaller.allocated_bytes() < bytes);
     }
 }
+
+#[cfg(test)]
+#[path = "packed_verification.rs"]
+mod packed_verification;

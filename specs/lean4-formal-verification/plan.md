@@ -52,3 +52,10 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 4. Phase 6B.3.2: integrate on the actual V14.38 Expert solver branch after compatible branch alignment. Compare actual VCF/VCT solver outputs and provenance, including cancellation/timeout. Do not claim equivalence of either production search or expert proven_win flag from 6B.3.1 alone.
 
 Phase 6B.3.2 candidate uses the exact Expert source 48b9ff4 and copies the formal-only source snapshot from df67aa6 (unaccepted until exact CI). Keep separate history and baseline; both candidates must pass before planning compatible integration. Expert search and legacy chooser unchanged.
+
+## Phase 7B — Expert packed table
+1. Record accepted Phase 7A a5d0333 (24006 guards) and verified fast-forward into integration/lean4; preserve Expert df2b68c baseline.
+2. Copy accepted Transposition.lean unchanged; adapt Phase 7A Rust fixtures to actual packed storage, keep prior Expert gates.
+3. Add PackedTable.lean digit and chunk proofs, probe soundness/reachability, payload identity, saturation and memory contracts.
+4. Add test-only physical traces with independent reference map, actual pack and allocation tests, 4456 new guards and negative control; expected 28479 cumulative. Require exact candidate CI; fix failures without weakening gates.
+5. Full invariant preservation/refinement of production Rust and allocator behavior remain Aeneas/next steps. Keep Expert branch isolated; no unrelated master or engine merge.
