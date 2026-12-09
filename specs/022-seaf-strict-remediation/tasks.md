@@ -12,3 +12,6 @@
 - [x] Verify all five triggered workflows on reconciled head 534a1ea, including strict-source logs and downloaded standalone artifacts on both OS (standalone push not triggered).
 - [x] Extend standalone workflow path coverage to root Cargo.toml and archived SDK documentation; retain existing gates.
 - [ ] Confirm all six workflows on the new workflow-coverage head; record independent review and runtime UAT separately.
+- [x] Inspect PR manager evidence durability and implement parent/record directory sync without retry or authority changes.
+- [ ] Confirm exact-head regression, strict source and all six CI runs for PR journal durability remediation.
+- [ ] Independent security review and real crash/recovery UAT remain required.

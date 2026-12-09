@@ -250,8 +250,19 @@ fn write_new(path: &Path, v: &Value) -> Result<()> {
         .open(path)?;
     f.write_all(&serde_json::to_vec_pretty(v)?)?;
     f.sync_all()?;
+    fs::File::open(path.parent().ok_or("missing evidence parent")?)?.sync_all()?;
     Ok(())
 }
+
+// Persist the new directory entry before recording the intent. If either
+// sync fails, return without issuing POST; never reuse an uncertain directory.
+fn persist_intent(out: &Path, value: &Value) -> Result<()> {
+    let parent = out.parent().ok_or("missing intent parent")?;
+    crate::sandbox::private_dir(out)?;
+    fs::File::open(parent)?.sync_all()?;
+    write_new(&out.join("intent.json"), value)
+}
+
 pub async fn create(api: &GitHub, i: &Inputs<'_>, confirmed: &str, out: &Path) -> Result<Value> {
     let (b, report, head, t) = reviewed(i)?;
     let e = envelope(&t)?;
@@ -277,9 +288,7 @@ pub async fn create(api: &GitHub, i: &Inputs<'_>, confirmed: &str, out: &Path) -
             "output must be separate",
         )?;
     }
-    crate::sandbox::private_dir(&out)?;
-    write_new(&out.join("intent.json"), &e)?;
-    std::fs::File::open(&out)?.sync_all()?;
+    persist_intent(&out, &e)?;
     api.verify(&b, &head, i.base).await?;
     // Do not send source, prompts, credentials, private holdout positions or raw logs.
     let body=format!("SEAF experimental review only.\n\nBase: {}\nCandidate: {}\nPlan SHA-256: {}\nImplementation SHA-256: {}\nSession head: {}\nQuality evidence SHA-256: {}\nSuite SHA-256: {}\n\nIndependent evaluator evidence passed the configured screen. Human review and required CI remain mandatory. Not authorized for release.",
@@ -329,6 +338,27 @@ mod tests {
         assert!(!base_ok("seaf/experiment/test"));
         assert!(base_ok("master"));
     }
+    #[test]
+    fn intent_and_evidence_are_exclusive() {
+        let root = crate::tests::TempDir::new();
+        let out = root.0.join("pr-evidence");
+        let intent = json!({"ticket_sha256": "original"});
+        persist_intent(&out, &intent).unwrap();
+        assert!(persist_intent(&out, &json!({"ticket_sha256": "retry"})).is_err());
+        let read = |name: &str| -> Value {
+            serde_json::from_slice(&fs::read(out.join(name)).unwrap()).unwrap()
+        };
+        assert_eq!(read("intent.json"), intent);
+        let observed = json!({"number": 1});
+        write_new(&out.join("observed.json"), &observed).unwrap();
+        assert!(write_new(&out.join("observed.json"), &json!({"number": 2})).is_err());
+        assert_eq!(read("observed.json"), observed);
+        let receipt = json!({"number": 1, "draft": true});
+        write_new(&out.join("receipt.json"), &receipt).unwrap();
+        assert!(write_new(&out.join("receipt.json"), &json!({"number": 2})).is_err());
+        assert_eq!(read("receipt.json"), receipt);
+    }
+
     #[test]
     fn ticket_changes_with_content() {
         assert_ne!(
