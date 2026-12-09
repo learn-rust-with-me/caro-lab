@@ -1,8 +1,9 @@
-use super::*;
+use super::{engine, Game, Msg};
+use crate::engine::{Board, N};
 use iced::{
     mouse,
     widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke},
-    Point, Rectangle, Renderer, Size,
+    Color, Element, Point, Rectangle, Renderer, Size, Theme,
 };
 struct BoardView {
     b: Board,
