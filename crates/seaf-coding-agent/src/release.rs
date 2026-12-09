@@ -143,6 +143,7 @@ pub struct Report{
     pub schema:&'static str,pub application:String,pub channel:String,pub target:String,
     pub source_commit:String,pub previous:Artifact,pub next:Artifact,
     pub state_sha256:String,pub manifest_sha256:String,pub release_key_sha256:String,
+    pub evaluator_public_key_sha256:String,
     pub quality_report_sha256:String,pub acceptance_evidence_sha256:String,pub ci_evidence_sha256:String,
     pub signature_verified:bool,pub installed_artifact_verified:bool,pub next_artifact_verified:bool,
     pub referenced_evidence_hashes_verified:bool,pub evidence_independently_reproduced:bool,
@@ -178,7 +179,8 @@ fn verify_inner(i:Inputs<'_>,floor:Option<&Artifact>)->Result<Report>{
     file_hash(i.next_artifact,&m.next)?;
     Ok(Report{schema:"seaf-release-verification/1",application:m.application,channel:m.channel,target:m.target,
         source_commit:m.source_commit,previous:m.previous,next:m.next,state_sha256:sha(i.state),
-        manifest_sha256:sha(i.manifest),release_key_sha256:key_hash,quality_report_sha256:m.quality_report_sha256,
+        manifest_sha256:sha(i.manifest),release_key_sha256:key_hash,evaluator_public_key_sha256:m.evaluator_public_key_sha256,
+        quality_report_sha256:m.quality_report_sha256,
         acceptance_evidence_sha256:m.acceptance_evidence_sha256,ci_evidence_sha256:m.ci_evidence_sha256,
         signature_verified:true,installed_artifact_verified:true,next_artifact_verified:true,
         referenced_evidence_hashes_verified:true,evidence_independently_reproduced:false,

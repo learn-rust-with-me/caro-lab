@@ -229,7 +229,7 @@ impl History{
 /// Store, including read/status. A process death releases the OS lock. Never
 /// delete or replace the lock file. This is not protection against hostile
 /// writers; only cooperating processes on a trusted local filesystem.
-pub struct Store{root:PathBuf,_lock:File,h:History}
+pub struct Store{root:PathBuf,_lock:File,h:History,poisoned:bool}
 impl Store{
     pub fn init(root:&Path,policy:Policy,initial_file:&Path)->Result<Self>{
         policy.validate()?;release::file_hash(initial_file,&policy.initial)?;
@@ -245,7 +245,7 @@ impl Store{
         let bytes=serde_json::to_vec(&e)?;
         publish(&root,&event_path(&root,0),&bytes)?;
         let h=History::from_init(policy,sha256(&bytes))?;
-        Ok(Self{root,_lock:lock,h})
+        Ok(Self{root,_lock:lock,h,poisoned:false})
     }
     pub fn open(root:&Path)->Result<Self>{
         ensure_dir(root)?;
@@ -274,10 +274,10 @@ impl Store{
             let raw=limited(&event_path(&root,n),MAX_EVENT)?;
             h.apply(serde_json::from_slice(&raw)?,sha256(&raw))?;
         }
-        Ok(Self{root,_lock:lock,h})
+        Ok(Self{root,_lock:lock,h,poisoned:false})
     }
     fn append(&mut self,change:Change)->Result<()>{
-        require(self.h.next<MAX_EVENTS,"journal_limit")?;
+        require(!self.poisoned&&self.h.next<MAX_EVENTS,"reopen_store_or_journal_limit")?;
         let event=Event{schema:1,seq:self.h.next,previous_sha256:Some(self.h.head.clone()),change};
         let raw=serde_json::to_vec(&event)?;
         require(raw.len()<=MAX_EVENT,"event_size")?;
@@ -287,7 +287,11 @@ impl Store{
             high_water:self.h.high_water.clone(),trial:self.h.trial.clone(),attempted:self.h.attempted.clone(),
             head:self.h.head.clone(),next:self.h.next,last:self.h.last.clone()};
         next.apply(event,sha256(&raw))?;
-        publish(&self.root,&event_path(&self.root,self.h.next),&raw)?;
+        if let Err(e)=publish(&self.root,&event_path(&self.root,self.h.next),&raw){
+            // The event might be durable despite a later I/O error. No use of
+            // stale in-memory state; close and replay the journal first.
+            self.poisoned=true;return Err(e);
+        }
         self.h=next;Ok(())
     }
     pub fn status(&self)->Value{
@@ -296,10 +300,10 @@ impl Store{
             "stable":self.h.stable,"high_water":self.h.high_water,"trial":self.h.trial,
             "stage":if self.h.trial.is_some(){"trial"}else{"stable"},
             "last_transition":self.h.last,"head_sha256":self.h.head,"event_count":self.h.next,
-            "reconciliation_required":self.h.trial.is_some(),"store_only":true,
+            "reconciliation_required":self.h.trial.is_some()||self.poisoned,"journal_reopen_required":self.poisoned,"store_only":true,
             "state_authenticated":false,"production_changed":false,"installation_authorized":false})
     }
-    fn check_stable(&self)->Result<()>{verify_blob(&self.root,&self.h.stable)}
+    fn check_stable(&self)->Result<()>{require(!self.poisoned,"reopen_store_required")?;verify_blob(&self.root,&self.h.stable)}
     fn reviewed(&self,i:&Update<'_>)->Result<(release::Report,Value)>{
         require(self.h.trial.is_none()&&self.h.next+1<MAX_EVENTS,"trial_pending_or_journal_full")?;
         require((30..=86400).contains(&i.window_seconds),"trial_window")?;
@@ -311,7 +315,8 @@ impl Store{
             ci_evidence:i.ci_evidence},&self.h.high_water)?;
         self.h.next_artifact(&report.next)?;
         // Key separation includes the health observer; it cannot also be the evaluator.
-        require(report.release_key_sha256!=sha256(&decode::<32>(&self.h.policy.health_public_key_hex)?),"key_separation")?;
+        let health_key_hash=sha256(&decode::<32>(&self.h.policy.health_public_key_hex)?);
+        require(report.release_key_sha256!=health_key_hash&&report.evaluator_public_key_sha256!=health_key_hash,"key_separation")?;
         let ticket=json!({"schema":"seaf-trial-ticket/1","head_sha256":self.h.head,
             "stable":self.h.stable,"high_water":self.h.high_water,"next":report.next,
             "release_report_sha256":sha256(&serde_json::to_vec(&report)?),"manifest_sha256":report.manifest_sha256,
@@ -489,6 +494,36 @@ mod tests{
         assert_eq!(s.h.last,"clock_regression");drop(s);
         fs::write(event_path(&root,1),b"{}").unwrap();
         assert!(Store::open(&root).is_err());
+    }
+    #[test]
+    fn stale_ticket_and_manual_abort_preserve_stable(){
+        let d=TempDir::new();let mut s=init(&d);let p=d.0.join("new");fs::write(&p,b"candidate").unwrap();
+        let a=artifact("1.0.1",8,b"candidate");begin(&mut s,&a,&p,100);
+        assert!(s.abort("incorrect-head").is_err());
+        let head=s.h.head.clone();s.abort(&head).unwrap();
+        assert_eq!(s.h.last,"operator_abort");assert_eq!(s.h.stable.version,"1.0.0");
+        let r=s.resolve().unwrap();assert_eq!(r["trial"],false);
+        assert_eq!(r["artifact"]["sha256"],s.h.policy.initial.sha256);
+        let next=d.0.join("newer");fs::write(&next,b"new candidate").unwrap();
+        let b=artifact("1.0.2",9,b"new candidate");
+        let (raw,sig)=prepare(&s,&b,&next);let u=update(&raw,&sig,&next);
+        let t=s.ticket(&u).unwrap();let sha=t["ticket_sha256"].as_str().unwrap();
+        let mut changed=update(&raw,&sig,&next);changed.window_seconds=120;
+        assert!(s.begin_at(&changed,sha,130).is_err());
+        assert!(s.h.trial.is_none());
+    }
+    #[test]
+    fn failed_journal_publish_requires_reopen(){
+        let d=TempDir::new();let mut s=init(&d);let p=d.0.join("new");fs::write(&p,b"candidate").unwrap();
+        let a=artifact("1.0.1",8,b"candidate");
+        let (raw,sig)=prepare(&s,&a,&p);let u=update(&raw,&sig,&p);
+        let t=s.ticket(&u).unwrap();
+        // Simulate a conflicting event file created by a fault or another
+        // noncooperating writer. Atomic publication must not overwrite it.
+        fs::write(event_path(&s.root,1),b"corrupt").unwrap();
+        assert!(s.begin_at(&u,t["ticket_sha256"].as_str().unwrap(),100).is_err());
+        assert!(s.poisoned);assert!(s.resolve().is_err());assert!(s.ticket(&u).is_err());
+        assert_eq!(fs::read(event_path(&s.root,1)).unwrap(),b"corrupt");
     }
     #[test]
     fn wrong_health_identity_and_reused_bytes_are_rejected(){
