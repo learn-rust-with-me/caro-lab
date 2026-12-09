@@ -75,13 +75,13 @@ theorem accepted_event_actor (s : Opening) (e : Event) :
     match openingStep s e with
     | none => True
     | some _ => eventActor e = actor (openingPhase s) 2 1 := by
-  cases s <;> cases e <;> decide
+  cases s <;> cases e <;> first | exact True.intro | rfl | exact And.intro rfl rfl
 
 theorem accepted_event_ply (s : Opening) (e : Event) :
     match openingStep s e with
     | none => True
     | some n => openingPly n = openingPly s + (if isPlacement e then 1 else 0) := by
-  cases s <;> cases e <;> decide
+  cases s <;> cases e <;> first | exact True.intro | rfl | exact And.intro rfl rfl
 
 theorem accepted_placement_phase (s : Opening) (e : Event) :
     match openingStep s e with
@@ -89,18 +89,18 @@ theorem accepted_placement_phase (s : Opening) (e : Event) :
     | some n =>
       if isPlacement e then openingPhase n = afterPlacement (openingPhase s) (openingPly n)
       else True := by
-  cases s <;> cases e <;> decide
+  cases s <;> cases e <;> first | exact True.intro | rfl | exact And.intro rfl rfl
 
 theorem accepted_choice_color (s : Opening) (e : Event) :
     match openingStep s e, eventChoice e with
     | some n, some c =>
       openingFirstColor n = chooseColor (openingPhase s) c ∧ openingNextColor n = some 2
     | _, _ => True := by
-  cases s <;> cases e <;> decide
+  cases s <;> cases e <;> first | exact True.intro | rfl | exact And.intro rfl rfl
 
 theorem playing_is_terminal (s : Opening) (e : Event) :
     openingPhase s = 4 → openingStep s e = none := by
-  cases s <;> cases e <;> decide
+  cases s <;> cases e <;> intro h <;> first | rfl | contradiction
 
 #guard openingStep .firstX .place1O == none
 #guard openingStep .chooseSecond .firstChooseX == none
