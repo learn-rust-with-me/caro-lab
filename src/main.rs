@@ -1116,7 +1116,7 @@ impl Game {
                                 _ => "Hòa",
                             }
                         ))
-                        .size(12)
+                        .size(12),
                     )
                     .on_press(Msg::Replay(i)),
                 );

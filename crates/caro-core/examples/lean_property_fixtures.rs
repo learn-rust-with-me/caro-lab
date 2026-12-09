@@ -64,9 +64,7 @@ fn sample(rng: &mut Rng, case: usize) -> (Board, usize) {
         let x = 4 + rng.pick(7);
         let y = 4 + rng.pick(7);
         let (dx, dy) = DIR[rng.pick(DIR.len())];
-        let pos = |k: i32| {
-            ((y as i32 + k * dy) * N as i32 + x as i32 + k * dx) as usize
-        };
+        let pos = |k: i32| ((y as i32 + k * dy) * N as i32 + x as i32 + k * dx) as usize;
         let side = (1 + rng.pick(2)) as u8;
         let left = if case % 8 == 0 { 3 } else { 2 };
         for k in -left..=2 {
@@ -111,9 +109,7 @@ fn run_case(seed: u64, case: usize, rng: &mut Rng) {
                 assert_eq!(actual, allowed, "{context}");
             }
             // blackBoard is not used: preserve the mixed generated colors.
-            println!(
-                "#guard renjuLegal (boardOf [{base}]) {p} {side} {nc} == {actual}"
-            );
+            println!("#guard renjuLegal (boardOf [{base}]) {p} {side} {nc} == {actual}");
         }
     }
 
@@ -143,7 +139,8 @@ fn run_case(seed: u64, case: usize, rng: &mut Rng) {
                     line.iter().all(|&i| i < N * N && placed[i] == side),
                     "{context}"
                 );
-                if rule == Rule::Exact || rule == Rule::Blocked
+                if rule == Rule::Exact
+                    || rule == Rule::Blocked
                     || (rule == Rule::Renju && side == 1)
                 {
                     assert_eq!(line.len(), 5, "{context}");

@@ -14,3 +14,5 @@ No merge before exact-head checks and review of combined master tree.
 Later development branches must preserve this owner decision.
 
 Follow-up: preserve the storage/review integration test via caro_review::run as a dev-dependency, not a desktop runtime module. Recheck strict CI and Lean on the new exact head.
+
+Exact-head PR CI 48256422754 and push 48256414697: formal verification, Resolve, Cargo Audit and Gitleaks succeeded; strict Rust verify stopped at five formatting hunks (four inherited Lean fixture hunks and one replay button). Apply exactly those hunks; no proof, fixture, or gameplay semantics change. Re-run applicable gates on new head; not yet accepted.
