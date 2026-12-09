@@ -33,6 +33,12 @@ impl AiProvider for Fixture {
     }
 }
 pub fn router() -> Router { build(None) }
+
+/// Known negative acceptance fixture; never selected by an AI response.
+#[doc(hidden)]
+pub fn invalid_rust_router() -> Router {
+    build(Some((Task::Develop, r#"{"edits":[{"path":"src/math.rs","before":"value + 1","after":"value.seaf_nonexistent_method(1)"}]}"#)))
+}
 fn build(override_stage: Option<(Task, &'static str)>) -> Router {
     Router::new(Task::SPEC.into_iter().map(|task| Route {
         task, provider: Box::new(Fixture { override_stage }), price: Price::default(),
