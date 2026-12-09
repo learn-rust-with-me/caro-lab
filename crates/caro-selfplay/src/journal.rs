@@ -61,6 +61,25 @@ pub fn pending(root: &Path) -> bool {
     active(root).exists()
 }
 
+/// Read the original rule of an interrupted batch before the journal is archived.
+pub fn pending_scope(root: &Path) -> Option<(Rule, bool)> {
+    let header = records(&active(root)).ok()?.next()?.ok()?;
+    if header["kind"] != "header"
+        || header["version"] != 1
+        || header["engine"] != caro_engine::VERSION_FOR_CHECKPOINT
+    {
+        return None;
+    }
+    let rule = match header["rule"].as_str()? {
+        "Free" => Rule::Free,
+        "Blocked" => Rule::Blocked,
+        "Exact" => Rule::Exact,
+        "Renju" => Rule::Renju,
+        _ => return None,
+    };
+    Some((rule, header["nc"].as_bool()?))
+}
+
 /// Never replace earlier crash evidence. Copy and flush before truncation.
 fn preserve_torn_tail(path: &Path) -> io::Result<()> {
     let first = path.with_extension("torn.bak");

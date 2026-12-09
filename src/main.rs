@@ -76,7 +76,10 @@ enum Msg {
     Batch(u32),
     ResumeBatch,
     DismissNotice,
-    BatchDone(u64, String),
+    BatchDone(u64, String, Option<(Rule, bool)>),
+    LearningStart,
+    LearningToggle,
+    LearningDone(u64, String),
 }
 struct Game {
     watch_delay: u64,
@@ -142,6 +145,10 @@ struct Game {
     self_play: bool,
     paused: bool,
     batch_running: bool,
+    auto_learning: bool,
+    learning_running: bool,
+    learning_state: caro_selfplay::learning::State,
+    learning_progress: std::sync::Arc<caro_selfplay::learning::Progress>,
     match_id: String,
     plan: Option<diversity::Plan>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -229,6 +236,10 @@ impl Default for Game {
             self_play: false,
             paused: false,
             batch_running: false,
+            auto_learning: false,
+            learning_running: false,
+            learning_state: Default::default(),
+            learning_progress: Default::default(),
             match_id: selfplay::id(),
             plan: None,
             cancel: Default::default(),
@@ -283,6 +294,7 @@ fn main() -> iced::Result {
         let mut g = Game::default();
         g.preferences = preferences::load();
         g.watch_delay = g.preferences.watch_delay;
+        g.auto_learning = g.preferences.auto_learning;
         g.light = g.preferences.light;
         g.english = g.preferences.english;
         g.heat = g.preferences.heat;
@@ -300,10 +312,12 @@ fn main() -> iced::Result {
                 } else {
                     "Đã khôi phục ván đang chơi.".into()
                 };
+                g.refresh_learning();
                 let task = g.bot();
                 return (g, task);
             }
         }
+        g.refresh_learning();
         (g, Task::none())
     });
     // Keep the lock until process exit, including during shutdown of workers.
@@ -490,6 +504,7 @@ impl Game {
             self.self_play,
         );
         let plan = self.plan.clone();
+        let adaptive = l == 3 && !watch && !self.swap;
         let ply = self.history.len();
         let delay = self.watch_delay;
         Task::perform(
@@ -500,6 +515,9 @@ impl Game {
                 tokio::task::spawn_blocking(move || {
                     if let Some(plan) = plan {
                         plan.choose(b, s, r, nc, ply)
+                    } else if adaptive {
+                        let state = caro_selfplay::learning::load(&batch_checkpoint::root(), r, nc);
+                        engine::choose_profile(b, s, l, r, nc, state.weights.profile(), 0)
                     } else {
                         engine::choose(b, s, l, r, nc)
                     }
@@ -644,9 +662,39 @@ impl Game {
                     selfplay::batch(count, r, nc, cancel, progress, resume, workers)
                 })
                 .await
-                .unwrap_or_else(|e| format!("Worker lỗi: {e}"))
+                .unwrap_or_else(|e| (format!("Worker lỗi: {e}"), None))
             },
-            move |s| Msg::BatchDone(e, s),
+            move |(s, scope)| Msg::BatchDone(e, s, scope),
+        )
+    }
+    fn refresh_learning(&mut self) {
+        self.learning_state = caro_selfplay::learning::load(
+            &batch_checkpoint::root(),
+            self.rule,
+            self.no_center,
+        );
+    }
+    fn start_learning(&mut self, r: Rule, nc: bool) -> Task<Msg> {
+        // Only the idle, headless arena calls this. Reuse the batch guard and
+        // stop token so a training cycle cannot overlap a match or batch.
+        self.rule = r;
+        self.no_center = nc;
+        self.batch_running = true;
+        self.learning_running = true;
+        self.epoch += 1;
+        self.cancel = Default::default();
+        self.learning_progress = Default::default();
+        let cancel = self.cancel.clone();
+        let progress = self.learning_progress.clone();
+        let epoch = self.epoch;
+        self.notice = "Đang kiểm định ứng viên Champion (tối đa 24 ván)...".into();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || selfplay::learn(r, nc, cancel, progress))
+                    .await
+                    .unwrap_or_else(|e| format!("Worker lỗi: {e}"))
+            },
+            move |s| Msg::LearningDone(epoch, s),
         )
     }
     fn update(&mut self, m: Msg) -> Task<Msg> {
@@ -678,7 +726,11 @@ impl Game {
             self.invalidate_history();
             self.notice = "History recovered.".into();
         }
+        let scope = (self.rule, self.no_center);
         let task = self.update_inner(m);
+        if scope != (self.rule, self.no_center) {
+            self.refresh_learning();
+        }
         if self.pending_history.is_some() {
             return task;
         }
@@ -690,6 +742,7 @@ impl Game {
             chart_window: self.chart_window,
             workers: self.workers,
             watch_delay: self.watch_delay,
+            auto_learning: self.auto_learning,
         };
         if prefs != self.preferences && std::time::Instant::now() >= self.preferences_retry {
             match preferences::save(&prefs) {
@@ -743,6 +796,7 @@ impl Game {
                 Msg::DeepDone(..)
                     | Msg::CancelReview
                     | Msg::BatchDone(..)
+                    | Msg::LearningDone(..)
                     | Msg::StopSelf
                     | Msg::Tick
                     | Msg::ThemeToggle
@@ -915,12 +969,37 @@ impl Game {
             {
                 return self.start_batch(0, true)
             }
-            Msg::BatchDone(e, s) if e == self.epoch => {
+            Msg::BatchDone(e, s, scope) if e == self.epoch => {
                 self.batch_running = false;
                 self.invalidate_history();
                 self.analysis = None;
                 self.deep = None;
                 self.replay = None;
+                self.notice = s;
+                if self.auto_learning
+                    && !self.cancel.load(std::sync::atomic::Ordering::Relaxed)
+                {
+                    if let Some((rule, nc)) = scope {
+                        return self.start_learning(rule, nc);
+                    }
+                }
+            }
+            Msg::LearningToggle => self.auto_learning = !self.auto_learning,
+            Msg::LearningStart
+                if self.self_play
+                    && self.headless
+                    && self.done
+                    && !self.busy
+                    && !self.history_loading
+                    && !self.review_pending
+                    && !batch_checkpoint::pending() =>
+            {
+                return self.start_learning(self.rule, self.no_center);
+            }
+            Msg::LearningDone(e, s) if e == self.epoch && self.learning_running => {
+                self.batch_running = false;
+                self.learning_running = false;
+                self.refresh_learning();
                 self.notice = s;
             }
             Msg::HistoryPage(d) if !self.review_pending && !self.history_loading => {

@@ -16,9 +16,15 @@ pub fn batch(
     progress: Arc<Progress>,
     resume: bool,
     workers: usize,
-) -> String {
+) -> (String, Option<(Rule, bool)>) {
+    let root = crate::batch_checkpoint::root();
+    let scope = if resume {
+        caro_selfplay::pending_scope(&root)
+    } else {
+        Some((r, nc))
+    };
     let result = caro_selfplay::run_batch_with_workers(
-        &crate::batch_checkpoint::root(),
+        &root,
         count,
         r,
         nc,
@@ -26,12 +32,29 @@ pub fn batch(
         &progress.0,
         caro_selfplay::BatchOptions { resume, workers },
     );
-    let msg: String = match result {
-        Ok(true) => "Self-play completed; journal archived.".into(),
-        Ok(false) => "Self-play paused; checkpoint saved. Resume to continue.".into(),
-        Err(e) => format!("Self-play error: {e}. Journal retained for recovery."),
-    };
-    msg
+    match result {
+        Ok(true) => ("Self-play completed; journal archived.".into(), scope),
+        Ok(false) => ("Self-play paused; checkpoint saved. Resume to continue.".into(), None),
+        Err(e) => (format!("Self-play error: {e}. Journal retained for recovery."), None),
+    }
+}
+
+pub fn learn(
+    r: Rule,
+    nc: bool,
+    cancel: Arc<AtomicBool>,
+    progress: Arc<caro_selfplay::learning::Progress>,
+) -> String {
+    match caro_selfplay::learning::run_cycle(
+        &crate::batch_checkpoint::root(),
+        r,
+        nc,
+        &cancel,
+        &progress,
+    ) {
+        Ok(state) => state.summary(),
+        Err(e) => format!("Huấn luyện kết thúc: {e}. Kiểm tra trạng thái Champion."),
+    }
 }
 #[derive(Default)]
 pub struct Progress(caro_selfplay::Progress, Option<std::time::Instant>, usize);
