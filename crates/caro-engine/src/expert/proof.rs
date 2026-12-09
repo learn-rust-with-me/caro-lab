@@ -1,7 +1,7 @@
 //! Selective AND/OR tactical proofs; exhausted search is not a proof.
 use super::{
-    forced_replies, legal_for, ranked, win, winning_moves, Board, Rule, Scores, SearchControl,
-    SearchStyle, Instant, N, PROFILES, THREAT_FLOOR,
+    forced_replies, legal_for, ranked, win, winning_moves, Board, Instant, Rule, Scores,
+    SearchControl, SearchStyle, N, PROFILES, THREAT_FLOOR,
 };
 
 const THREE_FLOOR: i64 = 7_000;

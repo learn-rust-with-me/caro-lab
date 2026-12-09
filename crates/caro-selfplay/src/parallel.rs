@@ -375,19 +375,17 @@ mod checkpoint_tests {
             game.moves.iter().map(|m| m.0).collect::<Vec<_>>(),
             positions
         );
-        assert!(
-            compute_checkpointed(
-                42,
-                0,
-                Rule::Free,
-                false,
-                &AtomicBool::new(true),
-                Some(&dir),
-                &stats,
-            )
-                .unwrap()
-                .is_none()
-        );
+        assert!(compute_checkpointed(
+            42,
+            0,
+            Rule::Free,
+            false,
+            &AtomicBool::new(true),
+            Some(&dir),
+            &stats,
+        )
+        .unwrap()
+        .is_none());
         assert_eq!(stats.snapshot(), Default::default());
         std::fs::remove_dir_all(dir).unwrap();
     }

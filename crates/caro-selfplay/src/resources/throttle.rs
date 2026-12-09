@@ -49,8 +49,7 @@ pub(crate) struct CpuThrottle {
 impl CpuThrottle {
     fn pressured(&mut self, sample: Option<CpuUsage>) -> bool {
         let Some(cpu) = sample.filter(|m| {
-            (0.0..=100.0).contains(&m.process_percent)
-                && (0.0..=100.0).contains(&m.system_percent)
+            (0.0..=100.0).contains(&m.process_percent) && (0.0..=100.0).contains(&m.system_percent)
         }) else {
             self.active = false;
             return false;
