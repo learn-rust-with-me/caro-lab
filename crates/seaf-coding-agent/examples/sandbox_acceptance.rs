@@ -36,9 +36,11 @@ fn run_fixture(root:&Path,export:&Path,cfg:Config,negative:bool)->Result<(Value,
     ensure(s.run_sandbox(export,altered,confirmed).is_err() && s.stage()==Stage::Proposed,
         "altered configuration was not blocked")?;
     ensure(!root.join("sandbox").exists(),"wrong ticket created sandbox output")?;
-    s.run_sandbox(export,cfg,confirmed)?;
+    s.run_sandbox(export,cfg.clone(),confirmed)?;
     let mut s=Session::open(root)?;
     let report=s.artifact("sandbox")?;
+    let disk:Value=serde_json::from_slice(&std::fs::read(root.join("sandbox/report.json"))?)?;
+    ensure(disk==report,"journal and sandbox report differ")?;
     if negative{
         ensure(s.stage()==Stage::SandboxFailed && report["status"]=="candidate_failed"
             &&report["candidate"].as_array().is_some_and(|a|a.len()==2)
@@ -60,8 +62,7 @@ fn run_fixture(root:&Path,export:&Path,cfg:Config,negative:bool)->Result<(Value,
         s=Session::open(root)?;
         ensure(s.stage()==Stage::Handoff,"handoff journal cannot be reopened")?;
     }
-    ensure(s.sandbox_ticket(export,&Config{image_id:"invalid".into(),package:PACKAGE.into(),
-        cpus:1,memory_mib:1024,pids:128,seconds:60}).is_err(),"terminal session could restart sandbox")?;
+    ensure(s.sandbox_ticket(export,&cfg).is_err(),"terminal session could restart sandbox")?;
     let status=s.status();
     acceptance_fixture::write(&root.join("status.json"),&serde_json::to_string_pretty(&status)?)?;
     Ok((status,report))

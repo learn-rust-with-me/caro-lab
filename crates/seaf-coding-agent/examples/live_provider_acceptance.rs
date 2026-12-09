@@ -33,10 +33,10 @@ fn prepare(root:&Path)->Result<()>{
     if s.stage()!=Stage::Planned{std::process::exit(2);}
     Ok(())
 }
-fn confirm(root:&Path,sha:&str)->Result<()>{
+fn validate_prepared(root:&Path)->Result<(Session,String)>{
     let export=root.join("export");
     let baseline=acceptance_fixture::verify_export(&export)?;
-    let mut s=Session::open(&root.join("session"))?;
+    let s=Session::open(&root.join("session"))?;
     let status=s.status();
     let plan=s.artifact("plan")?;
     // Check that a caller did not supply a production session. Session itself
@@ -46,6 +46,11 @@ fn confirm(root:&Path,sha:&str)->Result<()>{
         ||plan["objective"]!=fixture::OBJECTIVE
         ||plan["observed"].as_array().is_none_or(|v|v.len()!=1||v[0]["path"]!=fixture::PATH)
     {return Err("not a prepared synthetic provider acceptance session".into());}
+    Ok((s,baseline))
+}
+fn confirm(root:&Path,sha:&str)->Result<()>{
+    let (mut s,baseline)=validate_prepared(root)?;
+    let export=root.join("export");
     let (router,mut budget,options)=provider_config::configure(3)?;
     let provider=provider_label()?;
     let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
@@ -68,5 +73,28 @@ fn main()->Result<()>{
         (Some("prepare"),2)=>prepare(Path::new(&a[1])),
         (Some("implement"),3)=>confirm(Path::new(&a[1]),&a[2]),
         _=>Err("usage: live_provider_acceptance prepare NEW_ROOT | implement ROOT REVIEWED_PLAN_SHA".into())
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use seaf_ai_provider::Budget;
+    use seaf_coding_agent::{spec_fixture,Options};
+    #[test]
+    fn prepared_scope_is_synthetic_and_changed_export_is_rejected(){
+        let root=std::env::temp_dir().join(format!("seaf-live-scope-{}-{}",std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        acceptance_fixture::new_dir(&root).unwrap();
+        let export=root.join("export");
+        acceptance_fixture::export(&export).unwrap();
+        let mut s=acceptance_fixture::new_session(&root.join("session"),&export).unwrap();
+        assert!(validate_prepared(&root).is_err());
+        let rt=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(s.prepare(&export,&spec_fixture::router(),&mut Budget::new(4,100_000,0),Options::default())).unwrap();
+        assert!(validate_prepared(&root).is_ok());
+        std::fs::write(export.join("src/math.rs"),"fn changed() {}").unwrap();
+        assert!(validate_prepared(&root).is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

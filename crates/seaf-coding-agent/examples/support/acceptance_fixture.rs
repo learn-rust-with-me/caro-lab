@@ -64,13 +64,15 @@ pub fn export(p:&Path)->Result<()> {
     Ok(())
 }
 pub fn verify_export(p:&Path)->Result<String> {
+    // Check bounded regular-file tree and reject links before reading fixture text.
+    let digest=sandbox::baseline_digest(p)?;
     if fs::read_to_string(p.join("Cargo.toml"))?!=MANIFEST
         ||fs::read_to_string(p.join("Cargo.lock"))?!=LOCK
         ||fs::read_to_string(p.join(fixture::PATH))?!=fixture::SOURCE
         ||fs::read_to_string(p.join("src/lib.rs"))?!=TESTS
         ||fs::read_dir(p)?.count()!=3 || fs::read_dir(p.join("src"))?.count()!=2
     {return Err("acceptance fixture differs from the trusted export".into());}
-    Ok(sandbox::baseline_digest(p)?)
+    Ok(digest)
 }
 pub fn expected_patch(s:&Session,negative:bool)->Result<bool>{
     if s.stage()!=Stage::Proposed{return Ok(false);}
