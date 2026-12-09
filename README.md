@@ -13,8 +13,8 @@
 | Nhánh phát triển chính | `dev/v14.39-architecture-ui` |
 | Nhánh song song | `dev/v14.38-rules-resource` |
 | Phiên bản đang phát triển | V14.39 |
-| Checkpoint | `V14.39_PHASE_3_5A_WORKER_FOUNDATION_CI_PENDING` |
-| Trạng thái | Spec 018 baseline c213d46 đã PASS; T002/T003 có code candidate và 10 test mới, chờ exact-head CI; GUI chưa chuyển sang async |
+| Checkpoint | `V14.39_PHASE_3_5A_FORMAT_REPAIRED_CI_PENDING` |
+| Trạng thái | T002/T003 candidate 699e296: CI 48271028985 FAIL Rustfmt; đã áp dụng đúng hunk format, không đổi logic; chờ exact-head CI mới |
 | Công việc tiếp theo | **Nghiệm thu Phase 3.5A T002/T003 exact-head CI; nếu PASS, tiếp theo T004/T005/T006** |
 | Spec Kit trước đó | [017 — Task Completion Safety](specs/017-v14-39-task-completion-safety/) |
 | Spec Kit hiện tại | [018 — Async Persistence Worker](specs/018-v14-39-async-persistence-worker/) — T001 hoàn thành; T002/T003 source candidate chờ CI; T004–T011 mở |
@@ -134,6 +134,8 @@ T001 hoàn thành: kiểm tra exact HEAD f220ff0, constitution, Phase 3.4 và ow
 Luồng mục tiêu: Iced GUI → Persistence Controller → bounded command queue → single serialized writer → history/session/preferences → acknowledgment. Không để GUI chờ blocking I/O; không đưa queue không giới hạn hoặc giả định write completed trước durable acknowledgment. Giữ thứ tự lưu và recovery semantics đã được kiểm thử; nếu đổi semantics phải đặc tả/migration rõ ràng. Có thể tách nhiều commit nhỏ để kiểm thử.
 
 ##### Phase 3.5A — Foundation candidate (T002/T003)
+
+Run 48271028985 trên 699e296: Resolve/Audit/Gitleaks PASS, original Clippy exit 0; strict_source và Windows/Linux Verify FAIL tại một hunk Rustfmt serial_writer.rs:184. Verify chưa tới test. Đã áp dụng đúng hunk, không sửa logic/gate. Kiểm tra CI của commit sửa trước khi chuyển T004–T006.
 
 Spec baseline c213d46 đã PASS run 48269151512: Rust dependency audit 148182185561; resolve 148182186120; Gitleaks secret scan 148182186172; strict_source 148182776099; verify (ubuntu-24.04) 148182776162; verify (windows-2022) 148182776206; 10 conditional skips. Thêm [serial_writer.rs](crates/caro-storage/src/serial_writer.rs) vào public module caro-storage: std sync_channel(1) cho command và ACK, sole client giữ tối đa một outstanding, Arc giữ immutable payload, ID checked_add, Full/Closed/Disconnected không mất dữ liệu, ACK sai/duplicate fail closed giữ pending, worker panic là unknown outcome. Handler chỉ chạy tuần tự trên một thread; client không có blocking send/receive/join; owner join tách riêng. 10 regression tests authored với channel/barrier và timeout thay sleep. Chưa compile/test locally (không có Rust toolchain); exact new-head CI pending. Không thay GUI, engine, dependency, lockfile, version, schema hay workflow. Generic foundation chưa enforce payload byte cap hoặc structural generation/kind; typed adapter, saved snapshots, retry T004–T006. Audit xác nhận batch dùng history và recover_history (shared SQLite/JSONL); gui-history catalog và duplicate scan đọc shared history; session/settings có path riêng. T007 phải gate actual writer/reader tickets; T008 phải giữ lock và join ngoài update. Không có global single-writer guarantee hoặc durable pre-stage queue; dropping owner mà không join vẫn detach. Không nghiệm thu UAT/performance/release. T002/T003 chỉ đánh dấu verified sau CI đúng HEAD; sửa lỗi trước khi chuyển 3.5B.
 

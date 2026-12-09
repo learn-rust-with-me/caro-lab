@@ -17,3 +17,6 @@ T001 is documentation/analysis only. T002/T003 after exact-head planning CI; T00
 ## Phase 3.5A candidate
 
 Planning HEAD c213d46 passed run 48269151512 (six applicable, ten skips): Rust dependency audit 148182185561; resolve 148182186120; Gitleaks secret scan 148182186172; strict_source 148182776099; verify (ubuntu-24.04) 148182776162; verify (windows-2022) 148182776206. Public caro-storage::serial_writer added, no runtime switch. Ten regression tests authored: full (queued/ACK waiting and defensive mailbox), pre-admission disconnect, wrong/duplicate ACK, ID exhaustion, serial real worker + close, write error payload retention, panic ambiguity, idle join. Local compiler unavailable. Await exact-head hosted CI, do not check T002/T003 yet. Generic byte bounds, typed kind/generation, retry, storage durability and real lock/batch lifetime remain subsequent tasks.
+
+
+Run 48271028985 at 699e296 failed strict_source and Ubuntu/Windows Verify due to one Rustfmt hunk (serial_writer.rs:184). Resolve, Audit, Gitleaks and independent original Clippy passed (original_clippy_exit=0). Verify stopped before tests. Apply exact formatting hunk only; new HEAD CI required, T002/T003 remain unverified. No logic or gate changes. Phase 3.5B remains blocked until acceptance.

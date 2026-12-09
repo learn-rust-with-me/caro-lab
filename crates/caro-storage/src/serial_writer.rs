@@ -184,7 +184,9 @@ impl WriterThread {
 /// Start one serial writer, with bounded mailboxes of one command and one ACK.
 /// The handler runs only on the dedicated thread and must return success only
 /// when its storage contract has succeeded. A panic is an unknown outcome.
-pub fn spawn_serial_writer<C, R, H>(mut handler: H) -> io::Result<(WriterClient<C, R>, WriterThread)>
+pub fn spawn_serial_writer<C, R, H>(
+    mut handler: H,
+) -> io::Result<(WriterClient<C, R>, WriterThread)>
 where
     C: Send + Sync + 'static,
     R: Send + 'static,

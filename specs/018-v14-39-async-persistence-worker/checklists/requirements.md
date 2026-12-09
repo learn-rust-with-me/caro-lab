@@ -27,3 +27,6 @@ No runtime checks claimed by this specification.
 ## 3.5A evidence pending
 
 Transport candidate covers one-flight, nonblocking admission/poll, checked transport ID, matching ACK, error/ambiguous payload retention and one worker with explicit join. Ten tests authored, not yet verified. No runtime wiring, typed structural generation or byte cap, actual lock ownership, global batch exclusion, retry policy or durable queue. T002/T003 remain open until exact candidate CI succeeds.
+
+
+Run 48271028985 at 699e296 failed strict_source and Ubuntu/Windows Verify due to one Rustfmt hunk (serial_writer.rs:184). Resolve, Audit, Gitleaks and independent original Clippy passed (original_clippy_exit=0). Verify stopped before tests. Apply exact formatting hunk only; new HEAD CI required, T002/T003 remain unverified. No logic or gate changes. Phase 3.5B remains blocked until acceptance.
