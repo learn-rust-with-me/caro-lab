@@ -1,0 +1,3 @@
+# Plan
+
+Add a bounded hash-linked reservation journal using existing serde/ring and phase Budget. Require the ledger for real Evolution and live-provider acceptance CLI phases; keep legacy in-memory examples and fixtures unchanged. Reuse reviewed sandbox tree and Handoff validation for Linux Git manager, compare SHA-1 Git object IDs alongside SHA-256 evidence, use fixed plumbing with a private index and no-deref atomic compare-and-create. Tests cover cross-session usage, concurrency, unknown usage, corruption, ref scope and Git tree preservation. Document explicit limits and pending runtime gates.

@@ -97,6 +97,7 @@ fn validate_repo(repo:&Path)->Result<PathBuf>{
     let repo=fs::canonicalize(repo)?;
     check(git_text(&repo,None,&["rev-parse","--is-bare-repository"],None)?=="true"
         &&git_text(&repo,None,&["rev-parse","--show-object-format"],None)?=="sha1","trusted_bare_sha1_required")?;
+    check(git_text(&repo,None,&["rev-parse","--show-ref-format"],None)?=="files","files_ref_backend_required")?;
     // A dedicated complete repository must not use alternate object stores,
     // grafts, shallow history or partial-clone lazy fetch.
     for p in ["objects/info/alternates","objects/info/http-alternates","info/grafts","shallow"]{
@@ -187,13 +188,27 @@ fn create_objects(repo:&Path,index:&Path,base:&str,baseline:&Entries,candidate:&
         "created_commit_binding")?;
     Ok((tree,commit))
 }
-fn create_ref(repo:&Path,reference:&str,commit:&str)->Result<()>{
-    let slug=reference.strip_prefix("refs/heads/seaf/experiment/").ok_or(Error::Invalid("ref_scope"))?;
-    check(super::git_manager::reference(slug)?==reference&&oid(commit),"ref_scope")?;
+fn create_ref(repo:&Path,refname:&str,commit:&str)->Result<()>{
+    let slug=refname.strip_prefix("refs/heads/seaf/experiment/").ok_or(Error::Invalid("ref_scope"))?;
+    check(reference(slug)?==refname&&oid(commit),"ref_scope")?;
+    // The dedicated trusted repository uses ordinary files-backed refs.
+    // Reject any existing loose ref (including dangling symbolic refs) and
+    // any symlink/non-directory component, before compare-and-create.
+    let mut current=repo.to_path_buf();
+    let mut parts=refname.split('/').peekable();
+    while let Some(part)=parts.next(){
+        current.push(part);
+        match fs::symlink_metadata(&current){
+            Ok(m) if parts.peek().is_some() && m.is_dir()=>{},
+            Ok(_)=>return Err(Error::Invalid("existing_or_unsafe_ref")),
+            Err(e) if e.kind()==io::ErrorKind::NotFound=>{},
+            Err(e)=>return Err(e.into()),
+        }
+    }
     // Atomic compare-and-create. Never update an existing ref, even when it
     // already points to the same object. No branch/HEAD is checked out.
-    git(repo,None,&["update-ref",reference,commit,ZERO],None)?;
-    check(git_oid(repo,None,&["show-ref","--verify","--hash",reference],None)?==commit,"ref_verification")
+    git(repo,None,&["update-ref","--no-deref",refname,commit,ZERO],None)?;
+    check(git_oid(repo,None,&["show-ref","--verify","--hash",refname],None)?==commit,"ref_verification")
 }
 fn write_json(path:&Path,v:&Value)->Result<()>{
     let mut o=OpenOptions::new();o.create_new(true).write(true);
@@ -262,6 +277,11 @@ mod tests{
         create_ref(&repo,&reference,&commit).unwrap();
         assert!(create_ref(&repo,&reference,&base).is_err());
         assert!(create_ref(&repo,"refs/heads/master",&commit).is_err());
+        let dangling="refs/heads/seaf/experiment/dangling";
+        git(&repo,None,&["symbolic-ref",dangling,"refs/heads/not-created"],None).unwrap();
+        assert!(create_ref(&repo,dangling,&commit).is_err());
+        assert_eq!(git_text(&repo,None,&["symbolic-ref",dangling],None).unwrap(),"refs/heads/not-created");
+        assert!(!repo.join("refs/heads/not-created").exists());
         assert_eq!(git_oid(&repo,None,&["show-ref","--verify","--hash","refs/heads/master"],None).unwrap(),base);
         assert_eq!(entries(&repo,&commit).unwrap(),new);
         assert_eq!(git_oid(&repo,None,&["show-ref","--verify","--hash",&reference],None).unwrap(),commit);
