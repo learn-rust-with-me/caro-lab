@@ -7,6 +7,7 @@ pub mod spec;
 pub mod sandbox;
 pub mod evolution;
 pub mod budget_ledger;
+pub mod quality;
 #[cfg(target_os = "linux")]
 pub mod git_manager;
 #[doc(hidden)]

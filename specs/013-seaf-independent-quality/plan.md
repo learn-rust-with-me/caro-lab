@@ -1,0 +1,3 @@
+# Plan
+
+Reuse existing ring SHA-256 and Ed25519 and Git Manager validation. Add strict bounded typed input, whole-candidate Git binding, independent Free-rule replay, paired statistics, regression and per-workload p95/peak-RSS comparisons. Use fixed thresholds and detached signature over raw evidence bytes. Add Linux CLI binding/evaluate and portable suite inspection. Add single-request level-three engine worker for a separately operated isolated evaluator. Test synthetic signed fixtures, color neutrality, scope and malformed or incomplete evidence. Real external evaluator execution, independence and benchmark results remain separate acceptance gates.
