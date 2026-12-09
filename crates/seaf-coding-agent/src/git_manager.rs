@@ -241,6 +241,26 @@ pub fn commit(session:&Path,export:&Path,repo:&Path,slug:&str,confirmed:&str,out
     Ok(result)
 }
 
+/// Bind the independent evaluator to the actual local experimental commit,
+/// not a candidate-supplied receipt or an unverified model claim.
+pub fn quality_binding(session:&Path,export:&Path,repo:&Path,slug:&str,candidate_commit:&str)->Result<crate::quality::Binding>{
+    let r=prepare(session,export,repo,slug)?;
+    check(oid(candidate_commit),"candidate_commit")?;
+    check(git_oid(&r.repo,None,&["show-ref","--verify","--hash",&r.reference],None)?==candidate_commit,
+        "candidate_ref_mismatch")?;
+    check(git_text(&r.repo,None,&["rev-list","--parents","-n","1",candidate_commit],None)?
+        ==format!("{candidate_commit} {}",r.base),"candidate_parent_mismatch")?;
+    check(entries(&r.repo,candidate_commit)?==r.candidate,"candidate_tree_mismatch")?;
+    let tree=git_oid(&r.repo,None,&["rev-parse","--verify",&format!("{candidate_commit}^{{tree}}")],None)?;
+    let field=|key:&str|r.ticket[key].as_str().map(str::to_owned).ok_or(Error::Invalid("ticket_binding"));
+    Ok(crate::quality::Binding{
+        application:field("application")?,base_commit:r.base.clone(),candidate_commit:candidate_commit.into(),
+        candidate_tree:tree,baseline_sha256:field("baseline_sha256")?,candidate_sha256:field("candidate_sha256")?,
+        plan_sha256:field("plan_sha256")?,implementation_sha256:field("implementation_sha256")?,
+        session_head_sha256:field("session_head_sha256")?,
+    })
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
