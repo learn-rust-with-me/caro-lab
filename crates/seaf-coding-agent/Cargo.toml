@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 ring = "0.17"
 seaf-ai-provider = { path = "../seaf-ai-provider" }
 serde = { version = "1", features = ["derive"] }

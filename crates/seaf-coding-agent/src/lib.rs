@@ -9,6 +9,8 @@ pub mod evolution;
 pub mod budget_ledger;
 pub mod quality;
 #[cfg(target_os = "linux")]
+pub mod pull_manager;
+#[cfg(target_os = "linux")]
 pub mod git_manager;
 #[doc(hidden)]
 pub mod spec_fixture;
