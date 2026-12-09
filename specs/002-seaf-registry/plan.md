@@ -1,0 +1,6 @@
+# Plan
+Add audit.rs and registry.rs as example-only modules. Reconstruct evidence with the same policy and deterministic opening pool, using independent game replay rather than trusting the report. Persist a directory per reserved seed and exclusive, sequential generation records. Revalidate the entire approved chain on load. Incomplete or corrupt records block promotion; an incomplete generation blocks registry use until manual investigation. No dependency changes.
+
+Test the existing CLI plus real level-one registry run, duplicate seeds, incomplete and altered evidence, illegal/post-win moves and broken lineage. CI on Windows/Linux is required. Positive level-three approval still requires a real independent trial.
+
+Limitations: no fsync of parent directories across all platforms, no signed provenance or authenticated reviewers, no cross-run opening uniqueness, no recovery of interrupted runs, no separate executable evaluator or resource/latency gate. A local user with write permission can forge consistent evidence. Revision claim is not verified against the executing binary. Registry is revision-scoped and has a 256-generation cap. Concurrent promotion uses exclusive create; concurrent experiments may become stale. This is not a production update system.

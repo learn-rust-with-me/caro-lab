@@ -1,9 +1,13 @@
-//! SEAF v0.1.0: an offline, bounded Champion–Challenger improvement experiment.
+//! SEAF v0.2.0: an offline, bounded Champion–Challenger improvement experiment.
 //! No shell execution, network access, production configuration writes or auto-deploy.
 #[path = "seaf/arena.rs"]
 mod arena;
 #[path = "seaf/evaluation.rs"]
 mod evaluation;
+#[path = "seaf/audit.rs"]
+mod audit;
+#[path = "seaf/registry.rs"]
+mod registry;
 
 use arena::{Game, Opening, Weights};
 use evaluation::Summary;
@@ -136,13 +140,9 @@ impl Experiment<'_> {
     }
 }
 
-fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
-    let pool = arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?;
-    let (training, holdout) = pool.split_at(config.train_pairs);
+fn manifest(config: &Config, training: &[Opening], holdout: &[Opening]) -> Value {
     let variants = config.champion.variants();
-    // Refuse to overwrite or resume an existing run, even after a crash.
-    fs::create_dir(&config.out)?;
-    create_json(&config.out.join("manifest.json"), &json!({
+    json!({
         "policy": POLICY_VERSION, "engine_version": env!("CARGO_PKG_VERSION"),
         "source_revision_claimed": config.source_revision,
         "seed": config.seed, "level": config.level, "rule": "Free",
@@ -150,7 +150,16 @@ fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
         "candidate_pool": variants.iter().copied().map(weights).collect::<Vec<_>>(),
         "training_openings": training, "holdout_openings": holdout,
         "promotion_mode": "human_review_only"
-    }))?;
+    })
+}
+
+fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
+    let pool = arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?;
+    let (training, holdout) = pool.split_at(config.train_pairs);
+    let variants = config.champion.variants();
+    // Refuse to overwrite or resume an existing run, even after a crash.
+    fs::create_dir(&config.out)?;
+    create_json(&config.out.join("manifest.json"), &manifest(config, training, holdout))?;
     let mut experiment = Experiment {
         config,
         journal: OpenOptions::new().write(true).create_new(true)
@@ -200,6 +209,16 @@ fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "registry") {
+        match registry::command(&args[1..]) {
+            Ok(report) => println!("{report}"),
+            Err(error) => {
+                eprintln!("registry: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let config = match Config::parse(&args) {
         Ok(config) => config,
         Err(error) => {
