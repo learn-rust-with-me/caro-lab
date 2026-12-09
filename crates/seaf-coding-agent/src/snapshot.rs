@@ -77,6 +77,10 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Lexical eligibility only; capture still validates actual file identity,
+    /// contents, sizes and symlink components. This does not detect secrets.
+    pub fn allows_path(path: &str) -> bool { allowed_path(path) }
+
     pub fn from_files(revision: &str, files: Vec<(String, String)>) -> Result<Self, AgentError> {
         if revision.len() != 40 || !revision.bytes().all(|b| b.is_ascii_hexdigit())
             || files.is_empty() || files.len() > MAX_FILES

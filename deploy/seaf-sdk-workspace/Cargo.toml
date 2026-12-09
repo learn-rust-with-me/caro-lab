@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["crates/seaf-core", "crates/seaf-ai-provider", "crates/seaf-coding-agent", "crates/seaf-sdk"]
