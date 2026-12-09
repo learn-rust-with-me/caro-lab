@@ -153,7 +153,10 @@ fn bounded_solver_recognizes_archived_five_ply_attack_and_restores_board() {
     let mut scores = Scores::with_patterns(&b, Rule::Free, true);
     let mut solver = proof::Solver::new(Rule::Free, 1, None, None, 4_000);
     let attack = solver.attack(&mut b, &mut scores, 5, false, false);
-    assert!(attack.is_some(), "known five-ply forcing attack not recognized");
+    assert!(
+        attack.is_some(),
+        "known five-ply forcing attack not recognized"
+    );
     assert!(solver.nodes <= 4_000);
     assert_eq!(b, original);
     assert_eq!(
