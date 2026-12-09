@@ -55,3 +55,22 @@ SC-004: Versioned RC acceptance and release authorized separately.
 ## Hosted acceptance convergence addendum
 
 The exact baseline 4dc7679 passed all required hosted gates in run 48233719011. For manual UAT only, produce unsigned portable engineering packages after optimized benchmark/build, with source SHA, workflow run/attempt, canonical lock digest, executable SHA-256 and native --version/--print-data-dir smoke. Reuse the existing release_package.py format and pinned actions. Download both packages on a separate verification runner and validate every manifest file, architecture, build identity and independent build checksum without executing downloaded binaries. The new aggregate gate must require this verification. Artifact names explicitly say pre-rc; root version remains 0.14.37. No versioned RC, tag, GitHub Release, permission change or merge is authorized. Real 8 GiB UAT remains pending.
+
+## Paired-color hosted strength diagnostic addendum
+
+The pre-RC workflow 48244876920 is in progress on 9ec49f7; do not cancel it
+or transfer its acceptance to a new SHA. To address the still-open strength
+evidence task, add a small isolated configured-engine comparison: three
+fixed legal four-ply nonterminal prefixes (Free, Blocked, Exact), Expert II
+as each color, legacy level 3 as its opponent. Each side gets the same
+12-second cooperative deadline, but the existing node/depth budgets differ.
+At most 60 new plies per game, six games total; terminal win/loss, full-board
+draw and capped unfinished must be distinct. No outcome threshold, no
+engine policy change, no production dataset writes. Emit JSONL moves and
+per-turn timing/Expert diagnostics; independently replay with the documented
+rule semantics and verify pairing, bounds, counts and exact SHA/lock.
+Run on Ubuntu after strict/security gates; keep the hosted package aggregate
+independent of win/loss measurement. A successful diagnostic proves only
+that the small campaign was executed and validated, not stronger play or Elo.
+Actual human gameplay, other openings/rules, longer matches and 8 GiB UAT
+remain open. No CPU quota or release changes.

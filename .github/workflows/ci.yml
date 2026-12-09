@@ -594,6 +594,43 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  v14_38_matchup:
+    # Separate strength diagnostic: PASS means valid completed measurement,
+    # not that Expert won or that target-device UAT passed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
+    needs: [verify, strict_source, dependency-audit, secret-scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run paired-color gameplay diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports/v14-38-matchup
+          python scripts/validate_expert_matchup.py self-test
+          cargo test --locked -p caro-engine --example expert_matchup
+          cargo run --locked --release --quiet -p caro-engine --example expert_matchup > reports/v14-38-matchup/games.jsonl 2> reports/v14-38-matchup/run.log || {
+            tail -n 80 reports/v14-38-matchup/run.log
+            exit 1
+          }
+          python scripts/validate_expert_matchup.py validate --input reports/v14-38-matchup/games.jsonl --out reports/v14-38-matchup/summary.json
+          git diff --exit-code -- Cargo.lock Cargo.toml
+      - name: Upload matchup transcripts and summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v14-38-matchup-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/v14-38-matchup/
+          if-no-files-found: warn
+          retention-days: 30
+
   v14_38_hosted_acceptance:
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
     needs: [resolve, verify, strict_source, dependency-audit, secret-scan, v14_38_benchmarks, v14_38_engine_stress, v14_38_verify_pre_rc]

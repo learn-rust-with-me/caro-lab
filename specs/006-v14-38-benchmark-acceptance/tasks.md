@@ -37,3 +37,17 @@ Run [48233128987](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48
 - [ ] T016 Run manual target-device UAT with verified pre-RC artifacts; preserve version 0.14.37 until explicit versioned-RC approval.
 
 T011/T012 remain open. A new workflow change requires new exact-head hosted acceptance; do not transfer the previous PASS to new HEAD.
+
+## Paired-color diagnostic addendum
+
+- [x] T017 Define fixed openings, colors, rules, deadlines and cap semantics.
+- [x] T018 Implement isolated gameplay runner and four Rust harness tests.
+- [x] T019 Add independent Python transcript validator and four tests.
+- [x] T020 Wire hosted matchup diagnostic and artifact retention.
+- [ ] T021 Run all tests, review exact-head six-game transcript and report
+  measured W/D/L/unfinished separately from package verification.
+- [ ] T022 Collect larger paired-opening/human-game evidence and actual
+  target-device GUI tests; no Elo or invincibility claim.
+
+T017–T020 are source-complete, not CI-passed. T015/T016 remain open for
+the exact new candidate; previous pre-RC run 48244876920 is retained.

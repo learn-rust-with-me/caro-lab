@@ -15,3 +15,8 @@
 - [x] Pre-RC packaging contract and independent verification wiring implemented.
 - [ ] New exact-head pre-RC packaging and hosted gate execution verified.
 - [ ] Downloaded pre-RC packages used for target-device UAT.
+
+- [x] Pairing, legality, outcome and unfinished semantics specified.
+- [x] Separate hosted diagnostic with independent replay implemented.
+- [ ] Actual six-game matchup validated and reviewed on exact source.
+- [ ] Broader gameplay/target-device strength evidence recorded.

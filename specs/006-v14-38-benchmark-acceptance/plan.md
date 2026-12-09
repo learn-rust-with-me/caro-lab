@@ -22,3 +22,19 @@ No local Rust toolchain is available. New validators are exercised in CI.
 ## Pre-RC portable distribution
 
 Use existing optimized binaries rather than recompiling in another packaging job. Download the canonical resolve metadata/lock; compare lock content normalized for Windows line endings. Hash the local built executable, run existing packer self-tests and native smoke, upload unsigned pre-RC packages. Independent job downloads packages and benchmark evidence, checks canonical lock and recomputes SHA-256 through the existing verifier. Extend hosted aggregate prerequisites; retain historical V14.37 job conditions. Record acceptance of the previous SHA before changing workflow. New packaging workflow must pass on its own exact head before any UAT artifact is offered as verified.
+
+## Hosted matchup diagnostic
+
+Add caro-engine/examples/expert_matchup.rs using existing engine APIs and
+serde_json. Fixed prefixes are shared by each color pair. Check every move
+through legal_for, stop at the first real win or full board, classify a
+60-new-ply cap as unfinished. Use a 12-second cooperative deadline on
+both sides, retaining their different node budgets. Report each completed
+game and summary as JSONL. Add four Rust harness tests; an independent
+Python standard-library validator replays Free/Blocked/Exact geometry,
+checks turn/fixture identity, counts and table/node bounds, and writes a
+source/lock-bound summary. Four validator unit tests cover replay,
+duplicates, blocked ends/edge and overline. Hosted CI runs the six-game
+diagnostic separately from package acceptance, with a finite job timeout.
+Do not require a winning score, modify search budgets, or claim actual
+results until the logs exist.

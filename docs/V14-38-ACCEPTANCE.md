@@ -75,3 +75,21 @@ verification before any release or master merge.
 ## Hosted baseline and pre-RC package procedure
 
 The accepted hosted baseline is recorded in [V14-38-HOSTED-EVIDENCE.md](V14-38-HOSTED-EVIDENCE.md). The new V14.38 workflow produces unsigned `v14-38-pre-rc-<os>-<sha>-a<attempt>` portable package artifacts only after successful benchmark/build and native CLI smoke. Require the same-run independent `v14_38_verify_pre_rc` job and aggregate hosted gate to pass. Download the matching platform artifact; extract it into a new writable directory, verify every file listed in SHA256SUMS.txt, and check BUILD-INFO.json against the candidate SHA and run. On Windows verify each SHA-256 with Get-FileHash; on Linux use sha256sum -c SHA256SUMS.txt. Set CARO_DATA_DIR to a new absolute disposable path before launching. The binary still identifies as 0.14.37, not a published 0.14.38 release. Never overwrite a live install or load original production data during UAT. New exact-head verification and all manual cases remain pending until observed.
+
+## Automated initial strength diagnostic
+
+The V14.38 branch also runs a small paired-color hosted comparison using
+`cargo run --locked --release -p caro-engine --example expert_matchup`.
+For a local rerun set GITHUB_SHA to the exact clean checkout SHA, redirect
+stdout to games.jsonl, and run
+`python scripts/validate_expert_matchup.py validate --input games.jsonl --out summary.json`.
+The three fixed Free/Blocked/Exact prefixes produce six games. Both
+engines have a 12-second soft move deadline, but different existing
+node limits (Expert 200k; legacy level 3 30k). At most 60 newly played
+plies per game; capped games are unfinished, not draws. The separate
+validator independently replays every move and recomputes the outcome.
+Hosted artifacts contain moves, per-turn timing, Expert diagnostics and
+summary. This is an initial small campaign, not equal-compute testing,
+a win-rate acceptance threshold, or evidence for Renju/Swap2. Results
+remain pending until verified. Larger paired-color and human tests
+remain part of target-device acceptance.

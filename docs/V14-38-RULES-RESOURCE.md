@@ -355,3 +355,19 @@ dependency, persisted data, version or release change.
 ### Hosted technical acceptance completed — 2026-12-09
 
 Exact source 4dc7679 passed run 48233719011: 12 successful jobs, five intentionally skipped historical V14.37 jobs, no failed/cancelled jobs. Windows/Linux strict gates, both Expert benchmark jobs, three actual-engine stress profiles (1200 games total) and hosted aggregate passed. See [measured evidence](V14-38-HOSTED-EVIDENCE.md). This supersedes earlier pending CI statements for the accepted source, not any subsequent commit. Pre-RC package workflow is now extended for unsigned portable test builds and independent verification. It must pass anew on the changed head. No version bump, target-device waiver, release or merge.
+
+### Phase 8 — paired-color gameplay diagnostic
+
+Pre-RC run 48244876920 on 9ec49f7 was still in progress; Resolve, Audit,
+Gitleaks and strict_source passed at review. Retain that workflow evidence.
+Add an isolated Expert II vs legacy level 3 six-game diagnostic: three
+fixed four-ply Free/Blocked/Exact openings, both colors, 12-second soft
+deadline per engine move, existing unequal search budgets, 60 new plies
+maximum. Record wins/losses/full-board draws/unfinished and complete
+transcripts; no cap-as-draw, no strength threshold, no game-data writes.
+A Python validator independently replays rule geometry and validates
+the report and exact source identity. Separate hosted job after
+strict/security checks, not part of the package aggregate. Four Rust
+and four Python tests added. Execution and larger strength/real 8 GiB
+acceptance remain pending. No engine, dependency, version, CPU quota,
+PR, merge or release change.
