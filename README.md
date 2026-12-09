@@ -1,6 +1,52 @@
-# CARO LAB — V14.37 (0.14.37)
+# CARO LAB — Project README
 
-**Current status:** RC1 automated acceptance passed 12/12 jobs in run 48041305674. Version 0.14.37 is prepared for final exact-version CI, not yet published. Personal Windows target-machine UAT is waived by the project owner; hosted Windows/Linux checks remain required. See the release gate record for limitations.
+## START HERE — Kế hoạch phát triển và tiếp tục công việc
+
+**[Đọc README kế hoạch hiện hành trên nhánh phát triển chính](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.39-architecture-ui/README.md).**
+
+README của nhánh `dev/v14.39-architecture-ui` là nguồn điều phối công việc hiện hành: roadmap V14.38–V20, checkpoint, thứ tự ưu tiên, spec/plan/tasks, kết quả CI theo SHA, trạng thái PR, blocker và hướng dẫn tiếp tục. README trên master là điểm vào ổn định; khi checkpoint tiến triển, đọc bản hiện hành tại liên kết trên, không dùng snapshot cũ của master.
+
+### Tóm tắt tại thời điểm thiết lập handoff (2026-12-09)
+
+| Hạng mục | Trạng thái snapshot |
+|---|---|
+| Master | PR #8 Lean 4 và PR #26 Remove Move Evaluation đã merge; Rust/Lean CI sau merge tại 3c868a0 PASS |
+| V14.38 | Hosted acceptance tại 48b9ff4 PASS; UAT 8 GiB, sức mạnh mở rộng và versioned RC còn mở |
+| V14.39 | Phase 3.4 Task Completion Safety tại 152281a PASS |
+| Checkpoint | V14.39_PHASE_3_4_CI_PASS_NEXT_3_5 |
+| Tiếp theo | Phase 3.5 — Async Persistence Worker |
+| SEAF | PR #27 consolidation draft; cần kiểm tra CI, review độc lập và UAT |
+
+### Roadmap tổng thể
+
+| Version | Mục tiêu |
+|---|---|
+| V14.38 | Rules Engine & Resource Management |
+| V14.39 | Modular Architecture, Security, UI/UX, Board, History & Replay, Performance, Release Acceptance |
+| V15.0 | Advanced Search Engine (VCF/VCT/PVS, proactive defense, move ordering, benchmark) |
+| V16.0 | MultiPV nội bộ, engine rating và tactical puzzles |
+| V17.0 | Self-learning, champion/challenger, promotion gates và rollback |
+| V18.0 | Dataset & Training Pipeline |
+| V19.0 | AI Coach Studio |
+| V20.0 | Production Deployment |
+
+### Handoff trong hội thoại mới
+
+> Kết nối GitHub learn-rust-with-me/caro-lab, đọc README.md trên nhánh phát triển chính được chỉ dẫn ở README master, kiểm tra HEAD/CI/PR hiện tại rồi thực hiện công việc ưu tiên tiếp theo theo Spec Kit. Sau mỗi lát cắt phát triển, cập nhật README của nhánh chính với checkpoint, evidence, blocker và việc tiếp theo.
+
+Nếu có clone local: `git fetch origin`, `git show origin/master:README.md`, `git show origin/dev/v14.39-architecture-ui:README.md`. Không ghi đè working tree hoặc đoán trạng thái GitHub từ snapshot này. Khi nhánh phát triển chính thay đổi, cập nhật liên kết trên master qua PR tài liệu phù hợp.
+
+Quy tắc chủ dự án: không tái tích hợp đánh giá từng nước đi hoặc Deep Review trên GUI/nhật ký; giữ replay, engine evaluator và kiểm thử nội bộ. Rust + Iced + Spec Kit; offline-first, RAM mục tiêu 8 GiB, không hard CPU quota. Chỉ merge PR đã vượt toàn bộ gate áp dụng trên đúng HEAD và đáp ứng yêu cầu nghiệm thu. Không tự phát hành, xóa dữ liệu hoặc nới lỏng CI.
+
+---
+
+## Lịch sử dự án
+
+Các phần dưới đây là tài liệu của những mốc cũ. Trạng thái hiện hành và công việc tiếp theo luôn lấy từ README kế hoạch ở đầu file.
+
+### CARO LAB — V14.37 (0.14.37)
+
+**Historical V14.37 status:** RC1 automated acceptance passed 12/12 jobs in run 48041305674. Version 0.14.37 is prepared for final exact-version CI, not yet published. Personal Windows target-machine UAT is waived by the project owner; hosted Windows/Linux checks remain required. See the release gate record for limitations.
 
 - [Final acceptance checklist](docs/V14-37-FINAL-ACCEPTANCE.md)
 - [Draft V14.37 release notes and upgrade instructions](docs/V14-37-RELEASE-NOTES.md)
