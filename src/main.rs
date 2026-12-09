@@ -1316,6 +1316,7 @@ impl Game {
             ));
         }
 
+        let stats = self.history_summary.stats;
         let status = if self.self_play && !self.headless && self.watch_stopped {
             "Đã dừng Bot × Bot".into()
         } else if self.self_play && self.paused && self.history.is_empty() {
