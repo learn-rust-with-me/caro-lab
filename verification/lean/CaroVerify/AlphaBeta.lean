@@ -25,7 +25,7 @@ theorem clip_high (a b v : Int) (h : a ≤ b) (hv : b ≤ v) :
   unfold clip
   split
   · omega
-  · rw [if_pos hv]
+  · rfl
 
 theorem clip_exact (a b v : Int) (hl : a ≤ v) (hh : v ≤ b) :
     clip a b v = v := by

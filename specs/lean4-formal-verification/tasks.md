@@ -37,3 +37,13 @@ T011–T013 are source-complete; new kernel/Rust execution is pending. T007c3 re
 
 Phase 5 source is complete; proofs and Rust comparisons are not yet executed.
 T016 remains open for later extraction. No production engine proof or merge.
+
+### Phase 5 repair
+- [x] T024 Diagnose 48260180504: redundant rewrite in clip_high; Rust
+  baseline 48260180527 passed on 3ca247c.
+- [x] T025 Replace the redundant rewrite with reflexivity, preserve all
+  proof statements and verification gates.
+- [ ] T026 Review repaired exact-commit CI, including 20940 guards and
+  five alpha-beta reference tests, before Phase 6.
+
+T021–T023 remain open. No kernel or axiom audit acceptance for Phase 5 yet.

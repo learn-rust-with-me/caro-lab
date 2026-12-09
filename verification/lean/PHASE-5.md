@@ -67,3 +67,15 @@ import. Phase 5 is source-complete pending exact-commit Lean and Rust CI.
 Next: threat certificate verification, and subsequently TT/PVS/aspiration
 contracts; no production-equivalence claim until the implementation
 mapping is reviewed or extracted. No merge or release.
+
+## Phase 5 CI repair
+
+Exact candidate 3ca247c passed the Rust workspace baseline in run
+48260180527 (Windows/Linux, resolve, Cargo Audit, Gitleaks; extended
+gates skipped). Lean run 48260180504, job 148151789283 failed at
+AlphaBeta.lean:28 in clip_high: split had already reduced the target
+to b = b using hv; the following rewrite found no if expression.
+Replace only that redundant rewrite with rfl. No change to any theorem
+statement, executable definition, test count, axiom policy or toolchain.
+The repaired commit requires new exact-commit Lean and workspace evidence.
+Phase 6 is deferred until Phase 5 is accepted.
