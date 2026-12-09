@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod crash_tests;
+pub mod learning;
 mod parallel;
 pub mod resources;
 #[cfg(test)]
