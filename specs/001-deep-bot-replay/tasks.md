@@ -28,3 +28,10 @@
 - [x] T020 Optimize VCT candidate shortlist and local counter-win scan; add differential tactical tests.
 - [ ] T021 Re-run strict CI and paired benchmarks on exact new head; fix failures and assess ablation before promotion.
 - [ ] T022 Start general VCT/PNS only after conservative VCT quality/strength gates are reviewed.
+
+## Phase 2.3 follow-up
+- [x] T023 Record exact-head 200-game evidence, 50% ablation and unresolved strict gate.
+- [x] T024 Repair remaining rustfmt/Clippy diagnostics without suppressing checks.
+- [x] T025 Bound pattern cache invalidation with full-recompute differential tests across four rules.
+- [x] T026 Add deterministic 100-game node-budget ablation, repeated pair validation and full traces; use precise timing for deadline overruns.
+- [ ] T027 Verify exact-head strict source, workspace and 300-game evidence; review per-rule losses and timing before further search changes.

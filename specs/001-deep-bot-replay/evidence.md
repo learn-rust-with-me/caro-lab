@@ -40,3 +40,17 @@ cargo run --locked --release -p caro-engine --example expert_tournament -- 0 50 
 - Filter double-three candidates before sorting; preserve original ordering for root candidates. Skip irrelevant fork candidates before legality checks; witness order has no bearing on proof validity.
 - Replace per-defender-reply cache rebuild with local counter scan for Free/Exact only. The no-existing-counter precondition is checked before reply enumeration. Any new win must include the new defender stone in a five-cell window. Rule verification still mandatory; all legal replies still checked. Compare local scan to full scan on seeded boards and edge/gap fixtures. No assumption of performance or strength gains until rerun.
 - Keep budget and fallback, no new rule support or PNS claim. VCT remains experimental until ablation shows no regression. Repeat 200 games and strict CI.
+
+## Phase 2.2 observed results (3c752681960f9f678b92b78215f2ae031fb3892c)
+
+- [Workspace run 48219401487](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48219401487): both OS baseline verify, dependency resolution, Cargo Audit and Gitleaks successful; strict source separate, manual GUI UAT not performed.
+- [Expert run 48219401542](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48219401542): tactical 8 core + 35 engine tests passed, including local-counter differential scan. Both 100-game aggregates completed. Strict source failed one rustfmt hunk in threat.rs and Clippy needless_range_loop in history_replay.rs.
+- VCT vs legacy: 66 wins / 34 losses / 0 draws, score 66%; Renju 83.33%, Exact 70.83%, Blocked 50%, Free 61.54%. Mean completed depth 6.95, maximum 15; VCF proof max 15, VCT proof turns 0. Logged max 150ms, no integer-ms overrun.
+- VCT vs VCF-only: 48 wins / 48 losses / 4 draws, score 50%. Mean completed depth 7.95, max 15; VCF proof max 15, VCT proof max 5 (2 turns). Logged max 153ms, 27 integer-ms overruns. Rule scores: Renju/Exact 50%, Blocked 46.15%, Free 53.85%.
+- Interactive sample: opening 14 ply, 350000 nodes, 5270ms; double-three 5-ply proof, 222 nodes, 0ms at integer-ms resolution. No basis to claim overall strength superiority or strict acceptance.
+
+## Phase 2.3 bounded cache and reproducibility
+
+- Repair the remaining exact CI formatting and loop diagnostic, no lint suppression. Cache update examines five-cell windows within radius four; longer-distance contiguous-run influence retained only across uniform occupied bridges. Verify against full recomputation on all rules, seeded boards and explicit long-run fixtures. No claim of speedup before measurement.
+- Node-only VCT/VCF uses shared 8000-node caps, no wall deadline (test mode), deterministic proof budget. 100 additional paired games plus replay-repeat checks on five pairs. Keep 200 wall-clock games unchanged in scope, record microsecond maximum latency and precise deadline overruns; traces included for loss analysis. Node counts are algorithm accounting units, not equal CPU work. The 150ms mode remains best-effort; interactive 8s cap unchanged.
+- Experimental VCT promotion requires evidence; PNS remains deferred. Current PvE API unchanged. No new dependencies or storage schema changes. Exact-head strict and benchmark rerun required.

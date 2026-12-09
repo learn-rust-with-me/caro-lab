@@ -1,5 +1,7 @@
 //! Paired-opening strength comparison: expert vs legacy level 3.
-//! Usage: expert_tournament [first_pair=0] [pairs=50] [budget_ms=150] [opponent=legacy|vcf]
+//! Usage: expert_tournament [first_pair=0] [pairs=50] [budget_ms=150]
+//!                           [opponent=legacy|vcf|vcf-nodes] [nodes=0]
+//! Node mode compares VCT and VCF with equal node limits and no clock cutoff.
 //! CSV is written to stdout. The shared deadline is a best-effort wall-clock
 //! limit; actual times and achieved depth are reported, not assumed.
 use caro_engine::{
@@ -27,6 +29,8 @@ struct MatchStats {
     legacy_ms: u128,
     max_turn_ms: u128,
     over_budget: u64,
+    max_turn_us: u128,
+    trace: Vec<usize>,
 }
 
 fn play(
@@ -36,6 +40,7 @@ fn play(
     expert_side: u8,
     budget: u64,
     opponent: &str,
+    nodes: u64,
 ) -> MatchStats {
     let mut b: Board = [0; N * N];
     let mut stats = MatchStats::default();
@@ -45,6 +50,7 @@ fn play(
         b[p] = s;
         assert!(!win(&b, p, s, rule));
         stats.plies += 1;
+        stats.trace.push(p);
     }
     let cancel = AtomicBool::new(false);
     while stats.plies < N * N {
@@ -52,11 +58,19 @@ fn play(
         let start = Instant::now();
         let control = SearchControl {
             cancel: &cancel,
-            deadline: Some(start + Duration::from_millis(budget)),
+            deadline: (nodes == 0).then(|| start + Duration::from_millis(budget)),
+        };
+        let limits = if nodes == 0 {
+            expert::Limits::default()
+        } else {
+            expert::Limits {
+                max_nodes: nodes,
+                ..expert::Limits::default()
+            }
         };
         let pos = if side == expert_side {
-            let result =
-                expert::choose(b, side, rule, nc, expert::Limits::default(), Some(&control));
+            let result = expert::choose(b, side, rule, nc, limits, Some(&control));
+            assert!(result.nodes <= limits.max_nodes);
             stats.expert_turns += 1;
             stats.depth_sum += u64::from(result.completed_depth);
             stats.max_depth = stats.max_depth.max(result.completed_depth);
@@ -64,9 +78,10 @@ fn play(
             stats.max_threat = stats.max_threat.max(result.threat_depth.unwrap_or(0));
             stats.threat_proofs += u64::from(result.threat_depth.is_some());
             result.position
-        } else if opponent == "vcf" {
-            expert::choose_vcf_only(b, side, rule, nc, expert::Limits::default(), Some(&control))
-                .position
+        } else if opponent != "legacy" {
+            let result = expert::choose_vcf_only(b, side, rule, nc, limits, Some(&control));
+            assert!(result.nodes <= limits.max_nodes);
+            result.position
         } else {
             choose_controlled(
                 b,
@@ -81,9 +96,11 @@ fn play(
                 Some(&control),
             )
         };
-        let ms = start.elapsed().as_millis();
+        let elapsed = start.elapsed();
+        let ms = elapsed.as_millis();
         stats.max_turn_ms = stats.max_turn_ms.max(ms);
-        if ms > u128::from(budget) {
+        stats.max_turn_us = stats.max_turn_us.max(elapsed.as_micros());
+        if nodes == 0 && elapsed > Duration::from_millis(budget) {
             stats.over_budget += 1;
         }
         if side == expert_side {
@@ -101,6 +118,7 @@ fn play(
         assert!(legal_for(&b, p, side, rule, nc), "illegal engine move");
         b[p] = side;
         stats.plies += 1;
+        stats.trace.push(p);
         if win(&b, p, side, rule) {
             stats.winner = side;
             break;
@@ -121,9 +139,16 @@ fn main() {
         .next()
         .map_or(150, |s| s.parse::<u64>().expect("budget ms"));
     let opponent = args.next().unwrap_or_else(|| "legacy".to_owned());
-    assert!(matches!(opponent.as_str(), "legacy" | "vcf"));
+    let nodes = args.next().map_or(0, |s| s.parse::<u64>().expect("node budget"));
+    assert!(matches!(opponent.as_str(), "legacy" | "vcf" | "vcf-nodes"));
+    assert!(if opponent == "vcf-nodes" {
+        (1..=350_000).contains(&nodes)
+    } else {
+        nodes == 0
+    });
+    let budget_label = if nodes == 0 { budget } else { 0 };
     assert!((1..=1000).contains(&count) && (10..=8000).contains(&budget) && first <= 1_000_000);
-    println!("pair,rule,no_center,seed,expert_side,winner,outcome,plies,expert_turns,depth_sum,max_depth,max_proof,expert_ms,legacy_ms,max_turn_ms,over_budget,budget_ms,opening,opponent,max_threat,threat_proofs");
+    println!("pair,rule,no_center,seed,expert_side,winner,outcome,plies,expert_turns,depth_sum,max_depth,max_proof,expert_ms,legacy_ms,max_turn_ms,over_budget,budget_ms,opening,opponent,max_threat,threat_proofs,node_budget,trace,max_turn_us");
     for pair in first..first + count {
         let rule = RULES[(pair % RULES.len() as u64) as usize];
         let nc = pair % 3 == 1;
@@ -135,7 +160,13 @@ fn main() {
             .collect::<Vec<_>>()
             .join(":");
         for side in [1, 2] {
-            let r = play(&opening, rule, nc, side, budget, &opponent);
+            let r = play(&opening, rule, nc, side, budget, &opponent, nodes);
+            let trace = r
+                .trace
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(":");
             let outcome = if r.winner == 0 {
                 "draw"
             } else if r.winner == side {
@@ -143,7 +174,7 @@ fn main() {
             } else {
                 "loss"
             };
-            println!("{pair},{rule:?},{nc},{seed},{side},{},{outcome},{},{},{},{},{},{},{},{},{},{budget},{opening_text},{opponent},{},{}", r.winner, r.plies, r.expert_turns, r.depth_sum, r.max_depth, r.max_proof, r.expert_ms, r.legacy_ms, r.max_turn_ms, r.over_budget, r.max_threat, r.threat_proofs);
+            println!("{pair},{rule:?},{nc},{seed},{side},{},{outcome},{},{},{},{},{},{},{},{},{},{budget_label},{opening_text},{opponent},{},{},{nodes},{trace},{}", r.winner, r.plies, r.expert_turns, r.depth_sum, r.max_depth, r.max_proof, r.expert_ms, r.legacy_ms, r.max_turn_ms, r.over_budget, r.max_threat, r.threat_proofs, r.max_turn_us);
         }
     }
 }

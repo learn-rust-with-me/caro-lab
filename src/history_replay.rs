@@ -168,14 +168,14 @@ pub(super) fn view(game: &Game, size: Size, nav_width: f32) -> Element<'_, Msg> 
         .clamp(12.0, 48.0);
     let board = board_view::replay_board(b, last, line, game.light, cell);
     let mut recent = column![text("Nước đi gần đây").size(17), muted("Quân · Tọa độ")].spacing(5);
-    for i in n.saturating_sub(8)..n {
+    for (i, &position) in r.moves.iter().enumerate().take(n).skip(n.saturating_sub(8)) {
         recent = recent.push(
             control(
                 format!(
                     "{:02}   {}   {}",
                     i + 1,
                     mark((i % 2 + 1) as u8),
-                    coord(r.moves[i])
+                    coord(position)
                 ),
                 i + 1 == n,
             )

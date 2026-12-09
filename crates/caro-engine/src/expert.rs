@@ -122,14 +122,27 @@ impl Cache {
         let (x, y) = ((p % N) as i32, (p / N) as i32);
         for (dx, dy) in DIR {
             for sign in [-1, 1] {
+                // Five-cell windows reach at most four cells. Beyond that,
+                // the contiguous-run score can only change if every intervening
+                // cell belongs to the same side (including endpoint blocking).
+                let mut bridge = None;
+                let mut connected = true;
                 for k in 1..N as i32 {
-                    let (a, c) = (x + dx * k * sign, y + dy * k * sign);
-                    if at(b, a, c).is_none() {
+                    if k > 4 && !connected {
                         break;
                     }
+                    let (a, c) = (x + dx * k * sign, y + dy * k * sign);
+                    let Some(value) = at(b, a, c) else {
+                        break;
+                    };
                     let q = c as usize * N + a as usize;
-                    if b[q] == 0 {
+                    if value == 0 {
                         next.refresh(b, q, rule);
+                        connected = false;
+                    } else if let Some(color) = bridge {
+                        connected &= color == value;
+                    } else {
+                        bridge = Some(value);
                     }
                 }
             }
@@ -720,6 +733,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn bounded_cache_matches_full_scan_across_rules() {
+        let verify = |b: &Board, p: usize, side: u8, rule: Rule| {
+            let mut child = *b;
+            child[p] = side;
+            let cached = Cache::new(b, rule).after(&child, p, rule);
+            let fresh = Cache::new(&child, rule);
+            for color in [1, 2] {
+                for q in 0..N * N {
+                    let a = cached.get(q, color);
+                    let f = fresh.get(q, color);
+                    assert_eq!(
+                        (a.rank, a.win, a.fours, a.threes),
+                        (f.rank, f.win, f.fours, f.threes),
+                        "rule={rule:?} p={p} q={q} side={side}"
+                    );
+                }
+            }
+        };
+        for rule in [Rule::Free, Rule::Exact, Rule::Blocked, Rule::Renju] {
+            // A distant placement can turn a five into an overline or close
+            // an endpoint. Do not prune a uniform occupied bridge.
+            for color in [1, 2] {
+                let mut b = [0; N * N];
+                b[1..5].fill(color);
+                b[6] = 3 - color;
+                verify(&b, 0, color, rule);
+                verify(&b, 0, 3 - color, rule);
+            }
+            let mut seed = 0x2f91_7a01_u64;
+            for _ in 0..40 {
+                let mut b = [0; N * N];
+                for _ in 0..80 {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let p = (seed >> 32) as usize % (N * N);
+                    if b[p] == 0 {
+                        b[p] = 1 + ((seed >> 24) & 1) as u8;
+                    }
+                }
+                for p in (0..N * N).filter(|&p| b[p] == 0).step_by(19) {
+                    verify(&b, p, 1, rule);
+                    verify(&b, p, 2, rule);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn node_only_search_is_repeatable() {
+        let mut b = [0; N * N];
+        for (i, p) in [112, 113, 97, 127, 99, 98].into_iter().enumerate() {
+            b[p] = (i % 2 + 1) as u8;
+        }
+        let limits = Limits {
+            max_depth: 15,
+            max_nodes: 800,
+        };
+        let a = choose(b, 1, Rule::Free, false, limits, None);
+        let b = choose(b, 1, Rule::Free, false, limits, None);
+        assert_eq!(
+            (a.position, a.completed_depth, a.nodes, a.forcing_depth, a.threat_depth),
+            (b.position, b.completed_depth, b.nodes, b.forcing_depth, b.threat_depth)
+        );
+        assert!(a.nodes <= limits.max_nodes);
     }
 
     #[test]

@@ -9,12 +9,16 @@ use std::time::{Duration, Instant};
 
 struct Budget {
     left: u64,
-    until: Instant,
+    until: Option<Instant>,
 }
 
 impl Budget {
+    fn expired(&self) -> bool {
+        self.until.is_some_and(|deadline| Instant::now() >= deadline)
+    }
+
     fn enter(&mut self, search: &mut Expert<'_>) -> bool {
-        if self.left == 0 || Instant::now() >= self.until || !search.enter() {
+        if self.left == 0 || self.expired() || !search.enter() {
             return false;
         }
         self.left -= 1;
@@ -22,7 +26,7 @@ impl Budget {
     }
 
     fn stopped(&self, search: &Expert<'_>) -> bool {
-        self.left == 0 || Instant::now() >= self.until || search.stopped()
+        self.left == 0 || self.expired() || search.stopped()
     }
 }
 
@@ -37,15 +41,14 @@ pub(super) fn find(
         return None;
     }
     let now = Instant::now();
-    let allowance = search
-        .control
-        .and_then(|c| c.deadline)
-        .map_or(Duration::from_millis(100), |d| {
-            (d.saturating_duration_since(now) / 8).min(Duration::from_millis(100))
-        });
+    // A supplied wall deadline still limits the local proof to one eighth
+    // of remaining time (100 ms max). Node-only tests have no clock cutoff.
+    let until = search.control.and_then(|c| c.deadline).map(|d| {
+        now + (d.saturating_duration_since(now) / 8).min(Duration::from_millis(100))
+    });
     let mut budget = Budget {
         left: (search.max_nodes / 20).min(2_500),
-        until: now + allowance,
+        until,
     };
     find_with_budget(search, b, cache, nc, &mut budget)
 }
@@ -110,8 +113,7 @@ fn prove_candidate(
     // An attack witness is a future placement f with two distinct legal
     // winning cells a,b. Store all such finishing cells, not a heuristic count.
     let mut witnesses = Vec::new();
-    for f in (0..N * N)
-        .filter(|&f| after.get(f, s).fours >= 2 && legal_for(&next, f, s, r, false))
+    for f in (0..N * N).filter(|&f| after.get(f, s).fours >= 2 && legal_for(&next, f, s, r, false))
     {
         if !budget.enter(search) {
             return false;
@@ -157,7 +159,7 @@ fn prove_candidate(
     // In Free/Exact, any defender response after f can occupy at most one
     // of the two remaining winning cells. It has no immediate win of its
     // own: the counter-cell set was empty or entirely blocked by f.
-    checked > 0 && !search.stopped() && Instant::now() < budget.until
+    checked > 0 && !search.stopped() && !budget.expired()
 }
 
 // Precondition: before the placement at q, this side had no legal immediate
@@ -214,7 +216,7 @@ mod tests {
         };
         let mut budget = Budget {
             left,
-            until: Instant::now() + Duration::from_secs(10),
+            until: Some(Instant::now() + Duration::from_secs(10)),
         };
         prove_candidate(&mut search, b, &cache, p, false, &mut budget)
     }
