@@ -15,7 +15,9 @@ pub(super) struct TaskController {
     epoch: u64,
     busy: bool,
     bot_cancel: Cancel,
-    batch_running: bool,
+    deferred_bot: Option<(u64, Option<usize>)>,
+    batch_sequence: u64,
+    batch_request: Option<u64>,
     batch_cancel: Cancel,
     coach_sequence: u64,
     coach_request: Option<(u64, u64)>,
@@ -27,7 +29,7 @@ impl TaskController {
     }
 
     pub(super) fn batch_running(&self) -> bool {
-        self.batch_running
+        self.batch_request.is_some()
     }
 
     pub(super) fn coach_pending(&self) -> bool {
@@ -47,6 +49,7 @@ impl TaskController {
     pub(super) fn advance_epoch(&mut self) {
         self.bot_cancel.store(true, Ordering::Relaxed);
         self.busy = false;
+        self.deferred_bot = None;
         self.epoch = self.epoch.wrapping_add(1);
     }
 
@@ -61,6 +64,19 @@ impl TaskController {
         )
     }
 
+    /// Keep only the first result for the current logical bot request.
+    pub(super) fn defer_bot(&mut self, epoch: u64, position: Option<usize>) -> bool {
+        if !self.busy || epoch != self.epoch || self.deferred_bot.is_some() {
+            return false;
+        }
+        self.deferred_bot = Some((epoch, position));
+        true
+    }
+
+    pub(super) fn take_deferred_bot(&mut self) -> Option<(u64, Option<usize>)> {
+        self.deferred_bot.take()
+    }
+
     pub(super) fn finish_bot(&mut self, epoch: u64) -> bool {
         if !self.busy || epoch != self.epoch {
             return false;
@@ -70,12 +86,13 @@ impl TaskController {
     }
 
     pub(super) fn begin_batch(&mut self) -> (u64, Cancel, Ticket) {
-        debug_assert!(!self.batch_running);
+        debug_assert!(!self.batch_running());
         self.advance_epoch();
-        self.batch_running = true;
+        self.batch_sequence = self.batch_sequence.wrapping_add(1);
+        self.batch_request = Some(self.batch_sequence);
         self.batch_cancel = Default::default();
         (
-            self.epoch,
+            self.batch_sequence,
             self.batch_cancel.clone(),
             self.shutdown.ticket(WorkKind::Batch),
         )
@@ -85,11 +102,11 @@ impl TaskController {
         self.batch_cancel.store(true, Ordering::Relaxed);
     }
 
-    pub(super) fn finish_batch(&mut self, epoch: u64) -> bool {
-        if !self.batch_running || epoch != self.epoch {
+    pub(super) fn finish_batch(&mut self, request: u64) -> bool {
+        if self.batch_request != Some(request) {
             return false;
         }
-        self.batch_running = false;
+        self.batch_request = None;
         true
     }
 
@@ -182,6 +199,36 @@ mod tests {
         assert!(state.finish_batch(new));
         assert!(!state.finish_batch(new));
         drop((ticket, new_ticket));
+    }
+
+    #[test]
+    fn deferred_bot_first_result_wins_and_epoch_change_discards_it() {
+        let mut state = TaskController::default();
+        let (old, _, old_ticket) = state.begin_bot();
+        assert!(!state.defer_bot(old.wrapping_add(1), Some(112)));
+        assert!(state.defer_bot(old, None));
+        assert!(!state.defer_bot(old, Some(113)));
+        assert_eq!(state.take_deferred_bot(), Some((old, None)));
+        assert!(state.finish_bot(old));
+        assert!(!state.defer_bot(old, Some(112)));
+        let (new, cancel, new_ticket) = state.begin_bot();
+        assert!(state.defer_bot(new, Some(114)));
+        state.advance_epoch();
+        assert!(cancel.load(Ordering::Relaxed));
+        assert!(state.take_deferred_bot().is_none());
+        assert!(!state.busy());
+        drop((old_ticket, new_ticket));
+    }
+
+    #[test]
+    fn batch_completion_is_independent_of_board_epoch() {
+        let mut state = TaskController::default();
+        let (request, _, ticket) = state.begin_batch();
+        state.advance_epoch();
+        assert!(state.batch_running());
+        assert!(state.finish_batch(request));
+        assert!(!state.finish_batch(request));
+        drop(ticket);
     }
 
     #[test]

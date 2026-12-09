@@ -67,6 +67,9 @@ impl PersistenceController {
     }
 
     fn record(&mut self, record: Value, store: &mut impl Store) -> io::Result<()> {
+        if self.has_pending_history() {
+            return Err(io::Error::other("History write already pending"));
+        }
         let result = store.commit_history(&record);
         if result.is_err() {
             self.pending_history = Some(record);
@@ -211,7 +214,11 @@ impl Game {
     }
 
     pub(super) fn retry_pending_history(&mut self) -> bool {
-        match self.persistence.retry_history(&mut DiskStore) {
+        self.retry_pending_history_with(&mut DiskStore)
+    }
+
+    fn retry_pending_history_with(&mut self, store: &mut impl Store) -> bool {
+        match self.persistence.retry_history(store) {
             Ok(true) => {
                 self.invalidate_history();
                 self.notice = "History recovered.".into();
@@ -311,6 +318,147 @@ mod tests {
             light: !state.preferences.light,
             ..state.preferences.clone()
         }
+    }
+
+    fn deliver(game: &mut Game, message: crate::Msg, store: &mut FakeStore) {
+        // Exercise the production update ordering and actual retry policy
+        // with deterministic writes; no desktop or disk adapter is needed.
+        let _ = game.update_with_persistence(
+            message,
+            |game| game.retry_pending_history_with(store),
+            |_| {},
+        );
+    }
+
+    #[test]
+    fn deferred_bot_survives_failed_retries_and_applies_exactly_once() {
+        let mut game = Game {
+            human_first: false,
+            limit: 0,
+            remaining: [0; 2],
+            persistence: PersistenceController::with_pending_for_test(
+                json!({"match_id":"pending"}),
+            ),
+            ..Default::default()
+        };
+        let mut store = FakeStore {
+            fail_on: Some("history"),
+            ..Default::default()
+        };
+        let (epoch, _, ticket) = game.tasks.begin_bot();
+        drop(ticket);
+        deliver(&mut game, crate::Msg::Bot(epoch, Some(112)), &mut store);
+        deliver(&mut game, crate::Msg::Bot(epoch, Some(113)), &mut store);
+        deliver(&mut game, crate::Msg::New, &mut store);
+        assert!(game.persistence.has_pending_history());
+        assert!(game.tasks.busy());
+        assert!(game.history.is_empty());
+        assert!(!game.confirm_new);
+        assert!(store.histories.is_empty());
+        store.fail_on = None;
+        // Completion takes precedence over New, which refers to the old board.
+        deliver(&mut game, crate::Msg::New, &mut store);
+        assert_eq!(game.history, vec![112]);
+        assert_eq!(game.b[112], 1);
+        assert!(!game.confirm_new);
+        assert!(!game.tasks.busy());
+        assert!(!game.persistence.has_pending_history());
+        assert_eq!(store.histories, vec![json!({"match_id":"pending"})]);
+        deliver(&mut game, crate::Msg::Bot(epoch, Some(113)), &mut store);
+        assert_eq!(game.history, vec![112]);
+        assert_eq!(game.b[113], 0);
+    }
+
+    #[test]
+    fn batch_completion_and_stop_bypass_failed_history_and_confirmation() {
+        use std::sync::atomic::Ordering;
+        let mut game = Game {
+            done: true,
+            self_play: true,
+            headless: true,
+            confirm_new: true,
+            persistence: PersistenceController::with_pending_for_test(
+                json!({"match_id":"pending"}),
+            ),
+            ..Default::default()
+        };
+        let mut store = FakeStore {
+            fail_on: Some("history"),
+            ..Default::default()
+        };
+        let (request, cancel, ticket) = game.tasks.begin_batch();
+        deliver(&mut game, crate::Msg::StopSelf, &mut store);
+        assert!(cancel.load(Ordering::Relaxed));
+        assert!(game.tasks.batch_running());
+        deliver(
+            &mut game,
+            crate::Msg::BatchDone(request, "Batch stopped".into()),
+            &mut store,
+        );
+        assert!(!game.tasks.batch_running());
+        assert!(game.persistence.has_pending_history());
+        assert!(game.notice.contains("Batch stopped"));
+        assert!(store.calls.is_empty());
+        let (next, _, next_ticket) = game.tasks.begin_batch();
+        assert_ne!(request, next);
+        deliver(
+            &mut game,
+            crate::Msg::BatchDone(request, "Duplicate".into()),
+            &mut store,
+        );
+        assert!(game.tasks.batch_running());
+        assert!(!game.notice.contains("Duplicate"));
+        drop((ticket, next_ticket));
+    }
+
+    #[test]
+    fn close_discards_deferred_move_and_keeps_pending_record() {
+        let mut game = Game {
+            persistence: PersistenceController::with_pending_for_test(
+                json!({"match_id":"pending"}),
+            ),
+            ..Default::default()
+        };
+        let mut store = FakeStore {
+            fail_on: Some("history"),
+            ..Default::default()
+        };
+        let (epoch, cancel, ticket) = game.tasks.begin_bot();
+        deliver(&mut game, crate::Msg::Bot(epoch, Some(112)), &mut store);
+        // Keep the real ticket alive to exercise the drain without disk I/O.
+        deliver(
+            &mut game,
+            crate::Msg::CloseRequested(iced::window::Id::unique()),
+            &mut store,
+        );
+        assert!(game.tasks.closing());
+        assert!(cancel.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(game.tasks.take_deferred_bot().is_none());
+        assert!(game.persistence.has_pending_history());
+        assert!(game.history.is_empty());
+        assert_eq!(game.tasks.work_snapshot().total(), 1);
+        drop(ticket);
+    }
+
+    #[test]
+    fn pending_record_blocks_replacement_and_inner_board_mutations() {
+        let record = json!({"match_id":"first"});
+        let mut game = Game {
+            persistence: PersistenceController::with_pending_for_test(record.clone()),
+            ..Default::default()
+        };
+        let mut store = FakeStore::default();
+        assert!(game
+            .persistence
+            .record(json!({"match_id":"second"}), &mut store)
+            .is_err());
+        assert!(store.calls.is_empty());
+        let match_id = game.match_id.clone();
+        let _ = game.update_inner(crate::Msg::New);
+        assert_eq!(game.match_id, match_id);
+        assert!(game.history.is_empty());
+        assert!(game.persistence.retry_history(&mut store).unwrap());
+        assert_eq!(store.histories, vec![record]);
     }
 
     #[test]

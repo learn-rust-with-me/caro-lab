@@ -276,7 +276,12 @@ impl Game {
         let now = std::time::Instant::now();
         let elapsed = now.duration_since(self.last_tick).as_millis() as u64;
         self.last_tick = now;
-        if self.done || self.limit == 0 || self.paused || self.tasks.batch_running() {
+        if self.done
+            || self.limit == 0
+            || self.paused
+            || self.tasks.batch_running()
+            || self.persistence.has_pending_history()
+        {
             return;
         }
         let i = (self.actor() - 1) as usize;
@@ -305,7 +310,13 @@ impl Game {
         }
     }
     fn bot(&mut self) -> Task<Msg> {
-        if self.tasks.busy() || self.pvp || self.done || self.paused || self.is_human_turn() {
+        if self.tasks.busy()
+            || self.pvp
+            || self.done
+            || self.paused
+            || self.is_human_turn()
+            || self.persistence.has_pending_history()
+        {
             return Task::none();
         }
         if self.self_play
@@ -507,6 +518,20 @@ impl Game {
             move |s| Msg::BatchDone(e, s),
         )
     }
+    fn stop_selfplay(&mut self) {
+        if self.tasks.batch_running() {
+            self.tasks.cancel_batch();
+            self.notice = "Đang dừng sau nước tính hiện tại...".into();
+        } else if self.self_play {
+            self.tasks.advance_epoch();
+            self.watch_stopped = true;
+            self.watch_auto = false;
+            self.paused = false;
+            self.done = true;
+            self.notice = "Đã dừng ván; các lượt đã ghi vẫn được giữ.".into();
+        }
+    }
+
     fn request_shutdown(&mut self, id: iced::window::Id) {
         if !self.tasks.request_close(id) {
             return;
@@ -538,6 +563,15 @@ impl Game {
     }
 
     fn update(&mut self, m: Msg) -> Task<Msg> {
+        self.update_with_persistence(m, Self::retry_pending_history, Self::autosave)
+    }
+
+    fn update_with_persistence(
+        &mut self,
+        m: Msg,
+        retry: impl FnOnce(&mut Self) -> bool,
+        autosave: impl FnOnce(&mut Self),
+    ) -> Task<Msg> {
         let m = match m {
             Msg::CloseRequested(id) => {
                 self.request_shutdown(id);
@@ -548,8 +582,8 @@ impl Game {
         };
         // Completion must not be swallowed by confirmation or pending-write guards.
         let m = match m {
-            Msg::HistoryReady(revision, result) => {
-                self.finish_history(revision, result);
+            Msg::HistoryReady(request, result) => {
+                self.finish_history(request, result);
                 return Task::none();
             }
             Msg::Advice(request, advice) => {
@@ -558,17 +592,60 @@ impl Game {
                 }
                 return Task::none();
             }
+            Msg::BatchDone(request, result) => {
+                if self.tasks.finish_batch(request) {
+                    self.invalidate_history();
+                    self.replay = None;
+                    if self.persistence.has_pending_history() {
+                        self.notice = format!("{result} | Lịch sử đang chờ lưu.");
+                    } else {
+                        self.notice = result;
+                        autosave(self);
+                    }
+                }
+                return Task::none();
+            }
+            Msg::Bot(epoch, position) => {
+                if !self.tasks.defer_bot(epoch, position) {
+                    return Task::none();
+                }
+                Msg::Tick
+            }
+            Msg::StopSelf if self.persistence.has_pending_history() => {
+                self.stop_selfplay();
+                self.notice = format!("{} | Lịch sử đang chờ lưu.", self.notice);
+                return Task::none();
+            }
             other => other,
         };
-        if !self.retry_pending_history() {
+        let was_blocked = self.persistence.has_pending_history();
+        let recovered = retry(self);
+        if was_blocked {
+            // Waiting for durable history is not time spent thinking.
+            self.last_tick = std::time::Instant::now();
+        }
+        if !recovered || self.persistence.has_pending_history() {
             return Task::none();
         }
+        // A retained completion gets priority over ordinary input. Do not
+        // queue that input: it may refer to the old board or view state.
+        let m = match self.tasks.take_deferred_bot() {
+            Some((epoch, position)) => Msg::Bot(epoch, position),
+            None => m,
+        };
         let task = self.update_inner(m);
-        self.autosave();
+        autosave(self);
         task
     }
     fn update_inner(&mut self, m: Msg) -> Task<Msg> {
+        if self.persistence.has_pending_history() {
+            return Task::none();
+        }
         self.tick();
+        // A timeout during tick can itself fail to persist the result.
+        if self.persistence.has_pending_history() {
+            return Task::none();
+        }
         if self.confirm_new
             && !matches!(
                 &m,
@@ -580,7 +657,7 @@ impl Game {
         if self.tasks.batch_running()
             && !matches!(
                 &m,
-                Msg::BatchDone(..) | Msg::StopSelf | Msg::Tick | Msg::ThemeToggle | Msg::Language
+                Msg::StopSelf | Msg::Tick | Msg::ThemeToggle | Msg::Language
             )
         {
             return Task::none();
@@ -656,19 +733,7 @@ impl Game {
                     return self.bot();
                 }
             }
-            Msg::StopSelf => {
-                if self.tasks.batch_running() {
-                    self.tasks.cancel_batch();
-                    self.notice = "Đang dừng sau nước tính hiện tại...".into();
-                } else if self.self_play {
-                    self.tasks.advance_epoch();
-                    self.watch_stopped = true;
-                    self.watch_auto = false;
-                    self.paused = false;
-                    self.done = true;
-                    self.notice = "Đã dừng ván; các lượt đã ghi vẫn được giữ.".into();
-                }
-            }
+            Msg::StopSelf => self.stop_selfplay(),
             Msg::BatchCount(n) if matches!(n, 1 | 10 | 100) => self.batch_count = n,
             Msg::Batch(count)
                 if !self.catalog.loading()
@@ -680,11 +745,6 @@ impl Game {
             }
             Msg::ResumeBatch if !self.catalog.loading() && batch_checkpoint::pending() => {
                 return self.start_batch(0, true)
-            }
-            Msg::BatchDone(e, s) if self.tasks.finish_batch(e) => {
-                self.invalidate_history();
-                self.replay = None;
-                self.notice = s;
             }
             Msg::HistoryPage(d) if !self.catalog.loading() => {
                 if self.catalog.dirty() {

@@ -10,7 +10,8 @@ pub(super) struct HistoryController {
     last: Option<i64>,
     page_len: usize,
     dirty: bool,
-    loading: bool,
+    refresh_sequence: u64,
+    active_refresh: Option<(u64, u64)>,
     revision: u64,
     summary: history_view::Summary,
     records: Vec<Value>,
@@ -24,7 +25,8 @@ impl Default for HistoryController {
             last: None,
             page_len: 0,
             dirty: true,
-            loading: false,
+            refresh_sequence: 0,
+            active_refresh: None,
             revision: 0,
             summary: history_view::Summary::default(),
             records: vec![],
@@ -46,7 +48,23 @@ impl HistoryController {
     }
 
     pub(super) fn loading(&self) -> bool {
-        self.loading
+        self.active_refresh.is_some()
+    }
+
+    fn begin_refresh(&mut self) -> u64 {
+        debug_assert!(!self.loading());
+        self.refresh_sequence = self.refresh_sequence.wrapping_add(1);
+        self.active_refresh = Some((self.refresh_sequence, self.revision));
+        self.refresh_sequence
+    }
+
+    fn take_refresh(&mut self, request: u64) -> Option<u64> {
+        let (pending, revision) = self.active_refresh?;
+        if request != pending {
+            return None;
+        }
+        self.active_refresh = None;
+        Some(revision)
     }
 
     pub(super) fn summary(&self) -> &history_view::Summary {
@@ -80,14 +98,13 @@ impl Game {
         self.catalog.revision = self.catalog.revision.wrapping_add(1);
     }
     pub(super) fn refresh_history(&mut self) -> Task<Msg> {
-        if self.catalog.loading
+        if self.catalog.loading()
             || self.tasks.batch_running()
             || self.persistence.has_pending_history()
         {
             return Task::none();
         }
-        self.catalog.loading = true;
-        let revision = self.catalog.revision;
+        let request = self.catalog.begin_refresh();
         let ticket = self.tasks.history_ticket();
         Task::perform(
             async move {
@@ -99,15 +116,17 @@ impl Game {
                 .map_err(|e| format!("History worker: {e}"))?
                 .map_err(|e| e.to_string())
             },
-            move |result| Msg::HistoryReady(revision, result),
+            move |result| Msg::HistoryReady(request, result),
         )
     }
     pub(super) fn finish_history(
         &mut self,
-        revision: u64,
+        request: u64,
         result: Result<history_view::Snapshot, String>,
     ) {
-        self.catalog.loading = false;
+        let Some(revision) = self.catalog.take_refresh(request) else {
+            return;
+        };
         if revision != self.catalog.revision || self.persistence.has_pending_history() {
             self.catalog.dirty = true;
             return;
@@ -125,7 +144,7 @@ impl Game {
         }
     }
     pub(super) fn change_history_page(&mut self, target: usize) -> std::io::Result<()> {
-        if self.catalog.dirty || self.catalog.loading {
+        if self.catalog.dirty || self.catalog.loading() {
             return Ok(());
         }
         let rows = if target > self.catalog.page {
@@ -148,17 +167,11 @@ mod tests {
     use serde_json::json;
     #[test]
     fn stale_history_result_is_not_installed() {
-        let mut game = Game {
-            catalog: HistoryController {
-                loading: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let revision = game.catalog.revision;
+        let mut game = Game::default();
+        let request = game.catalog.begin_refresh();
         game.invalidate_history();
         game.finish_history(
-            revision,
+            request,
             Ok(history_view::Snapshot {
                 summary: history_view::Summary {
                     total: 42,
@@ -168,30 +181,25 @@ mod tests {
             }),
         );
         assert!(game.catalog.dirty);
-        assert!(!game.catalog.loading);
+        assert!(!game.catalog.loading());
         assert_eq!(game.catalog.summary.total, 0);
     }
     #[test]
     fn failed_refresh_preserves_previous_summary() {
         let mut game = Game::default();
         game.catalog.summary.total = 9;
-        game.catalog.loading = true;
-        game.finish_history(game.catalog.revision, Err("disk error".into()));
+        let request = game.catalog.begin_refresh();
+        game.finish_history(request, Err("disk error".into()));
         assert_eq!(game.catalog.summary.total, 9);
         assert!(game.catalog.dirty);
-        assert!(!game.catalog.loading);
+        assert!(!game.catalog.loading());
     }
     #[test]
     fn current_refresh_installs_snapshot() {
-        let mut game = Game {
-            catalog: HistoryController {
-                loading: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut game = Game::default();
+        let request = game.catalog.begin_refresh();
         game.finish_history(
-            game.catalog.revision,
+            request,
             Ok(history_view::Snapshot {
                 summary: history_view::Summary {
                     total: 1,
@@ -201,9 +209,39 @@ mod tests {
             }),
         );
         assert!(!game.catalog.dirty);
-        assert!(!game.catalog.loading);
+        assert!(!game.catalog.loading());
         assert_eq!(game.catalog.page_len, 1);
         assert_eq!(game.catalog.records[0]["match_id"], "sample");
+    }
+
+    #[test]
+    fn duplicate_refresh_does_not_release_new_request_at_same_revision() {
+        let mut game = Game::default();
+        let first = game.catalog.begin_refresh();
+        game.finish_history(first, Err("first failed".into()));
+        let second = game.catalog.begin_refresh();
+        assert_ne!(first, second);
+        let revision = game.catalog.revision;
+        game.finish_history(first, Err("duplicate".into()));
+        assert!(game.catalog.loading());
+        assert_eq!(game.catalog.revision, revision);
+        assert_eq!(game.notice, "History catalog: first failed");
+        game.finish_history(
+            second,
+            Ok(history_view::Snapshot {
+                summary: history_view::Summary {
+                    total: 7,
+                    ..Default::default()
+                },
+                rows: vec![],
+            }),
+        );
+        assert_eq!(game.catalog.summary.total, 7);
+        assert!(!game.catalog.loading());
+        assert!(!game.catalog.dirty());
+        game.finish_history(second, Err("late duplicate".into()));
+        assert!(!game.catalog.dirty());
+        assert_eq!(game.catalog.summary.total, 7);
     }
 
     #[test]
@@ -251,9 +289,9 @@ mod tests {
             ..Default::default()
         };
         game.catalog.summary.total = 9;
-        game.catalog.loading = true;
+        let request = game.catalog.begin_refresh();
         game.finish_history(
-            game.catalog.revision,
+            request,
             Ok(history_view::Snapshot {
                 summary: history_view::Summary {
                     total: 42,
@@ -294,7 +332,7 @@ mod tests {
         // would fail. Both guards must return without accessing storage.
         assert!(game.change_history_page(0).is_ok());
         game.catalog.dirty = false;
-        game.catalog.loading = true;
+        game.catalog.begin_refresh();
         assert!(game.change_history_page(0).is_ok());
         assert_eq!(game.catalog.page(), 0);
         assert!(game.catalog.records().is_empty());
