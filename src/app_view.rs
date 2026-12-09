@@ -523,7 +523,8 @@ impl Game {
                             "Chọn một ván để xem lại từng nước đi"
                         }),
                         control("Làm mới", false).on_press_maybe(
-                            (!self.catalog.loading() && !self.review_pending).then_some(Msg::Page(2))
+                            (!self.catalog.loading() && !self.review_pending)
+                                .then_some(Msg::Page(2))
                         ),
                         row![
                             control("Trang trước", false).on_press_maybe(

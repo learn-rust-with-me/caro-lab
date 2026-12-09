@@ -790,7 +790,9 @@ impl Game {
         }
         match m {
             Msg::DeepInspect(i)
-                if i < self.catalog.records().len() && !self.catalog.loading() && !self.review_pending =>
+                if i < self.catalog.records().len()
+                    && !self.catalog.loading()
+                    && !self.review_pending =>
             {
                 self.review_epoch += 1;
                 let e = self.review_epoch;
@@ -843,7 +845,9 @@ impl Game {
             Msg::InspectPly(i, n)
                 if (self.done || self.limit == 0)
                     && i < self.catalog.records().len()
-                    && n <= self.catalog.records()[i]["moves"].as_array().map_or(0, |a| a.len()) =>
+                    && n <= self.catalog.records()[i]["moves"]
+                        .as_array()
+                        .map_or(0, |a| a.len()) =>
             {
                 self.page = 0;
                 self.replay = Some((i, n));
@@ -927,7 +931,9 @@ impl Game {
                 return self.start_batch(count, false)
             }
             Msg::ResumeBatch
-                if !self.catalog.loading() && !self.review_pending && batch_checkpoint::pending() =>
+                if !self.catalog.loading()
+                    && !self.review_pending
+                    && batch_checkpoint::pending() =>
             {
                 return self.start_batch(0, true)
             }
@@ -1118,7 +1124,9 @@ impl Game {
                     move |a| Msg::Advice(e, a),
                 );
             }
-            Msg::Replay(i) if (self.done || self.limit == 0) && i < self.catalog.records().len() => {
+            Msg::Replay(i)
+                if (self.done || self.limit == 0) && i < self.catalog.records().len() =>
+            {
                 self.page = 0;
                 self.replay = Some((
                     i,
