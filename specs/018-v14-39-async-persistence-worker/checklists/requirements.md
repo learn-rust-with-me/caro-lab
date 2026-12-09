@@ -15,7 +15,7 @@
 
 - [x] Baseline f220ff0 run 48267725947 complete, six applicable success, ten skips.
 - [x] Scope and ownership map documented against constitution and Phase 3.4.
-- [ ] Planning commit exact-head CI accepted.
+- [x] Planning commit c213d46 exact-head CI run 48269151512 accepted (six applicable success, ten skips).
 - [ ] Functional requirements traced to passing tests and existing regressions retained.
 - [ ] No schema, dependency or version change; no move-evaluation UI.
 - [ ] Exact source SHA, run/job evidence and conditional skips recorded.
@@ -23,3 +23,7 @@
 - [ ] Phase acceptance and integration gates satisfied.
 
 No runtime checks claimed by this specification.
+
+## 3.5A evidence pending
+
+Transport candidate covers one-flight, nonblocking admission/poll, checked transport ID, matching ACK, error/ambiguous payload retention and one worker with explicit join. Ten tests authored, not yet verified. No runtime wiring, typed structural generation or byte cap, actual lock ownership, global batch exclusion, retry policy or durable queue. T002/T003 remain open until exact candidate CI succeeds.

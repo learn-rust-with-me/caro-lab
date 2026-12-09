@@ -13,12 +13,12 @@
 | Nhánh phát triển chính | `dev/v14.39-architecture-ui` |
 | Nhánh song song | `dev/v14.38-rules-resource` |
 | Phiên bản đang phát triển | V14.39 |
-| Checkpoint | `V14.39_PHASE_3_5_SPEC_READY_NEXT_WORKER_PROTOCOL` |
-| Trạng thái | Phase 3.4 và HEAD tài liệu f220ff0 đã vượt strict CI; Phase 3.5 đã có đặc tả và ownership map, chưa triển khai runtime |
-| Công việc tiếp theo | **Phase 3.5A — T002/T003: bounded command/ACK protocol và single writer foundation** |
+| Checkpoint | `V14.39_PHASE_3_5A_WORKER_FOUNDATION_CI_PENDING` |
+| Trạng thái | Spec 018 baseline c213d46 đã PASS; T002/T003 có code candidate và 10 test mới, chờ exact-head CI; GUI chưa chuyển sang async |
+| Công việc tiếp theo | **Nghiệm thu Phase 3.5A T002/T003 exact-head CI; nếu PASS, tiếp theo T004/T005/T006** |
 | Spec Kit trước đó | [017 — Task Completion Safety](specs/017-v14-39-task-completion-safety/) |
-| Spec Kit hiện tại | [018 — Async Persistence Worker](specs/018-v14-39-async-persistence-worker/) — T001 hoàn thành; T002–T011 mở |
-| Baseline V14.39 đã kiểm thử | [f220ff0](https://github.com/learn-rust-with-me/caro-lab/commit/f220ff099b90e3c108c5d7824684e5541fe91210), [run 48267725947](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48267725947) — 6 cổng áp dụng PASS, 10 skipped; chỉ thay đổi tài liệu so với 152281a |
+| Spec Kit hiện tại | [018 — Async Persistence Worker](specs/018-v14-39-async-persistence-worker/) — T001 hoàn thành; T002/T003 source candidate chờ CI; T004–T011 mở |
+| Baseline V14.39 đã kiểm thử | [c213d46](https://github.com/learn-rust-with-me/caro-lab/commit/c213d46fc945fa4ebeee9fb4adc0dd85120594f6), [run 48269151512](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48269151512) — 6 cổng áp dụng PASS, 10 skipped; baseline Spec 018 |
 | Master tại thời điểm đối chiếu | [3c868a0](https://github.com/learn-rust-with-me/caro-lab/commit/3c868a08876b438578464b1446acec0e87b24731), [Rust CI](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172662) và [Lean 4 CI](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172676) PASS |
 | V14.38 tại thời điểm đối chiếu | [48b9ff4](https://github.com/learn-rust-with-me/caro-lab/commit/48b9ff42e318bdd798fd3a905d77e12db02d533d), [run 48254293743](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48254293743) — Hosted PASS |
 | Nghiệm thu còn thiếu | UAT GUI/8 GiB, tích hợp master/V14.38, kiểm thử sức mạnh rộng hơn, versioned RC |
@@ -61,7 +61,7 @@ Nếu dùng GitHub connector thay cho clone, đọc trực tiếp branch/ref/fil
 | Phiên bản | Mục tiêu | Trạng thái |
 |---|---|---|
 | V14.38 | Rules Engine & Resource Management | Hosted PASS; UAT/RC và sức mạnh mở rộng còn thiếu |
-| V14.39 | Architecture, Security & UI/UX | Phase 3.4 CI PASS; 3.5 Spec 018 sẵn sàng, tiếp theo T002/T003 |
+| V14.39 | Architecture, Security & UI/UX | Phase 3.4 CI PASS; Phase 3.5A foundation candidate, chờ CI |
 | V15.0 | Advanced Search Engine | Kế hoạch |
 | V16.0 | MultiPV nội bộ, Engine Rating & Puzzle | Kế hoạch |
 | V17.0 | Self-learning Engine | Kế hoạch; nhánh thử nghiệm riêng |
@@ -102,7 +102,7 @@ Chi tiết: [Architecture roadmap](docs/V14-39-ARCHITECTURE-UI.md).
 | 3.3a | Storage Input Validation | CI PASS |
 | 3.3b | SQLite & Self-play Input Boundaries | CI PASS |
 | 3.4 | Task Completion Safety | CI PASS |
-| 3.5 | Async Persistence Worker | **Spec 018 / T001 hoàn thành; T002/T003 tiếp theo; runtime chưa triển khai** |
+| 3.5 | Async Persistence Worker | **Spec 018 / T001 hoàn thành; T002/T003 candidate, CI pending; runtime chưa tích hợp** |
 | 3.6 | Fault Injection | Kế hoạch |
 | 3.7 | Security Acceptance | Kế hoạch |
 | 4 | UI/UX Design System | Kế hoạch |
@@ -120,8 +120,8 @@ T001 hoàn thành: kiểm tra exact HEAD f220ff0, constitution, Phase 3.4 và ow
 | Task dự kiến | Nội dung / tiêu chí |
 |---|---|
 | T001 | **Hoàn thành:** baseline f220ff0 PASS; Spec 018, plan, tasks, checklist và ownership map |
-| T002 | Bounded command queue; xác định dung lượng và overflow/backpressure rõ ràng |
-| T003 | Một worker ghi tuần tự; giữ ownership của store và project lock |
+| T002 | Code candidate: command/ACK capacity 1, one-flight, nonblocking admission và giữ payload; test pending CI |
+| T003 | Code candidate: generic serial writer và explicit join; audit shared paths; actual GUI/project-lock integration vẫn T007/T008 |
 | T004 | Request ID/generation và write acknowledgment; chỉ cập nhật saved snapshot sau xác nhận |
 | T005 | Retry theo loại lỗi, bounded waiting, không retry vô hạn không quan sát được |
 | T006 | Session/preferences snapshots; coalescing có chứng minh thứ tự, không bỏ tombstone |
@@ -132,6 +132,10 @@ T001 hoàn thành: kiểm tra exact HEAD f220ff0, constitution, Phase 3.4 và ow
 | T011 | Exact-head strict CI và nghiệm thu theo phạm vi; UAT thật tách riêng |
 
 Luồng mục tiêu: Iced GUI → Persistence Controller → bounded command queue → single serialized writer → history/session/preferences → acknowledgment. Không để GUI chờ blocking I/O; không đưa queue không giới hạn hoặc giả định write completed trước durable acknowledgment. Giữ thứ tự lưu và recovery semantics đã được kiểm thử; nếu đổi semantics phải đặc tả/migration rõ ràng. Có thể tách nhiều commit nhỏ để kiểm thử.
+
+##### Phase 3.5A — Foundation candidate (T002/T003)
+
+Spec baseline c213d46 đã PASS run 48269151512: Rust dependency audit 148182185561; resolve 148182186120; Gitleaks secret scan 148182186172; strict_source 148182776099; verify (ubuntu-24.04) 148182776162; verify (windows-2022) 148182776206; 10 conditional skips. Thêm [serial_writer.rs](crates/caro-storage/src/serial_writer.rs) vào public module caro-storage: std sync_channel(1) cho command và ACK, sole client giữ tối đa một outstanding, Arc giữ immutable payload, ID checked_add, Full/Closed/Disconnected không mất dữ liệu, ACK sai/duplicate fail closed giữ pending, worker panic là unknown outcome. Handler chỉ chạy tuần tự trên một thread; client không có blocking send/receive/join; owner join tách riêng. 10 regression tests authored với channel/barrier và timeout thay sleep. Chưa compile/test locally (không có Rust toolchain); exact new-head CI pending. Không thay GUI, engine, dependency, lockfile, version, schema hay workflow. Generic foundation chưa enforce payload byte cap hoặc structural generation/kind; typed adapter, saved snapshots, retry T004–T006. Audit xác nhận batch dùng history và recover_history (shared SQLite/JSONL); gui-history catalog và duplicate scan đọc shared history; session/settings có path riêng. T007 phải gate actual writer/reader tickets; T008 phải giữ lock và join ngoài update. Không có global single-writer guarantee hoặc durable pre-stage queue; dropping owner mà không join vẫn detach. Không nghiệm thu UAT/performance/release. T002/T003 chỉ đánh dấu verified sau CI đúng HEAD; sửa lỗi trước khi chuyển 3.5B.
 
 #### Phase 3.6–3.7 — Security acceptance
 
@@ -183,7 +187,7 @@ V15–V20 là roadmap dự kiến, không phải đặc tả đã chấp nhận.
 | Ưu tiên | Việc |
 |---|---|
 | P0 | Kiểm tra exact HEAD/CI và PR đủ điều kiện; xử lý lỗi nếu có |
-| P1 | Phase 3.5A T002/T003 theo [Spec 018](specs/018-v14-39-async-persistence-worker/), sau exact-head CI mới |
+| P1 | Nghiệm thu T002/T003 candidate theo [Spec 018](specs/018-v14-39-async-persistence-worker/); sau PASS chuyển T004/T005/T006 |
 | P1 | Phase 3.6 Fault Injection |
 | P1 | Phase 3.7 Security Acceptance |
 | P1 | Tích hợp V14.38/V14.39/master và Lean 4 sau khi đủ điều kiện |
