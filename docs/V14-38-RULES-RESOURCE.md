@@ -280,3 +280,35 @@ injects a guard error, not an actual OS OOM. Existing low-level and CLI
 behavior, engine strengths, schemas and dependencies remain unchanged.
 Phase 6 is source-complete, not accepted by strict CI or real-device
 measurement. Phase 7 (graceful shutdown/cancellation) is next.
+
+## Phase 7 — graceful shutdown and search cancellation
+
+See [Phase 7 spec](../specs/005-v14-38-graceful-shutdown/spec.md).
+Phase 6 run 48227419383 passed resolution/security but stopped at four
+Rustfmt differences; corrected exactly in a separate commit.
+
+Disable Iced 0.13 automatic close and intercept window close requests.
+On first request freeze clock, suppress ordinary updates, cancel bot,
+batch and deep review, and disable automatic watched games. RAII tickets
+cover all five GUI async work producers: bot (including watch delay),
+batch, history snapshot, deep review and cloud coach. Actual blocking
+closures own their tickets until exit/unwind. Closing waits for all
+tickets, even stale jobs whose results are no longer applicable. This
+does not attempt to force-stop blocking history or OS calls. The cloud
+coach retains its existing network timeout.
+
+After drain, persist pending history, current session/clock and changed
+preferences using existing recovery-safe storage. Save failure blocks
+exit and retries after five seconds. The shutdown view shows outstanding
+work and failure status. Successful exit explicitly closes the window;
+main retains the project lock through the GUI runtime and returns
+normally. Fatal runtime error/OS kill remains outside this guarantee.
+
+All bot difficulty levels and watched search now use cooperative
+SearchControl; stop/undo/reset signal cancellation. Legacy search
+returns no move when cancelled, but retains deadline-only fallback.
+No changes to search strength settings, rule semantics, batch seed,
+dependency or persistent schema. Four new lifecycle tests, plus existing
+engine cancellation tests, require strict CI. Desktop shutdown tests,
+actual cancel latency and benchmark remain Phase 8 acceptance. No CPU
+quota, new PR, master merge or release.

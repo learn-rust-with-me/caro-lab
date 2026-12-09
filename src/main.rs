@@ -10,6 +10,7 @@ mod engine;
 mod history_view;
 mod preferences;
 mod selfplay;
+mod shutdown;
 mod session;
 mod storage;
 mod ui;
@@ -21,6 +22,7 @@ use iced::{
 use serde_json::{json, Value};
 #[derive(Debug, Clone)]
 enum Msg {
+    CloseRequested(iced::window::Id),
     WatchStart,
     WatchSpeed(u64),
     WatchAuto,
@@ -73,6 +75,7 @@ enum Msg {
     BatchDone(u64, String),
 }
 struct Game {
+    shutdown: shutdown::Shutdown,
     watch_delay: u64,
     watch_auto: bool,
     watch_stopped: bool,
@@ -160,6 +163,7 @@ fn mark(s: u8) -> &'static str {
 impl Default for Game {
     fn default() -> Self {
         Self {
+            shutdown: Default::default(),
             watch_delay: 250,
             watch_auto: false,
             watch_stopped: false,
@@ -259,6 +263,7 @@ fn main() -> iced::Result {
     )
     .subscription(|_| {
         iced::Subscription::batch([
+            iced::window::close_requests().map(Msg::CloseRequested),
             iced::time::every(std::time::Duration::from_millis(200)).map(|_| Msg::Tick),
             iced::keyboard::on_key_press(|key, mods| {
                 use iced::keyboard::{key::Named, Key};
@@ -273,6 +278,7 @@ fn main() -> iced::Result {
     })
     .theme(|g| if g.light { Theme::Light } else { ui::theme() })
     .window_size((1440., 900.))
+    .exit_on_close_request(false)
     .run_with(|| {
         let mut g = Game::default();
         g.preferences = preferences::load();
@@ -305,7 +311,7 @@ fn main() -> iced::Result {
         eprintln!("Application error: {e}");
         std::process::exit(1)
     }
-    std::process::exit(0)
+    Ok(())
 }
 impl Game {
     fn install_history_page(&mut self, rows: Vec<(i64, Value)>, target: usize) {
@@ -334,12 +340,16 @@ impl Game {
         }
         self.history_loading = true;
         let revision = self.history_revision;
+        let ticket = self.shutdown.ticket();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(history_view::snapshot)
-                    .await
-                    .map_err(|e| format!("History worker: {e}"))?
-                    .map_err(|e| e.to_string())
+                tokio::task::spawn_blocking(move || {
+                    let _ticket = ticket;
+                    history_view::snapshot()
+                })
+                .await
+                .map_err(|e| format!("History worker: {e}"))?
+                .map_err(|e| e.to_string())
             },
             move |result| Msg::HistoryReady(revision, result),
         )
@@ -503,22 +513,24 @@ impl Game {
         };
         self.bot_cancel = Default::default();
         let bot_cancel = self.bot_cancel.clone();
+        let ticket = self.shutdown.ticket();
         Task::perform(
             async move {
                 if watch {
                     tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
                 }
                 tokio::task::spawn_blocking(move || {
-                    if let Some(plan) = plan {
-                        plan.choose(b, s, r, nc, ply)
+                    let _ticket = ticket;
+                    let control = engine::SearchControl {
+                        cancel: &bot_cancel,
+                        deadline: expert.then(|| {
+                            std::time::Instant::now()
+                                + std::time::Duration::from_millis(budget_ms)
+                        }),
+                    };
+                    let chosen = if let Some(plan) = plan {
+                        plan.choose_controlled(b, s, r, nc, ply, Some(&control))
                     } else if expert {
-                        let control = engine::SearchControl {
-                            cancel: &bot_cancel,
-                            deadline: Some(
-                                std::time::Instant::now()
-                                    + std::time::Duration::from_millis(budget_ms),
-                            ),
-                        };
                         engine::expert::search_expert(
                             b,
                             s,
@@ -529,8 +541,20 @@ impl Game {
                         )
                         .best_move
                     } else {
-                        engine::choose(b, s, l, r, nc)
-                    }
+                        engine::choose_controlled(
+                            b,
+                            s,
+                            l,
+                            r,
+                            nc,
+                            engine::SearchStyle {
+                                profile: engine::diversity::PROFILES[0],
+                                seed: 0,
+                            },
+                            Some(&control),
+                        )
+                    };
+                    chosen.filter(|_| !control.cancelled())
                 })
                 .await
                 .ok()
@@ -666,9 +690,11 @@ impl Game {
         } else {
             format!("Đang chạy {count} ván offline...")
         };
+        let ticket = self.shutdown.ticket();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
+                    let _ticket = ticket;
                     selfplay::batch(count, r, nc, cancel, progress, resume, workers)
                 })
                 .await
@@ -677,7 +703,78 @@ impl Game {
             move |s| Msg::BatchDone(e, s),
         )
     }
+    fn request_shutdown(&mut self, id: iced::window::Id) {
+        use std::sync::atomic::Ordering;
+        if !self.shutdown.request(id) {
+            return;
+        }
+        if self.pending_history.is_none() {
+            self.tick();
+        }
+        self.paused = true;
+        self.watch_auto = false;
+        self.advance_epoch();
+        self.cancel.store(true, Ordering::Relaxed);
+        self.review_cancel.store(true, Ordering::Relaxed);
+        self.notice = "Đang dừng tác vụ và lưu dữ liệu trước khi thoát...".into();
+    }
+
+    fn current_preferences(&self) -> preferences::Preferences {
+        preferences::Preferences {
+            light: self.light,
+            english: self.english,
+            heat: self.heat,
+            settings_open: self.settings_open,
+            chart_window: self.chart_window,
+            workers: self.workers,
+            watch_delay: self.watch_delay,
+        }
+    }
+
+    fn flush_shutdown(&mut self) -> std::io::Result<()> {
+        if let Some(v) = &self.pending_history {
+            storage::commit_history(&batch_checkpoint::root(), v)?;
+            self.pending_history = None;
+        }
+        let current = session::Session::capture(self);
+        if current != self.checkpoint {
+            session::save(current.clone())?;
+            self.checkpoint = current;
+        }
+        let prefs = self.current_preferences();
+        if prefs != self.preferences {
+            preferences::save(&prefs)?;
+            self.preferences = prefs;
+        }
+        Ok(())
+    }
+
+    fn finish_shutdown(&mut self) -> Task<Msg> {
+        let Some(id) = self.shutdown.ready(std::time::Instant::now()) else {
+            return Task::none();
+        };
+        match self.flush_shutdown() {
+            Ok(()) => {
+                self.shutdown.mark_closed();
+                iced::window::close(id)
+            }
+            Err(e) => {
+                self.notice = format!("Chưa thể thoát: lỗi lưu dữ liệu ({e}). Sẽ thử lưu lại.");
+                self.shutdown.defer(std::time::Instant::now());
+                Task::none()
+            }
+        }
+    }
+
     fn update(&mut self, m: Msg) -> Task<Msg> {
+        let m = match m {
+            Msg::CloseRequested(id) => {
+                self.request_shutdown(id);
+                return self.finish_shutdown();
+            }
+            _ if self.shutdown.closing() => return self.finish_shutdown(),
+            other => other,
+        };
         // Completion must not be swallowed by confirmation or pending-write guards.
         let m = match m {
             Msg::HistoryReady(revision, result) => {
@@ -706,15 +803,7 @@ impl Game {
         if self.pending_history.is_some() {
             return task;
         }
-        let prefs = preferences::Preferences {
-            light: self.light,
-            english: self.english,
-            heat: self.heat,
-            settings_open: self.settings_open,
-            chart_window: self.chart_window,
-            workers: self.workers,
-            watch_delay: self.watch_delay,
-        };
+        let prefs = self.current_preferences();
         if prefs != self.preferences && std::time::Instant::now() >= self.preferences_retry {
             match preferences::save(&prefs) {
                 Ok(()) => self.preferences = prefs,
@@ -805,9 +894,11 @@ impl Game {
                 self.review_pending = true;
                 self.deep = None;
                 self.page = 3;
+                let ticket = self.shutdown.ticket();
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
+                            let _ticket = ticket;
                             deep_review::cached_run(&v, &cancel, 250)
                         })
                         .await
@@ -910,6 +1001,8 @@ impl Game {
                         .store(true, std::sync::atomic::Ordering::Relaxed);
                     self.notice = "Đang dừng sau nước tính hiện tại...".into();
                 } else if self.self_play {
+                    self.advance_epoch();
+                    self.busy = false;
                     self.watch_stopped = true;
                     self.watch_auto = false;
                     self.paused = false;
@@ -1109,7 +1202,14 @@ impl Game {
                 );
                 self.coach_pending = true;
                 self.advice = "Đang phân tích...".into();
-                return Task::perform(coach(b, s, r, nc), move |a| Msg::Advice(e, a));
+                let ticket = self.shutdown.ticket();
+                return Task::perform(
+                    async move {
+                        let _ticket = ticket;
+                        coach(b, s, r, nc).await
+                    },
+                    move |a| Msg::Advice(e, a),
+                );
             }
             Msg::Replay(i) if (self.done || self.limit == 0) && i < self.records.len() => {
                 self.page = 0;
@@ -1130,6 +1230,21 @@ impl Game {
         Task::none()
     }
     fn view(&self) -> Element<'_, Msg> {
+        if self.shutdown.closing() {
+            return container(
+                column![
+                    text("Đang đóng CARO LAB an toàn").size(28),
+                    text(format!("Tác vụ chưa kết thúc: {}", self.shutdown.active())),
+                    text(&self.notice),
+                    text("Không tắt cưỡng chế ứng dụng khi đang lưu checkpoint.")
+                ]
+                .spacing(12),
+            )
+            .padding(24)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into();
+        }
         iced::widget::responsive(move |size| self.view_sized(size)).into()
     }
     fn view_sized(&self, size: iced::Size) -> Element<'_, Msg> {
@@ -1953,5 +2068,41 @@ mod coach_request_tests {
         let _ = game.update(Msg::Advice(epoch, "Old result".into()));
         assert!(!game.coach_pending);
         assert_eq!(game.advice, "Request pending");
+    }
+}
+
+#[cfg(test)]
+mod shutdown_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn close_cancels_work_and_ignores_late_messages() {
+        let mut g = Game {
+            busy: true,
+            batch_running: true,
+            review_pending: true,
+            watch_auto: true,
+            ..Default::default()
+        };
+        let ticket = g.shutdown.ticket();
+        let epoch = g.epoch;
+        let id = iced::window::Id::unique();
+        let _ = g.update(Msg::CloseRequested(id));
+        assert!(g.shutdown.closing());
+        assert!(g.paused && !g.watch_auto);
+        assert!(g.cancel.load(Ordering::Relaxed));
+        assert!(g.bot_cancel.load(Ordering::Relaxed));
+        assert!(g.review_cancel.load(Ordering::Relaxed));
+        assert_ne!(g.epoch, epoch);
+        let frozen = g.epoch;
+        let board = g.b;
+        let _ = g.update(Msg::Bot(frozen, Some(N * N / 2)));
+        let _ = g.update(Msg::New);
+        let _ = g.update(Msg::CloseRequested(id));
+        assert_eq!(g.b, board);
+        assert_eq!(g.epoch, frozen);
+        assert_eq!(g.shutdown.active(), 1);
+        drop(ticket);
     }
 }

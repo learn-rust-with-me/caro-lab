@@ -314,8 +314,12 @@ pub struct SearchControl<'a> {
     pub deadline: Option<std::time::Instant>,
 }
 impl SearchControl<'_> {
-    pub fn stopped(&self) -> bool {
+    pub fn cancelled(&self) -> bool {
         self.cancel.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.cancelled()
             || self
                 .deadline
                 .is_some_and(|d| std::time::Instant::now() >= d)
@@ -351,6 +355,9 @@ pub fn choose_controlled<'a>(
     for side in [s, 3 - s] {
         let mut wins = vec![];
         for p in 0..N * N {
+            if control.is_some_and(SearchControl::cancelled) {
+                return None;
+            }
             if !legal_for(&b, p, s, r, nc) || !legal_for(&b, p, side, r, nc) {
                 continue;
             }
@@ -362,12 +369,15 @@ pub fn choose_controlled<'a>(
             }
         }
         if let Some(p) = wins.into_iter().min_by_key(|&p| mix(seed ^ p as u64)) {
-            return Some(p);
+            return Some(p).filter(|_| !control.is_some_and(SearchControl::cancelled));
         }
     }
     let moves = candidates(&b, s, if level == 3 { 12 } else { 8 }, r, nc, profile, seed);
     if level == 1 || b.iter().all(|&v| v == 0) {
-        return moves.first().copied();
+        return moves
+            .first()
+            .copied()
+            .filter(|_| !control.is_some_and(SearchControl::cancelled));
     }
     let root_key = zobrist(&b, s);
     let mut scores = Scores::new(&b, r);
@@ -429,7 +439,7 @@ pub fn choose_controlled<'a>(
         }
         best = candidate.or(best)
     }
-    best
+    best.filter(|_| !control.is_some_and(SearchControl::cancelled))
 }
 #[cfg(test)]
 mod tests {

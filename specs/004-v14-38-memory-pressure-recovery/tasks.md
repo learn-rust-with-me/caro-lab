@@ -13,3 +13,5 @@
 - [ ] T011 Actual 8 GiB target measurement (deferred to Phase 8).
 
 T004–T008 are source-complete; test execution remains unverified. T009/T010 remain open.
+
+Run 48227419383 failed four Rustfmt differences; exact corrections committed separately. Phase 7 source continuation does not waive Phase 6 acceptance.
