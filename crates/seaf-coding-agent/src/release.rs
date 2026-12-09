@@ -43,7 +43,7 @@ fn bounded(raw:&[u8])->Result<()>{
 
 /// Stable numeric versions only. Reject prereleases, build tags, leading
 /// zeros, missing fields and overflow rather than guessing their ordering.
-fn version(s:&str)->Result<[u32;3]>{
+pub(crate) fn version(s:&str)->Result<[u32;3]>{
     check(s.len()<=32,"version_length")?;
     let mut parts=s.split('.');
     let mut result=[0;3];
@@ -63,7 +63,7 @@ pub struct Artifact{
     pub version:String,pub sequence:u64,pub sha256:String,pub bytes:u64,
 }
 impl Artifact{
-    fn validate(&self)->Result<()>{
+    pub(crate) fn validate(&self)->Result<()>{
         version(&self.version)?;
         check(hex(&self.sha256,64)&&(1..=MAX_ARTIFACT).contains(&self.bytes),"artifact")
     }
@@ -73,7 +73,7 @@ impl Artifact{
 struct State{
     schema:String,application:String,channel:String,target:String,installed:Artifact,
 }
-fn scope(app:&str,channel:&str,target:&str)->Result<()>{
+pub(crate) fn scope(app:&str,channel:&str,target:&str)->Result<()>{
     check(app=="caro-lab"&&matches!(channel,"stable"|"preview")
         &&matches!(target,"linux-x86_64"|"linux-aarch64"|"windows-x86_64"|"windows-aarch64"),"release_scope")
 }
@@ -94,16 +94,18 @@ struct Manifest{
     evaluator_public_key_sha256:String,
 }
 impl Manifest{
-    fn validate(&self,state:&State,release_key_hash:&str)->Result<()>{
+    fn validate(&self,state:&State,release_key_hash:&str,floor:&Artifact)->Result<()>{
         check(self.schema=="seaf-release-manifest/1","manifest_schema")?;
         scope(&self.application,&self.channel,&self.target)?;
         self.previous.validate()?;self.next.validate()?;
         check(self.application==state.application&&self.channel==state.channel&&self.target==state.target,
             "release_scope_changed")?;
         check(self.previous==state.installed,"previous_installation_mismatch")?;
-        check(self.previous.sequence.checked_add(1)==Some(self.next.sequence)
-            &&version(&self.next.version)?>version(&self.previous.version)?
-            &&self.next.sha256!=self.previous.sha256,"downgrade_replay_or_version_gap")?;
+        floor.validate()?;
+        check(floor.sequence>=self.previous.sequence&&version(&floor.version)?>=version(&self.previous.version)?
+            &&floor.sequence.checked_add(1)==Some(self.next.sequence)
+            &&version(&self.next.version)?>version(&floor.version)?
+            &&self.next.sha256!=self.previous.sha256&&self.next.sha256!=floor.sha256,"downgrade_replay_or_version_gap")?;
         check([&self.source_commit,&self.ci_commit,&self.reviewed_candidate_commit].iter().all(|s|hex(s,40))
             &&self.source_commit==self.ci_commit&&self.source_commit==self.reviewed_candidate_commit,
             "release_commit_binding")?;
@@ -113,7 +115,7 @@ impl Manifest{
         Ok(())
     }
 }
-fn file_hash(path:&Path,expected:&Artifact)->Result<()>{
+pub(crate) fn file_hash(path:&Path,expected:&Artifact)->Result<()>{
     expected.validate()?;
     let m=fs::symlink_metadata(path)?;
     check(m.is_file()&&m.len()==expected.bytes,"artifact_file_or_size")?;
@@ -141,6 +143,7 @@ pub struct Report{
     pub schema:&'static str,pub application:String,pub channel:String,pub target:String,
     pub source_commit:String,pub previous:Artifact,pub next:Artifact,
     pub state_sha256:String,pub manifest_sha256:String,pub release_key_sha256:String,
+    pub evaluator_public_key_sha256:String,
     pub quality_report_sha256:String,pub acceptance_evidence_sha256:String,pub ci_evidence_sha256:String,
     pub signature_verified:bool,pub installed_artifact_verified:bool,pub next_artifact_verified:bool,
     pub referenced_evidence_hashes_verified:bool,pub evidence_independently_reproduced:bool,
@@ -153,7 +156,13 @@ pub struct Report{
 /// key. State is a caller-provided trusted anchor, not a secure monotonic
 /// counter. The evidence files are bound by hash; their truth/quality and
 /// provenance must be independently reviewed before signing and installing.
-pub fn verify(i:Inputs<'_>)->Result<Report>{
+pub fn verify(i:Inputs<'_>)->Result<Report>{ verify_inner(i,None) }
+
+// Only the managed rollback store supplies a replayed high-water identity.
+#[cfg(target_os="linux")]
+pub(crate) fn verify_after(i:Inputs<'_>,floor:&Artifact)->Result<Report>{ verify_inner(i,Some(floor)) }
+
+fn verify_inner(i:Inputs<'_>,floor:Option<&Artifact>)->Result<Report>{
     for raw in [i.state,i.manifest,i.quality_report,i.acceptance_evidence,i.ci_evidence]{bounded(raw)?;}
     let key=decode::<32>(i.public_key_hex)?;
     let sig=decode::<64>(i.signature_hex)?;
@@ -162,7 +171,7 @@ pub fn verify(i:Inputs<'_>)->Result<Report>{
     let key_hash=sha(&key);
     let state:State=serde_json::from_slice(i.state)?;
     let m:Manifest=serde_json::from_slice(i.manifest)?;
-    state.validate()?;m.validate(&state,&key_hash)?;
+    state.validate()?;m.validate(&state,&key_hash,floor.unwrap_or(&state.installed))?;
     check(sha(i.quality_report)==m.quality_report_sha256
         &&sha(i.acceptance_evidence)==m.acceptance_evidence_sha256
         &&sha(i.ci_evidence)==m.ci_evidence_sha256,"referenced_evidence_hash")?;
@@ -170,7 +179,8 @@ pub fn verify(i:Inputs<'_>)->Result<Report>{
     file_hash(i.next_artifact,&m.next)?;
     Ok(Report{schema:"seaf-release-verification/1",application:m.application,channel:m.channel,target:m.target,
         source_commit:m.source_commit,previous:m.previous,next:m.next,state_sha256:sha(i.state),
-        manifest_sha256:sha(i.manifest),release_key_sha256:key_hash,quality_report_sha256:m.quality_report_sha256,
+        manifest_sha256:sha(i.manifest),release_key_sha256:key_hash,evaluator_public_key_sha256:m.evaluator_public_key_sha256,
+        quality_report_sha256:m.quality_report_sha256,
         acceptance_evidence_sha256:m.acceptance_evidence_sha256,ci_evidence_sha256:m.ci_evidence_sha256,
         signature_verified:true,installed_artifact_verified:true,next_artifact_verified:true,
         referenced_evidence_hashes_verified:true,evidence_independently_reproduced:false,

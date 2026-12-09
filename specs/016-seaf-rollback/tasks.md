@@ -1,0 +1,12 @@
+# Tasks
+- [x] Confirm PR #19 and PR #20 exact-head push and PR CI success.
+- [x] Add content-addressed stable/trial artifact registry and exclusive lock.
+- [x] Add atomic journal publication and strict replay with recovery on next open.
+- [x] Bind signed release, review ticket and independent signed health report.
+- [x] Add timeout, failed health, corruption and operator-abort rollback.
+- [x] Preserve version/sequence high-water after rollback and reject replay.
+- [x] Add offline regression tests, CLI and operating guide.
+- [ ] Confirm phase 16 exact-head CI.
+- [ ] Run real VM crash/power-loss and supervisor/health acceptance.
+- [ ] Complete production installation, migration, post-commit recovery and Windows support.
+- [ ] Independent benchmark, real release ceremony and all production gates.

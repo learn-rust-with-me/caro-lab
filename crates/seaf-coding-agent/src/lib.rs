@@ -9,6 +9,8 @@ pub mod evolution;
 pub mod budget_ledger;
 pub mod quality;
 pub mod release;
+#[cfg(target_os="linux")]
+pub mod rollback;
 #[cfg(target_os = "linux")]
 pub mod pull_manager;
 #[cfg(target_os = "linux")]
