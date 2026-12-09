@@ -7,3 +7,5 @@
 - [x] T005 Add eight deterministic tests; four symlink cases Unix-only.
 - [ ] T006 Exact-head Windows/Linux locked CI and security evidence.
 - [ ] T007 Windows reparse-point UAT, broader checkpoint paths, atomic containment and permission review.
+
+Run 48256747545 at 6b4cf4e: Resolve, Audit, Gitleaks and independent original Clippy passed; strict verify and strict_source failed on one trailing-comma Rustfmt difference in app_view.rs. Apply the exact hunk; no test execution inferred. T006 remains open until the new exact head passes.
