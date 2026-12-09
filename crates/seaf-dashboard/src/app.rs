@@ -393,7 +393,8 @@ impl App {
     }
 }
 
-fn experiment_detail(v:&Value)->Column<'_,Message> {
+// All text in this helper is owned; it does not borrow the report.
+fn experiment_detail(v:&Value)->Column<'static,Message> {
     let mut c=column![line("Champion",weight(&v["champion"])),line("Search level",field(v,"level")),
         line("Decision",field(v,"decision")),line("Reason",field(v,"reason")),
         line("Holdout score",score(&v["holdout"]["score"]))].spacing(8);
