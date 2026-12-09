@@ -1,5 +1,10 @@
 //! Bounded parallel computation; only the coordinator writes the journal.
-use crate::{diversity::Plan, engine, Rule, N};
+use crate::{
+    diversity::Plan,
+    engine,
+    resources::{CpuThrottle, ThrottleStats},
+    Rule, N,
+};
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -29,7 +34,16 @@ pub(crate) struct Computed {
 
 #[cfg(test)]
 fn compute(seed: u64, index: u32, rule: Rule, nc: bool, cancel: &AtomicBool) -> Option<Computed> {
-    compute_checkpointed(seed, index, rule, nc, cancel, None).expect("in-memory compute")
+    compute_checkpointed(
+        seed,
+        index,
+        rule,
+        nc,
+        cancel,
+        None,
+        &ThrottleStats::default(),
+    )
+    .expect("in-memory compute")
 }
 
 fn compute_checkpointed(
@@ -39,6 +53,7 @@ fn compute_checkpointed(
     nc: bool,
     cancel: &AtomicBool,
     dir: Option<&std::path::Path>,
+    stats: &ThrottleStats,
 ) -> io::Result<Option<Computed>> {
     if cancel.load(Ordering::Relaxed) {
         return Ok(None);
@@ -60,8 +75,9 @@ fn compute_checkpointed(
             return Ok(Some(Computed { moves }));
         }
     }
+    let mut cpu = CpuThrottle::default();
     while moves.len() < N * N {
-        if cancel.load(Ordering::Relaxed) {
+        if !cpu.before_search(cancel, stats) {
             return Ok(None);
         }
         let ply = moves.len();
@@ -123,7 +139,7 @@ pub(crate) struct Pool {
 impl Pool {
     #[cfg(test)]
     pub(crate) fn new(seed: u64, count: usize, rule: Rule, nc: bool) -> io::Result<Self> {
-        Self::new_checkpointed(seed, count, rule, nc, None)
+        Self::new_checkpointed(seed, count, rule, nc, None, Default::default())
     }
     pub(crate) fn new_checkpointed(
         seed: u64,
@@ -131,6 +147,7 @@ impl Pool {
         rule: Rule,
         nc: bool,
         dir: Option<std::path::PathBuf>,
+        stats: std::sync::Arc<ThrottleStats>,
     ) -> io::Result<Self> {
         use std::sync::{mpsc, Arc};
         if !(1..=8).contains(&count) {
@@ -155,6 +172,7 @@ impl Pool {
             let tx = tx.clone();
             let stop = pool.stop.clone();
             let dir = dir.clone();
+            let stats = stats.clone();
             let handle = std::thread::Builder::new()
                 .name(format!("caro-selfplay-{i}"))
                 .spawn(move || {
@@ -163,7 +181,15 @@ impl Pool {
                             break;
                         }
                         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            compute_checkpointed(seed, index, rule, nc, &stop, dir.as_deref())
+                            compute_checkpointed(
+                                seed,
+                                index,
+                                rule,
+                                nc,
+                                &stop,
+                                dir.as_deref(),
+                                &stats,
+                            )
                         })) {
                             Ok(game) => {
                                 if tx.send((i, index, game)).is_err() {
@@ -333,6 +359,7 @@ mod checkpoint_tests {
         for (i, p) in positions.into_iter().enumerate() {
             c.append(i + 1, p, 5).unwrap();
         }
+        let stats = ThrottleStats::default();
         let game = compute_checkpointed(
             42,
             0,
@@ -340,6 +367,7 @@ mod checkpoint_tests {
             false,
             &AtomicBool::new(false),
             Some(&dir),
+            &stats,
         )
         .unwrap()
         .unwrap();
@@ -348,10 +376,19 @@ mod checkpoint_tests {
             positions
         );
         assert!(
-            compute_checkpointed(42, 0, Rule::Free, false, &AtomicBool::new(true), Some(&dir))
+            compute_checkpointed(
+                42,
+                0,
+                Rule::Free,
+                false,
+                &AtomicBool::new(true),
+                Some(&dir),
+                &stats,
+            )
                 .unwrap()
                 .is_none()
         );
+        assert_eq!(stats.snapshot(), Default::default());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

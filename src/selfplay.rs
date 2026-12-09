@@ -67,9 +67,14 @@ impl Progress {
                 )
             })
             .unwrap_or_else(|| "CPU: sampling / unavailable".into());
+        let throttle = self.0.throttle_snapshot();
         column![
             text(memory),
             text(cpu),
+            text(format!(
+                "CPU yield: {} waits | {} ms aggregate worker time",
+                throttle.events, throttle.waited_ms
+            )),
             text(format!("{} / {} completed", s.completed, s.total)),
             progress_bar(0.0..=s.total.max(1) as f32, s.completed as f32),
             text(format!(

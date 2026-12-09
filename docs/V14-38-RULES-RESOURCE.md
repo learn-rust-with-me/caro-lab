@@ -157,3 +157,31 @@ The legacy batch engine, persisted history and no-live-rating UI remain
 unchanged. CI and comparative playing strength are pending; not a full
 VCF/VCT solver or an unbeatable engine. Opening book improvement,
 full proof-number search and self-learning remain future work.
+
+## Phase 3 — cooperative CPU throttling and telemetry (Spec Kit)
+
+PR #3 was closed without merge at the owner's request. Continue on
+`dev/v14.38-rules-resource` without a new PR. Existing work is retained.
+Phase 2 and journal changes passed push 48208846903 and PR 48208853207.
+Expert II failed two workflows at four Rustfmt differences; those exact
+corrections are in a separate commit. Compile/test acceptance is pending.
+
+The Spec Kit-compatible feature artifacts are under
+[`specs/001-v14-38-cpu-throttling`](../specs/001-v14-38-cpu-throttling/spec.md),
+with a constitution in `.specify/memory/constitution.md`. The Specify CLI
+is unavailable here; artifacts were manually authored from its SDD workflow.
+
+Phase 3 adds cooperative yielding before each fresh sequential or parallel
+headless Self-play search. Hysteresis enters at process >=50% or system
+>=85%, exits at process <=40% and system <=75%. CPU samples are normalized
+to total logical CPU capacity. Missing/invalid sampling means no wait.
+Requested waits are at most 200 ms, in 25 ms slices with cancellation
+checks. The dashboard shows wait events and summed worker-wait milliseconds
+per batch. Search timing excludes waits. No sleep during cached replay,
+no timing-based cutoff inside batch search, no changes to engine choices,
+dependencies, persisted formats or PvE.
+
+Six deterministic policy/telemetry tests and a completed-checkpoint
+assertion were added. Phase 3 is source-complete, not accepted by CI or
+8 GiB measurements. This is not an OS quota and may not meaningfully
+lower CPU during a long search. Phase 4 remains gated on verification.

@@ -285,3 +285,7 @@ mod cpu_tests {
         assert!(cpu_delta(a, a).is_none());
     }
 }
+
+mod throttle;
+pub use throttle::ThrottleSnapshot;
+pub(crate) use throttle::{CpuThrottle, ThrottleStats};

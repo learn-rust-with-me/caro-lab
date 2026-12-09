@@ -67,6 +67,7 @@ pub fn run_batch_with_workers(
         workers: requested,
     } = options;
     let mut memory = resources::Guard::new();
+    let mut cpu = resources::CpuThrottle::default();
     memory.check()?;
     let journal = Journal::open(root, count, r, nc, resume)?;
     let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid batch journal");
@@ -87,6 +88,7 @@ pub fn run_batch_with_workers(
     let worker_dir = worker_checkpoint::directory(root, &run)?;
     progress.total.store(count, Ordering::Relaxed);
     progress.reset_results();
+    progress.throttle.reset();
     progress.duplicates.store(0, Ordering::Relaxed);
     progress.completed.store(0, Ordering::Relaxed);
     progress.current.store(0, Ordering::Relaxed);
@@ -200,6 +202,7 @@ pub fn run_batch_with_workers(
             r,
             nc,
             Some(worker_dir.clone()),
+            progress.throttle.clone(),
         )?)
     } else {
         None
@@ -245,8 +248,11 @@ pub fn run_batch_with_workers(
             }
             let ply = moves.len();
             let side = (ply % 2 + 1) as u8;
-            let start = std::time::Instant::now();
             let fresh = precomputed.is_none() && ply >= cached.len();
+            if fresh && !cpu.before_search(cancel, &progress.throttle) {
+                return Ok(false);
+            }
+            let start = std::time::Instant::now();
             let chosen = match &precomputed {
                 Some(game) => game.moves.get(ply).copied(),
                 None => cached.get(ply).copied().or_else(|| {
@@ -324,6 +330,7 @@ pub fn run_batch_with_workers(
 
 #[derive(Default)]
 pub struct Progress {
+    throttle: std::sync::Arc<resources::ThrottleStats>,
     results: std::sync::Mutex<Results>,
     recovered: std::sync::atomic::AtomicU32,
     total: std::sync::atomic::AtomicU32,
@@ -338,6 +345,10 @@ pub struct Results {
     pub recent: std::collections::VecDeque<(u32, u8)>,
 }
 impl Progress {
+    pub fn throttle_snapshot(&self) -> resources::ThrottleSnapshot {
+        self.throttle.snapshot()
+    }
+
     fn reset_results(&self) {
         *self.results.lock().unwrap_or_else(|e| e.into_inner()) = Results::default();
     }
