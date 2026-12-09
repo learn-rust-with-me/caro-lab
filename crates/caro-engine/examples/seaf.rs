@@ -1,4 +1,4 @@
-//! SEAF v0.3.0: an offline, bounded Champion–Challenger improvement experiment.
+//! SEAF v0.4.0: an offline, bounded Champion–Challenger improvement experiment.
 //! No shell execution, network access, production configuration writes or auto-deploy.
 #[path = "seaf/arena.rs"]
 mod arena;
@@ -10,6 +10,8 @@ mod audit;
 mod registry;
 #[path = "seaf/limits.rs"]
 mod limits;
+#[path = "seaf/adapter.rs"]
+mod adapter;
 
 use arena::{Game, Opening, Weights};
 use evaluation::Summary;
@@ -112,38 +114,6 @@ fn append_pair(journal: &mut File, value: &Value) -> io::Result<()> {
     journal.sync_all()
 }
 
-struct Experiment<'a> {
-    config: &'a Config,
-    journal: File,
-    deadline: Option<Instant>,
-}
-
-impl Experiment<'_> {
-    fn evaluate(
-        &mut self,
-        stage: &str,
-        challenger: Weights,
-        pool: &[Opening],
-        offset: usize,
-    ) -> Result<Summary, Box<dyn std::error::Error>> {
-        let mut result = Summary::default();
-        for (i, &opening) in pool.iter().enumerate() {
-            let index = offset + i;
-            let seed = caro_engine::diversity::mix(self.config.seed ^ index as u64);
-            let a = arena::play_until(opening, self.config.champion, challenger, 1, self.config.level, seed, self.deadline)?;
-            let b = arena::play_until(opening, self.config.champion, challenger, 2, self.config.level, seed, self.deadline)?;
-            result.record(a.outcome, b.outcome);
-            append_pair(&mut self.journal, &json!({
-                "stage": stage, "opening_index": index, "opening": opening,
-                "seed": seed, "challenger": weights(challenger),
-                "games": [game(&a), game(&b)]
-            }))?;
-            eprintln!("{stage}: opening {}/{}; score {:.3}", i + 1, pool.len(), result.score());
-        }
-        Ok(result)
-    }
-}
-
 fn manifest(config: &Config, training: &[Opening], holdout: &[Opening]) -> Value {
     let variants = config.champion.variants();
     json!({
@@ -165,58 +135,10 @@ fn run_until(config: &Config, deadline: Option<Instant>) -> Result<Value, Box<dy
     limits::check(deadline)?;
     let pool = arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?;
     let (training, holdout) = pool.split_at(config.train_pairs);
-    let variants = config.champion.variants();
     // Refuse to overwrite or resume an existing run, even after a crash.
     fs::create_dir(&config.out)?;
     create_json(&config.out.join("manifest.json"), &manifest(config, training, holdout))?;
-    let mut experiment = Experiment {
-        config,
-        journal: OpenOptions::new().write(true).create_new(true)
-            .open(config.out.join("pairs.jsonl"))?,
-        deadline,
-    };
-    let mut candidates = Vec::new();
-    let mut selected: Option<(Weights, Summary)> = None;
-    for variant in variants {
-        limits::check(deadline)?;
-        let tactical = arena::tactical_pass(variant, config.level);
-        let result = if tactical {
-            Some(experiment.evaluate("training", variant, training, 0)?)
-        } else {
-            None
-        };
-        candidates.push(json!({
-            "weights": weights(variant), "tactical_pass": tactical,
-            "training": result.map(summary)
-        }));
-        if let Some(s) = result {
-            // A neutral or weaker candidate never consumes the holdout set.
-            // Equal scores use the fixed candidate order, not holdout data.
-            if s.score() > 0.5 && selected.is_none_or(|(_, best)| s.points() > best.points()) {
-                selected = Some((variant, s));
-            }
-        }
-    }
-    let mut report = json!({
-        "policy": POLICY_VERSION, "source_revision_claimed": config.source_revision,
-        "champion": weights(config.champion), "level": config.level,
-        "training": candidates, "decision": "retain_champion",
-        "production_changed": false, "reason": "no_training_improvement"
-    });
-    if let Some((challenger, _)) = selected {
-        let validated = experiment.evaluate("holdout", challenger, holdout, config.train_pairs)?;
-        let tactical = arena::tactical_pass(config.champion, config.level)
-            && arena::tactical_pass(challenger, config.level);
-        let blockers = evaluation::review_gate(validated, config.holdout_pairs as u32, config.level, tactical);
-        report["challenger"] = weights(challenger);
-        report["holdout"] = summary(validated);
-        report["gate_blockers"] = json!(blockers);
-        report["decision"] = json!(if blockers.is_empty() { "eligible_for_human_review" } else { "retain_champion" });
-        report["reason"] = json!(if blockers.is_empty() { "screen_passed_not_deployed" } else { "holdout_gate_blocked" });
-    }
-    limits::check(deadline)?;
-    create_json(&config.out.join("report.json"), &report)?;
-    Ok(report)
+    adapter::run(config, training, holdout, deadline)
 }
 
 fn main() {

@@ -130,7 +130,7 @@ pub fn verify(config: &Config) -> Result<Value, String> {
             "training": result.map(summary)
         }));
         if let Some(s) = result {
-            if s.score() > 0.5 && selected.is_none_or(|(_, best)| s.points() > best.points()) {
+            if seaf_core::prefer_candidate(s, selected.as_ref().map(|(_, best)| *best)) {
                 selected = Some((variant, s));
             }
         }

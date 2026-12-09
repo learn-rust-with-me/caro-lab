@@ -43,7 +43,7 @@ impl Weights {
 pub type Opening = [usize; 4];
 
 /// Opening identity under the eight board symmetries, preserving move order.
-fn canonical(opening: Opening) -> Opening {
+pub(super) fn canonical(opening: Opening) -> Opening {
     (0..8)
         .map(|transform| {
             opening.map(|p| {
