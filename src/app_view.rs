@@ -516,7 +516,11 @@ impl Game {
                 Msg::CancelNew,
             )
         } else {
-            match if self.tasks.batch_running() { 1 } else { self.page } {
+            match if self.tasks.batch_running() {
+                1
+            } else {
+                self.page
+            } {
                 1 => self.selfplay_arena(compact),
                 2 => panel(
                     column![

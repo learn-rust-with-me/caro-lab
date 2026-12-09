@@ -924,7 +924,12 @@ impl Game {
                 self.hint = None;
                 return self.bot();
             }
-            Msg::Hint if !self.choosing() && !self.tasks.busy() && !self.done && self.replay.is_none() => {
+            Msg::Hint
+                if !self.choosing()
+                    && !self.tasks.busy()
+                    && !self.done
+                    && self.replay.is_none() =>
+            {
                 self.hint = engine::choose(self.b, self.turn(), 1, self.rule, self.no_center);
                 if let Some(p) = self.hint {
                     self.advice = format!("Gợi ý {}: {}", mark(self.turn()), coord(p))
