@@ -4,6 +4,7 @@
 mod patch;
 mod snapshot;
 pub mod spec;
+pub mod sandbox;
 #[doc(hidden)]
 pub mod spec_fixture;
 pub use patch::FilePatch;
