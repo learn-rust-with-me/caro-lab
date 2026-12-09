@@ -1,0 +1,469 @@
+//! GUI persistence policy; disk formats stay in existing adapters.
+use super::{batch_checkpoint, diversity, history_view, preferences, session, storage, Game};
+use crate::preferences::Preferences;
+use crate::session::Session;
+use serde_json::{json, Value};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
+
+const SAVE_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Synchronous writer boundary; tests substitute a fault-injecting store.
+trait Store {
+    fn commit_history(&mut self, record: &Value) -> io::Result<()>;
+    fn save_session(&mut self, session: Option<Session>) -> io::Result<()>;
+    fn save_preferences(&mut self, prefs: &Preferences) -> io::Result<()>;
+}
+
+struct DiskStore;
+
+impl Store for DiskStore {
+    fn commit_history(&mut self, record: &Value) -> io::Result<()> {
+        storage::commit_history(&batch_checkpoint::root(), record)
+    }
+
+    fn save_session(&mut self, session: Option<Session>) -> io::Result<()> {
+        session::save(session)
+    }
+
+    fn save_preferences(&mut self, prefs: &Preferences) -> io::Result<()> {
+        preferences::save(prefs)
+    }
+}
+
+pub(super) struct PersistenceController {
+    pending_history: Option<Value>,
+    preferences: Preferences,
+    checkpoint: Option<Session>,
+    preferences_retry: Instant,
+    checkpoint_tick: Instant,
+}
+
+impl Default for PersistenceController {
+    fn default() -> Self {
+        Self {
+            pending_history: None,
+            preferences: Default::default(),
+            checkpoint: None,
+            preferences_retry: Instant::now(),
+            checkpoint_tick: Instant::now(),
+        }
+    }
+}
+
+impl PersistenceController {
+    pub(super) fn has_pending_history(&self) -> bool {
+        self.pending_history.is_some()
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_pending_for_test(record: Value) -> Self {
+        Self {
+            pending_history: Some(record),
+            ..Self::default()
+        }
+    }
+
+    fn record(&mut self, record: Value, store: &mut impl Store) -> io::Result<()> {
+        let result = store.commit_history(&record);
+        if result.is_err() {
+            self.pending_history = Some(record);
+        }
+        result
+    }
+
+    fn retry_history(&mut self, store: &mut impl Store) -> io::Result<bool> {
+        let Some(record) = &self.pending_history else {
+            return Ok(false);
+        };
+        store.commit_history(record)?;
+        self.pending_history = None;
+        Ok(true)
+    }
+
+    fn session_due(&self, current: &Option<Session>, now: Instant) -> bool {
+        let structural = match (&self.checkpoint, current) {
+            (Some(a), Some(b)) => {
+                let mut a = a.clone();
+                a.remaining = b.remaining;
+                &a != b
+            }
+            (None, None) => false,
+            _ => true,
+        };
+        structural
+            || (current != &self.checkpoint
+                && now.duration_since(self.checkpoint_tick) >= SAVE_INTERVAL)
+    }
+
+    fn sync_session(
+        &mut self,
+        current: Option<Session>,
+        store: &mut impl Store,
+        force: bool,
+    ) -> io::Result<()> {
+        if current == self.checkpoint || (!force && !self.session_due(&current, Instant::now())) {
+            return Ok(());
+        }
+        let result = store.save_session(current.clone());
+        if result.is_ok() {
+            self.checkpoint = current;
+        }
+        if !force {
+            self.checkpoint_tick = Instant::now();
+        }
+        result
+    }
+
+    fn sync_preferences(
+        &mut self,
+        current: Preferences,
+        store: &mut impl Store,
+        force: bool,
+    ) -> io::Result<()> {
+        if current == self.preferences || (!force && Instant::now() < self.preferences_retry) {
+            return Ok(());
+        }
+        let result = store.save_preferences(&current);
+        if result.is_ok() {
+            self.preferences = current;
+        } else if !force {
+            self.preferences_retry = Instant::now() + SAVE_INTERVAL;
+        }
+        result
+    }
+
+    /// Advance each saved snapshot only on success, in shutdown order.
+    fn flush(
+        &mut self,
+        current: Option<Session>,
+        prefs: Preferences,
+        store: &mut impl Store,
+    ) -> io::Result<()> {
+        self.retry_history(store)?;
+        self.sync_session(current, store, true)?;
+        self.sync_preferences(prefs, store, true)
+    }
+}
+
+impl Game {
+    pub(super) fn restore_persistence(&mut self) -> bool {
+        self.persistence.preferences = preferences::load();
+        self.watch_delay = self.persistence.preferences.watch_delay;
+        self.light = self.persistence.preferences.light;
+        self.english = self.persistence.preferences.english;
+        self.heat = self.persistence.preferences.heat;
+        self.settings_open = self.persistence.preferences.settings_open;
+        self.chart_window = self.persistence.preferences.chart_window;
+        self.workers = self
+            .persistence
+            .preferences
+            .workers
+            .clamp(1, caro_selfplay::worker_limit());
+        if let Some(s) = session::load() {
+            if s.clone().restore(self) {
+                self.persistence.checkpoint = Some(s);
+                self.notice = if self.self_play {
+                    "Đã khôi phục Bot × Bot; bấm Tiếp tục.".into()
+                } else {
+                    "Đã khôi phục ván đang chơi.".into()
+                };
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(super) fn save(&mut self, reason: &str) {
+        let key = format!(
+            "{:?}:{}:{}",
+            self.rule,
+            self.no_center,
+            diversity::canonical(&self.history)
+        );
+        let duplicate = self.self_play
+            && history_view::duplicate(&key).unwrap_or_else(|e| {
+                eprintln!("Canonical lookup failed: {e}");
+                false
+            });
+        let v = json!({"schema_version":1,"canonical_key":if self.self_play{Some(key)}else{None},"duplicate":duplicate,"plan":self.plan.as_ref().map(|p|p.metadata()),"date":chrono::Local::now().format("%Y-%m-%d").to_string(),"reason":reason,"opening_phase":self.phase,"winner_actor":if self.winner==0{0}else if self.winner==self.first_color{1}else{2},"colors_assigned":!self.swap||self.phase==4,"opening_player_is_human":self.human_first,"remaining_ms":self.remaining,"swap2":self.swap,"first_color":self.first_color,"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),"mode":if self.self_play{"BotvBot"}else if self.pvp{"PvP"}else{"PvE"},"match_id":self.match_id,"human_first":self.human()==1,"level":self.level,"rule":self.rule_name(),"no_center":self.no_center,"winner":self.winner,"moves":self.history});
+        let result = self.persistence.record(v, &mut DiskStore);
+        self.notice = if result.is_ok() {
+            "Đã lưu ván đấu.".into()
+        } else {
+            "Chưa hoàn tất lưu lịch sử; giữ bản ghi để thử lại.".into()
+        };
+        self.invalidate_history();
+    }
+
+    fn current_preferences(&self) -> preferences::Preferences {
+        preferences::Preferences {
+            light: self.light,
+            english: self.english,
+            heat: self.heat,
+            settings_open: self.settings_open,
+            chart_window: self.chart_window,
+            workers: self.workers,
+            watch_delay: self.watch_delay,
+        }
+    }
+
+    pub(super) fn retry_pending_history(&mut self) -> bool {
+        match self.persistence.retry_history(&mut DiskStore) {
+            Ok(true) => {
+                self.invalidate_history();
+                self.notice = "History recovered.".into();
+                true
+            }
+            Ok(false) => true,
+            Err(e) => {
+                self.notice = format!("History commit pending: {e}");
+                false
+            }
+        }
+    }
+
+    pub(super) fn autosave(&mut self) {
+        if self.persistence.has_pending_history() {
+            return;
+        }
+        let prefs = self.current_preferences();
+        if let Err(e) = self
+            .persistence
+            .sync_preferences(prefs, &mut DiskStore, false)
+        {
+            self.notice = format!("Settings save: {e}");
+        }
+        let current = Session::capture(self);
+        if let Err(e) = self.persistence.sync_session(current, &mut DiskStore, false) {
+            self.notice = format!("Lỗi lưu ván đang chơi: {e}");
+        }
+    }
+
+    pub(super) fn flush_shutdown(&mut self) -> io::Result<()> {
+        let current = Session::capture(self);
+        let prefs = self.current_preferences();
+        self.persistence.flush(current, prefs, &mut DiskStore)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct FakeStore {
+        calls: Vec<&'static str>,
+        fail_on: Option<&'static str>,
+        histories: Vec<Value>,
+        sessions: Vec<Option<Session>>,
+        settings: Vec<Preferences>,
+    }
+
+    impl FakeStore {
+        fn attempt(&mut self, kind: &'static str) -> io::Result<()> {
+            self.calls.push(kind);
+            if self.fail_on == Some(kind) {
+                Err(io::Error::other("injected write failure"))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl Store for FakeStore {
+        fn commit_history(&mut self, record: &Value) -> io::Result<()> {
+            self.attempt("history")?;
+            self.histories.push(record.clone());
+            Ok(())
+        }
+
+        fn save_session(&mut self, session: Option<Session>) -> io::Result<()> {
+            self.attempt("session")?;
+            self.sessions.push(session);
+            Ok(())
+        }
+
+        fn save_preferences(&mut self, prefs: &Preferences) -> io::Result<()> {
+            self.attempt("preferences")?;
+            self.settings.push(prefs.clone());
+            Ok(())
+        }
+    }
+
+    fn sample_session() -> Session {
+        let g = Game {
+            history: vec![112],
+            limit: 300_000,
+            remaining: [299_000, 300_000],
+            ..Default::default()
+        };
+        Session::capture(&g).unwrap()
+    }
+
+    fn changed_preferences(state: &PersistenceController) -> Preferences {
+        Preferences {
+            light: !state.preferences.light,
+            ..state.preferences.clone()
+        }
+    }
+
+    #[test]
+    fn failed_record_is_retained_until_successful_retry() {
+        let mut state = PersistenceController::default();
+        let mut store = FakeStore {
+            fail_on: Some("history"),
+            ..Default::default()
+        };
+        let record = json!({"match_id":"sample","moves":[112]});
+        assert!(state.record(record.clone(), &mut store).is_err());
+        assert!(state.has_pending_history());
+        assert!(state.retry_history(&mut store).is_err());
+        assert!(state.has_pending_history());
+        store.fail_on = None;
+        assert!(state.retry_history(&mut store).unwrap());
+        assert!(!state.retry_history(&mut store).unwrap());
+        assert!(!state.has_pending_history());
+        assert_eq!(store.histories, vec![record]);
+        assert_eq!(store.calls, vec!["history", "history", "history"]);
+    }
+
+    #[test]
+    fn clock_only_save_waits_but_structural_changes_do_not() {
+        let original = sample_session();
+        let state = PersistenceController {
+            checkpoint: Some(original.clone()),
+            ..Default::default()
+        };
+        let mut clock = original.clone();
+        clock.remaining[0] -= 100;
+        let start = state.checkpoint_tick;
+        assert!(!state.session_due(&Some(original.clone()), start + SAVE_INTERVAL));
+        assert!(!state.session_due(&Some(clock.clone()), start));
+        assert!(!state.session_due(&Some(clock.clone()), start + Duration::from_millis(4999)));
+        assert!(state.session_due(&Some(clock), start + SAVE_INTERVAL));
+        let mut moved = original;
+        moved.moves.push(113);
+        assert!(state.session_due(&Some(moved), start));
+        assert!(state.session_due(&None, start));
+    }
+
+    #[test]
+    fn failed_structural_save_remains_immediately_eligible() {
+        let mut state = PersistenceController::default();
+        let current = Some(sample_session());
+        let mut store = FakeStore {
+            fail_on: Some("session"),
+            ..Default::default()
+        };
+        assert!(state
+            .sync_session(current.clone(), &mut store, false)
+            .is_err());
+        assert!(state.checkpoint.is_none());
+        store.fail_on = None;
+        state
+            .sync_session(current.clone(), &mut store, false)
+            .unwrap();
+        assert_eq!(state.checkpoint, current);
+        state.sync_session(None, &mut store, false).unwrap();
+        assert!(state.checkpoint.is_none());
+        assert_eq!(store.sessions, vec![current, None]);
+    }
+
+    #[test]
+    fn preferences_failure_backs_off_and_force_bypasses_timer() {
+        let mut state = PersistenceController::default();
+        let prefs = changed_preferences(&state);
+        let mut store = FakeStore {
+            fail_on: Some("preferences"),
+            ..Default::default()
+        };
+        assert!(state
+            .sync_preferences(prefs.clone(), &mut store, false)
+            .is_err());
+        assert_ne!(state.preferences, prefs);
+        state.preferences_retry = Instant::now() + SAVE_INTERVAL;
+        store.fail_on = None;
+        state
+            .sync_preferences(prefs.clone(), &mut store, false)
+            .unwrap();
+        assert_eq!(store.calls, vec!["preferences"]);
+        state
+            .sync_preferences(prefs.clone(), &mut store, true)
+            .unwrap();
+        assert_eq!(state.preferences, prefs);
+        assert_eq!(store.calls, vec!["preferences", "preferences"]);
+    }
+
+    #[test]
+    fn history_failure_blocks_all_later_shutdown_writes() {
+        let mut state = PersistenceController::with_pending_for_test(json!({"match_id":"x"}));
+        let current = Some(sample_session());
+        let prefs = changed_preferences(&state);
+        let mut store = FakeStore {
+            fail_on: Some("history"),
+            ..Default::default()
+        };
+        assert!(state.flush(current, prefs, &mut store).is_err());
+        assert_eq!(store.calls, vec!["history"]);
+        assert!(state.has_pending_history());
+        assert!(state.checkpoint.is_none());
+    }
+
+    #[test]
+    fn shutdown_retries_only_outstanding_writes_in_order() {
+        let record = json!({"match_id":"x"});
+        let mut state = PersistenceController::with_pending_for_test(record.clone());
+        let current = Some(sample_session());
+        let prefs = changed_preferences(&state);
+        let mut store = FakeStore {
+            fail_on: Some("session"),
+            ..Default::default()
+        };
+        assert!(state
+            .flush(current.clone(), prefs.clone(), &mut store)
+            .is_err());
+        assert!(!state.has_pending_history());
+        assert!(state.checkpoint.is_none());
+        store.fail_on = Some("preferences");
+        assert!(state
+            .flush(current.clone(), prefs.clone(), &mut store)
+            .is_err());
+        assert_eq!(state.checkpoint, current);
+        assert_ne!(state.preferences, prefs);
+        store.fail_on = None;
+        state
+            .flush(current.clone(), prefs.clone(), &mut store)
+            .unwrap();
+        state
+            .flush(current.clone(), prefs.clone(), &mut store)
+            .unwrap();
+        assert_eq!(
+            store.calls,
+            vec!["history", "session", "session", "preferences", "preferences"]
+        );
+        assert_eq!(store.histories, vec![record]);
+        assert_eq!(store.sessions, vec![current]);
+        assert_eq!(store.settings, vec![prefs]);
+    }
+
+    #[test]
+    fn forced_flush_saves_clock_change_without_waiting() {
+        let original = sample_session();
+        let mut state = PersistenceController {
+            checkpoint: Some(original.clone()),
+            ..Default::default()
+        };
+        let mut current = original;
+        current.remaining[0] -= 100;
+        let prefs = state.preferences.clone();
+        let mut store = FakeStore::default();
+        state
+            .flush(Some(current.clone()), prefs, &mut store)
+            .unwrap();
+        assert_eq!(store.sessions, vec![Some(current)]);
+        assert_eq!(store.calls, vec!["session"]);
+    }
+}

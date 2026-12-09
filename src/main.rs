@@ -10,6 +10,7 @@ mod diversity;
 mod engine;
 mod history_controller;
 mod history_view;
+mod persistence_controller;
 mod preferences;
 mod selfplay;
 mod session;
@@ -18,7 +19,7 @@ mod storage;
 mod ui;
 use engine::{Board, Rule, N};
 use iced::{Task, Theme};
-use serde_json::{json, Value};
+use serde_json::json;
 #[derive(Debug, Clone)]
 enum Msg {
     CloseRequested(iced::window::Id),
@@ -80,14 +81,10 @@ struct Game {
     watch_stopped: bool,
     watch_results: [u64; 3],
     batch_count: u32,
-    pending_history: Option<Value>,
-    preferences_retry: std::time::Instant,
+    persistence: persistence_controller::PersistenceController,
     workers: usize,
     confirm_new: bool,
     catalog: history_controller::HistoryController,
-    preferences: preferences::Preferences,
-    checkpoint: Option<session::Session>,
-    checkpoint_tick: std::time::Instant,
     deep: Option<(usize, deep_review::Review)>,
     review_pending: bool,
     review_epoch: u64,
@@ -160,14 +157,10 @@ impl Default for Game {
             watch_stopped: false,
             watch_results: [0; 3],
             batch_count: 10,
-            pending_history: None,
-            preferences_retry: std::time::Instant::now(),
+            persistence: Default::default(),
             workers: caro_selfplay::workers(),
             confirm_new: false,
             catalog: Default::default(),
-            preferences: Default::default(),
-            checkpoint: None,
-            checkpoint_tick: std::time::Instant::now(),
             deep: None,
             review_pending: false,
             review_epoch: 0,
@@ -264,28 +257,9 @@ fn main() -> iced::Result {
     .exit_on_close_request(false)
     .run_with(|| {
         let mut g = Game::default();
-        g.preferences = preferences::load();
-        g.watch_delay = g.preferences.watch_delay;
-        g.light = g.preferences.light;
-        g.english = g.preferences.english;
-        g.heat = g.preferences.heat;
-        g.settings_open = g.preferences.settings_open;
-        g.chart_window = g.preferences.chart_window;
-        g.workers = g
-            .preferences
-            .workers
-            .clamp(1, caro_selfplay::worker_limit());
-        if let Some(s) = session::load() {
-            if s.clone().restore(&mut g) {
-                g.checkpoint = Some(s);
-                g.notice = if g.self_play {
-                    "Đã khôi phục Bot × Bot; bấm Tiếp tục.".into()
-                } else {
-                    "Đã khôi phục ván đang chơi.".into()
-                };
-                let task = g.bot();
-                return (g, task);
-            }
+        if g.restore_persistence() {
+            let task = g.bot();
+            return (g, task);
         }
         (g, Task::none())
     });
@@ -550,30 +524,6 @@ impl Game {
             self.save("board");
         }
     }
-    fn save(&mut self, reason: &str) {
-        let key = format!(
-            "{:?}:{}:{}",
-            self.rule,
-            self.no_center,
-            diversity::canonical(&self.history)
-        );
-        let duplicate = self.self_play
-            && history_view::duplicate(&key).unwrap_or_else(|e| {
-                eprintln!("Canonical lookup failed: {e}");
-                false
-            });
-        let v = json!({"schema_version":1,"canonical_key":if self.self_play{Some(key)}else{None},"duplicate":duplicate,"plan":self.plan.as_ref().map(|p|p.metadata()),"date":chrono::Local::now().format("%Y-%m-%d").to_string(),"reason":reason,"opening_phase":self.phase,"winner_actor":if self.winner==0{0}else if self.winner==self.first_color{1}else{2},"colors_assigned":!self.swap||self.phase==4,"opening_player_is_human":self.human_first,"remaining_ms":self.remaining,"swap2":self.swap,"first_color":self.first_color,"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),"mode":if self.self_play{"BotvBot"}else if self.pvp{"PvP"}else{"PvE"},"match_id":self.match_id,"human_first":self.human()==1,"level":self.level,"rule":self.rule_name(),"no_center":self.no_center,"winner":self.winner,"moves":self.history});
-        let result = storage::commit_history(&batch_checkpoint::root(), &v);
-        if result.is_err() {
-            self.pending_history = Some(v.clone());
-        }
-        self.notice = if result.is_ok() {
-            "Đã lưu ván đấu.".into()
-        } else {
-            "Chưa hoàn tất lưu lịch sử; giữ bản ghi để thử lại.".into()
-        };
-        self.invalidate_history();
-    }
     fn start_batch(&mut self, count: u32, resume: bool) -> Task<Msg> {
         self.self_play = true;
         self.headless = true;
@@ -614,7 +564,7 @@ impl Game {
         if !self.shutdown.request(id) {
             return;
         }
-        if self.pending_history.is_none() {
+        if !self.persistence.has_pending_history() {
             self.tick();
         }
         self.paused = true;
@@ -623,36 +573,6 @@ impl Game {
         self.cancel.store(true, Ordering::Relaxed);
         self.review_cancel.store(true, Ordering::Relaxed);
         self.notice = "Đang dừng tác vụ và lưu dữ liệu trước khi thoát...".into();
-    }
-
-    fn current_preferences(&self) -> preferences::Preferences {
-        preferences::Preferences {
-            light: self.light,
-            english: self.english,
-            heat: self.heat,
-            settings_open: self.settings_open,
-            chart_window: self.chart_window,
-            workers: self.workers,
-            watch_delay: self.watch_delay,
-        }
-    }
-
-    fn flush_shutdown(&mut self) -> std::io::Result<()> {
-        if let Some(v) = &self.pending_history {
-            storage::commit_history(&batch_checkpoint::root(), v)?;
-            self.pending_history = None;
-        }
-        let current = session::Session::capture(self);
-        if current != self.checkpoint {
-            session::save(current.clone())?;
-            self.checkpoint = current;
-        }
-        let prefs = self.current_preferences();
-        if prefs != self.preferences {
-            preferences::save(&prefs)?;
-            self.preferences = prefs;
-        }
-        Ok(())
     }
 
     fn finish_shutdown(&mut self) -> Task<Msg> {
@@ -696,54 +616,11 @@ impl Game {
             }
             other => other,
         };
-        if let Some(v) = self.pending_history.clone() {
-            if let Err(e) = storage::commit_history(&batch_checkpoint::root(), &v) {
-                self.notice = format!("History commit pending: {e}");
-                return Task::none();
-            }
-            self.pending_history = None;
-            self.invalidate_history();
-            self.notice = "History recovered.".into();
+        if !self.retry_pending_history() {
+            return Task::none();
         }
         let task = self.update_inner(m);
-        if self.pending_history.is_some() {
-            return task;
-        }
-        let prefs = self.current_preferences();
-        if prefs != self.preferences && std::time::Instant::now() >= self.preferences_retry {
-            match preferences::save(&prefs) {
-                Ok(()) => self.preferences = prefs,
-                Err(e) => {
-                    self.notice = format!("Settings save: {e}");
-                    self.preferences_retry =
-                        std::time::Instant::now() + std::time::Duration::from_secs(5);
-                }
-            }
-        }
-        let current = session::Session::capture(self);
-        let structural = match (&self.checkpoint, &current) {
-            (Some(a), Some(b)) => {
-                let mut a = a.clone();
-                a.remaining = b.remaining;
-                &a != b
-            }
-            (None, None) => false,
-            _ => true,
-        };
-        if structural
-            || (current != self.checkpoint && self.checkpoint_tick.elapsed().as_secs() >= 5)
-        {
-            match session::save(current.clone()) {
-                Ok(()) => {
-                    self.checkpoint = current;
-                    self.checkpoint_tick = std::time::Instant::now();
-                }
-                Err(e) => {
-                    self.notice = format!("Lỗi lưu ván đang chơi: {e}");
-                    self.checkpoint_tick = std::time::Instant::now();
-                }
-            }
-        }
+        self.autosave();
         task
     }
     fn update_inner(&mut self, m: Msg) -> Task<Msg> {

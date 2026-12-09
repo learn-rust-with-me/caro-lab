@@ -85,3 +85,27 @@ three refresh tests and add four regression tests for page/chart order,
 replay reset, blocked completion and dirty/loading guards. No engine,
 data schema, dependency or version change. Phase 2 second slice
 source-complete; strict CI and desktop verification still open.
+
+## Phase 2.3 — Persistence Controller
+
+History Controller baseline e27f69a failed run 48249439384 on five
+Rustfmt differences; exact corrections are separate (f3542bb).
+Resolve, Cargo Audit and Gitleaks passed; no build/test pass inferred.
+V14.38 advanced independently to 672cbe1; reconciliation remains open.
+
+Move five persistence fields and startup/record/retry/autosave/final
+flush coordination to src/persistence_controller.rs. Keep existing
+completed-match JSON construction, session and preferences two-slot
+adapters, history transaction and root project lock. A private Store
+delegates to the existing APIs; tests inject failures without project
+data. Pending history blocks ordinary updates and autosave as before.
+Normal writes remain settings then session; clock-only snapshots wait
+five seconds, structural changes and tombstones are immediately eligible,
+settings retry backs off five seconds. Final shutdown bypasses timers
+and flushes history, session, settings after existing worker drain.
+Successful snapshots advance individually; failure prevents close.
+Seven mock-store tests cover retention, retry policy, structural/clock
+behavior, tombstones and partial final-save recovery. No async writer
+or queue introduced; actual GUI latency and failure UAT remain open.
+No data, engine, dependency or version change, CPU quota, PR, merge
+or release.

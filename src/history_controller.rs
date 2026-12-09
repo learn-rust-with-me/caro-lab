@@ -85,7 +85,7 @@ impl Game {
         if self.catalog.loading
             || self.batch_running
             || self.review_pending
-            || self.pending_history.is_some()
+            || self.persistence.has_pending_history()
         {
             return Task::none();
         }
@@ -112,7 +112,7 @@ impl Game {
     ) {
         self.catalog.loading = false;
         if revision != self.catalog.revision
-            || self.pending_history.is_some()
+            || self.persistence.has_pending_history()
             || self.review_pending
         {
             self.catalog.dirty = true;
@@ -252,7 +252,13 @@ mod tests {
         for review_pending in [false, true] {
             let mut game = Game {
                 review_pending,
-                pending_history: (!review_pending).then(|| json!({"match_id":"pending"})),
+                persistence: if review_pending {
+                    Default::default()
+                } else {
+                    crate::persistence_controller::PersistenceController::with_pending_for_test(
+                        json!({"match_id":"pending"}),
+                    )
+                },
                 ..Default::default()
             };
             game.catalog.summary.total = 9;
