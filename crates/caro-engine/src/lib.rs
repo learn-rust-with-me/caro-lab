@@ -1,6 +1,7 @@
 use caro_core::{at, DIR};
 pub use caro_core::{legal, legal_for, win, winning_line, Board, Rule, N};
 pub mod diversity;
+pub mod certification;
 fn score(b: &Board, p: usize, s: u8, r: Rule) -> i64 {
     let (x, y) = ((p % N) as i32, (p / N) as i32);
     DIR.iter()

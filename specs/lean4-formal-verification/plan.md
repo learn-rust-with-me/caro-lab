@@ -44,3 +44,9 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 2. Add rule-aware reference game, fail-closed replay entry point and kernel proofs; reuse the existing Renju model and shared policy checker.
 3. Add sixteen replay cases, five invalid histories, five Rust tests and ninety generated guards. Cross-check full legal move lists, transitions and policy verdicts; include black forbidden actions and white VCT.
 4. Preserve all prior gates; require exact candidate Lean/axiom and Rust CI before promotion. Then map certificates to actual production solver (6B.3).
+
+## Phase 6B.3 — production engine mapping
+1. Record Phase 6B.2 exact acceptance and fast-forward promotion.
+2. Phase 6B.3.1: opt-in candidate-bound tactical witness builder using existing engine rank/score and caro-core rules. Generate compressed exact-length policies with no defender reduction; independent Lean root-binding theorem and fixtures using actual choose outputs.
+3. Require exact kernel/axiom, 21073 total generated guards and workspace/security gates. Preserve default bot behavior.
+4. Phase 6B.3.2: integrate on the actual V14.38 Expert solver branch after compatible branch alignment. Compare actual VCF/VCT solver outputs and provenance, including cancellation/timeout. Do not claim equivalence of either production search or expert proven_win flag from 6B.3.1 alone.

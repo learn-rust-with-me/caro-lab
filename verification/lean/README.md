@@ -40,4 +40,7 @@ See [Threat certificates](PHASE-6.md). Generic AND/OR certificate soundness and 
 Phase 6B.1 accepted and promoted to integration/lean4 at a0ee5d5: see [PHASE-6B.md](PHASE-6B.md) for shared-policy soundness, full-board Free VCT, coverage, limits and acceptance gates.
 
 ## Phase 6B.2
-See [PHASE-6B2.md](PHASE-6B2.md). Rule-aware replay and VCT policy verification is a source candidate, pending exact CI. Checkpoint LEAN4_PHASE6B2_MULTIRULE_CI_PENDING.
+See [PHASE-6B2.md](PHASE-6B2.md). Rule-aware replay and VCT policy verification passed exact CI at ebda76c and was promoted to integration/lean4.
+
+## Phase 6B.3
+See [PHASE-6B3.md](PHASE-6B3.md). Candidate-bound engine witness construction and root-binding proof are source candidates. Actual Expert VCF/VCT output integration remains separate. Checkpoint LEAN4_PHASE6B3_1_ENGINE_MAPPING_CI_PENDING.

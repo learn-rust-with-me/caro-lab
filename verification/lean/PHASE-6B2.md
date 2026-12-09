@@ -1,6 +1,6 @@
 # Phase 6B.2 — Multi-rule VCT and fail-closed replay
 
-Status: source candidate. Baseline integration/lean4 a0ee5d5, accepted
+Status: accepted and fast-forward promoted to integration/lean4 at ebda76c. Baseline a0ee5d5, accepted
 Phase 6A and 6B.1 (see PHASE-6.md and PHASE-6B.md).
 
 MultiRule fixes the selected Rule, attacker color, and no-center option
@@ -32,3 +32,14 @@ double-three is illegal; a Free positive is not reusable unchanged.
 No Swap2 state/actor integration, no production search proof, no default
 bot, dependency, persistent data or master change. Phase 6B.3 will map
 actual engine output to checked witnesses.
+
+## Acceptance record
+Exact source ebda76c1908ffd1f2d46570c0f148a4c1b1a697b:
+Lean 48268828972 and Rust workspace 48268829022 succeeded. Kernel build,
+911 audited declarations, 21056 generated guards, five multi-rule Rust
+unit tests, Linux/Windows checks, dependency audit and Gitleaks passed.
+Artifact 16267840253, 163868 bytes, reported digest
+sha256:6bbd64f7ba2e9ad9ca9bf5a842b192ba30a42cf47f24108ebe5b208582fb8b6d.
+Artifact metadata verified, not independently downloaded/hashed. UAT and
+release packaging conditional jobs are not counted as passes. Fast-forward
+promotion of exact source confirmed, no master merge.

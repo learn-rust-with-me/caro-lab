@@ -77,5 +77,13 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T042 Author four-rule Rust differential fixtures.
 - [x] T043 Add forbidden-move, counterwin and invalid-history tests.
 - [x] T044 Wire CI, imports and retained fixtures; expected cumulative guards 21056.
-- [ ] T045 Verify exact-commit kernel, axiom audit, all 21056 generated guards and Rust workspace/security; promote only after success.
-- [ ] T046 Phase 6B.3 map production engine certificate output and validate real search.
+- [x] T045 Verify exact-commit kernel, axiom audit, all 21056 generated guards and Rust workspace/security; promote only after success.
+- [x] T046 Inspect baseline and V14.38 Expert source; split engine mapping to preserve branch isolation.
+
+## Phase 6B.3.1 — engine-selected witness candidate
+- [x] T047 Record Phase 6B.2 CI acceptance and promotion.
+- [x] T048 Implement opt-in bounded candidate witness synthesis and Lean root-binding theorem (kernel pending).
+- [x] T049 Add real choose immediate/VCF/VCT fixtures, invalid/cancel/budget/negative tests and seventeen generated guards.
+- [x] T050 Wire formal CI and retained artifact; expected cumulative 21073 guards.
+- [ ] T051 Verify exact candidate Lean and Rust CI, record acceptance and promote if eligible.
+- [ ] T052 Phase 6B.3.2 integrate actual Expert VCF/VCT output on compatible V14.38 baseline and verify provenance; no unrelated branch merge.
