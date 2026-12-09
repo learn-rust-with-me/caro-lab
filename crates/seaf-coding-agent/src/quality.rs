@@ -257,7 +257,8 @@ pub struct Report{
     pub baseline_binary_sha256:String,pub candidate_binary_sha256:String,
     pub match_summary:MatchSummary,pub regression_count:usize,pub regression_failures:Vec<String>,
     pub performance:Vec<Performance>,pub blockers:Vec<&'static str>,pub decision:&'static str,
-    pub signature_verified:bool,pub production_changed:bool,pub release_eligible:bool,
+    pub signature_verified:bool,pub evaluator_independence_attested:bool,
+    pub execution_independently_reproduced:bool,pub production_changed:bool,pub release_eligible:bool,
 }
 /// Verify exact raw bytes against a pinned evaluator public key and a separately
 /// pinned suite digest. The signature proves key possession, not actual
@@ -298,7 +299,8 @@ pub fn evaluate(binding:&Binding,suite_raw:&[u8],expected_suite:&str,evidence_ra
         evaluator_sha256:e.evaluator_sha256,environment_sha256:e.environment_sha256,
         baseline_binary_sha256:e.baseline_binary_sha256,candidate_binary_sha256:e.candidate_binary_sha256,
         match_summary:summary,regression_count:e.regressions.len(),regression_failures:failures,
-        performance,blockers,decision,signature_verified:true,production_changed:false,release_eligible:false})
+        performance,blockers,decision,signature_verified:true,evaluator_independence_attested:true,
+        execution_independently_reproduced:false,production_changed:false,release_eligible:false})
 }
 
 #[cfg(test)]
@@ -384,6 +386,36 @@ mod tests{
         assert!(report(&b,&s,&e).is_err());
         s.openings[1]=[s.openings[0][2],s.openings[0][1],s.openings[0][0],s.openings[0][3]];
         assert!(s.validate().is_err());
+    }
+    #[test]
+    fn color_advantage_alone_cannot_pass(){
+        let (b,s,mut e)=fixture();
+        for pair in &mut e.pairs{
+            pair.games[1].moves=pair.games[0].moves.clone();
+        }
+        let r=report(&b,&s,&e).unwrap();
+        assert_eq!(r.match_summary.score,0.5);
+        assert_eq!(r.match_summary.pairs_tied,32);
+        assert_eq!(r.match_summary.descriptive_elo_delta,Some(0.0));
+        assert_eq!(r.decision,"retain_champion");
+        assert!(r.blockers.contains(&"paired_sign_test_failed"));
+    }
+    #[test]
+    fn missing_cases_and_invalid_signature_fail_closed(){
+        let (b,s,mut e)=fixture();
+        e.pairs.pop();
+        assert!(report(&b,&s,&e).is_err());
+        let (b,s,mut e)=fixture();e.workloads[0].candidate.pop();
+        assert!(report(&b,&s,&e).is_err());
+        let (b,s,mut e)=fixture();e.regressions.pop();
+        assert!(report(&b,&s,&e).is_err());
+        let (b,s,mut e)=fixture();e.holdout_not_used_in_training=false;
+        assert!(report(&b,&s,&e).is_err());
+        let (b,s,e)=fixture();
+        let (raw,sig,_)=signed(&e);
+        let other=Ed25519KeyPair::from_seed_unchecked(&[43;32]).unwrap();
+        let suite=serde_json::to_vec(&s).unwrap();
+        assert!(evaluate(&b,&suite,&sha256(&suite),&raw,&sig,&as_hex(other.public_key().as_ref())).is_err());
     }
     #[test]
     fn paired_sign_test_and_free_overline(){
