@@ -182,7 +182,7 @@ impl HistoryStore {
             .query_row(
                 "SELECT payload,conflict FROM history_commits WHERE id=?1",
                 [key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((bounded_io::sqlite_text(r, 0, MAX_RECORD - 1)?, r.get(1)?)),
             )
             .map_err(sql)?;
         if conflict || decode(&old)? != *v {
@@ -245,7 +245,7 @@ impl HistoryStore {
                 .query_row(
                     "SELECT payload FROM history_commits WHERE projected=0 ORDER BY id LIMIT 1",
                     [],
-                    |r| r.get(0),
+                    |r| bounded_io::sqlite_text(r, 0, MAX_RECORD - 1),
                 )
                 .optional()
                 .map_err(sql)?;
@@ -346,6 +346,28 @@ mod tests {
         assert!(HistoryStore::open(&d).is_err());
         fs::remove_dir_all(d).unwrap();
     }
+    #[test]
+    fn oversized_staged_payload_is_retained_without_projection() {
+        let d = root();
+        let s = HistoryStore::open(&d).unwrap();
+        s.stage(&sample()).unwrap();
+        let payload = "x".repeat(MAX_RECORD);
+        s.db
+            .execute("UPDATE history_commits SET payload=?1", [&payload])
+            .unwrap();
+        assert!(s.recover().is_err());
+        assert!(s.stage(&sample()).is_err());
+        assert_eq!(s.integrity().unwrap().pending, 1);
+        assert!(!d.join("history/2026-12-08.jsonl").exists());
+        let stored: i64 = s
+            .db
+            .query_row("SELECT length(payload) FROM history_commits", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stored, MAX_RECORD as i64);
+        drop(s);
+        fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn crash_after_projection_before_ack() {
         let d = root();

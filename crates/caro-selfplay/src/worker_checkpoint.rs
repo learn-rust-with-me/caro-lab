@@ -7,7 +7,7 @@ use std::{
 };
 
 pub(crate) type TimedMove = (usize, u64);
-const MAX_FILE: u64 = 1024 * 1024;
+const MAX_FILE: u64 = caro_storage::MAX_JSONL_BYTES as u64;
 
 fn invalid(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg)
@@ -19,7 +19,13 @@ pub(crate) fn directory(root: &Path, run: &str) -> io::Result<PathBuf> {
     if run.is_empty() || run.len() > 128 || !run.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
         return Err(invalid("Invalid worker batch run ID"));
     }
-    Ok(root.join("checkpoints/workers").join(run))
+    let checkpoints = root.join("checkpoints");
+    let workers = checkpoints.join("workers");
+    let dir = workers.join(run);
+    for path in [root, checkpoints.as_path(), workers.as_path(), dir.as_path()] {
+        crate::storage::check_data_directory(path)?;
+    }
+    Ok(dir)
 }
 
 pub(crate) struct Checkpoint {
@@ -38,9 +44,11 @@ impl Checkpoint {
             "kind":"worker", "version":1, "engine":caro_engine::VERSION_FOR_CHECKPOINT,
             "seed":seed, "index":index, "rule":format!("{rule:?}"), "no_center":nc
         });
-        match fs::metadata(&path) {
-            Ok(m) => {
-                if !m.is_file() || m.len() > MAX_FILE {
+        match crate::storage::open_data_file(&path) {
+            Ok(file) => {
+                let m = file.metadata()?;
+                drop(file);
+                if m.len() > MAX_FILE {
                     return Err(invalid("Invalid worker checkpoint size"));
                 }
                 if m.len() == 0 {
@@ -184,6 +192,39 @@ mod tests {
         let (_, m) = Checkpoint::open(&d, 42, 0, Rule::Free, false).unwrap();
         assert_eq!(m, vec![(112, 3)]);
         assert!(path(&d, 0).with_extension("torn.bak").exists());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn oversized_worker_file_is_not_repaired() {
+        let d = temp();
+        fs::create_dir_all(&d).unwrap();
+        let p = path(&d, 0);
+        let original = vec![b'x'; MAX_FILE as usize + 1];
+        fs::write(&p, &original).unwrap();
+        assert!(Checkpoint::open(&d, 42, 0, Rule::Free, false).is_err());
+        assert_eq!(fs::read(&p).unwrap(), original);
+        assert!(!p.with_extension("torn.bak").exists());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_worker_directory_and_file_are_rejected() {
+        use std::os::unix::fs::symlink;
+        let d = temp();
+        fs::create_dir_all(d.join("checkpoints")).unwrap();
+        let outside = d.join("outside");
+        fs::create_dir(&outside).unwrap();
+        symlink(&outside, d.join("checkpoints/workers")).unwrap();
+        assert!(directory(&d, "123").is_err());
+        let target = outside.join("sentinel.jsonl");
+        fs::write(&target, b"{}\n{torn").unwrap();
+        let p = path(&d, 0);
+        symlink(&target, &p).unwrap();
+        assert!(Checkpoint::open(&d, 42, 0, Rule::Free, false).is_err());
+        assert_eq!(fs::read(target).unwrap(), b"{}\n{torn");
+        assert!(!p.with_extension("torn.bak").exists());
         fs::remove_dir_all(d).unwrap();
     }
 

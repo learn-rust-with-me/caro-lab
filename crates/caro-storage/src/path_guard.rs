@@ -61,12 +61,20 @@ pub(crate) fn prepare_sqlite(path: &Path) -> io::Result<()> {
 /// Check only managed names, never recursively walk arbitrary user data.
 /// Existing analysis caches are intentionally not accessed or deleted.
 pub(crate) fn managed_root(root: &Path) -> io::Result<()> {
-    for name in ["history", "selfplay", "checkpoints", "session", "settings"] {
+    for name in [
+        "history",
+        "selfplay",
+        "checkpoints",
+        "session",
+        "settings",
+        "checkpoints/workers",
+    ] {
         directory(&root.join(name))?;
     }
     for name in [
         ".caro.lock",
         "history-pending.json",
+        "checkpoints/selfplay-active.jsonl",
         "session/slot0.json",
         "session/slot1.json",
         "settings/slot0.json",
@@ -78,6 +86,7 @@ pub(crate) fn managed_root(root: &Path) -> io::Result<()> {
         "checkpoints/history-commits.sqlite",
         "checkpoints/gui-history.sqlite",
         "checkpoints/canonical-scratch.sqlite",
+        "checkpoints/projection-scratch.sqlite",
     ] {
         sqlite(&root.join(name))?;
     }

@@ -10,7 +10,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-const MAX_LINE: u64 = 1024 * 1024;
+const MAX_LINE: u64 = crate::MAX_JSONL_BYTES as u64;
 const MAX_DIAGNOSTICS: usize = 50;
 
 #[derive(Debug, Default)]
@@ -221,7 +221,7 @@ fn lines(
     path: &Path,
     mut visit: impl FnMut(u64, Option<Value>) -> io::Result<()>,
 ) -> io::Result<()> {
-    let mut reader = BufReader::new(fs::File::open(path)?);
+    let mut reader = BufReader::new(crate::open_data_file(path)?);
     let mut line = Vec::new();
     let mut n = 0;
     loop {
@@ -340,6 +340,7 @@ fn scan(
 }
 
 fn visit_dir(dir: &Path, mut f: impl FnMut(fs::DirEntry) -> io::Result<()>) -> io::Result<()> {
+    crate::check_data_directory(dir)?;
     match fs::read_dir(dir) {
         Ok(entries) => {
             for entry in entries {
@@ -354,7 +355,7 @@ fn visit_dir(dir: &Path, mut f: impl FnMut(fs::DirEntry) -> io::Result<()>) -> i
 fn scan_daily(db: &Connection, root: &Path, report: &mut AuditReport) -> io::Result<()> {
     visit_dir(&root.join("history"), |e| {
         let p = e.path();
-        if e.file_type()?.is_file() && p.extension().and_then(|x| x.to_str()) == Some("jsonl") {
+        if p.extension().and_then(|x| x.to_str()) == Some("jsonl") {
             let day = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
             scan(db, &p, "history", day, report)?;
         }
@@ -1131,6 +1132,21 @@ mod tests {
         assert!(!r.has_errors(), "{r:?}");
         assert!(!d.0.join("selfplay/2026-12-09/matches.jsonl").exists());
     }
+    #[cfg(unix)]
+    #[test]
+    fn linked_daily_history_is_rejected_without_reading_target() {
+        use std::os::unix::fs::symlink;
+        let d = root();
+        let history = d.0.join("history");
+        fs::create_dir_all(&history).unwrap();
+        let target = d.0.join("outside.jsonl");
+        fs::write(&target, b"untouched").unwrap();
+        let alias = history.join("2026-12-09.jsonl");
+        symlink(&target, &alias).unwrap();
+        assert!(audit(&d.0).is_err());
+        assert_eq!(fs::read(target).unwrap(), b"untouched");
+    }
+
     #[test]
     fn oversized_line_fails_without_unbounded_read() {
         let d = root();

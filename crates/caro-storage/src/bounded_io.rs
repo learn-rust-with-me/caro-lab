@@ -29,14 +29,63 @@ pub(crate) fn line(reader: &mut impl BufRead, buffer: &mut Vec<u8>) -> io::Resul
     Ok(n != 0)
 }
 
+/// Check existing managed directories before opening a file beneath them.
+/// Missing paths are allowed. This is a non-atomic, best-effort check,
+/// not a substitute for an owned root and cooperating writers.
+pub fn check_data_directory(path: &Path) -> io::Result<()> {
+    path_guard::directory(path)
+}
+
+/// Open an ordinary data file after checking its immediate parent.
+/// The caller must check any additional managed ancestor components.
+pub fn open_data_file(path: &Path) -> io::Result<std::fs::File> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        check_data_directory(parent)?;
+    }
+    data_transfer::regular(path)
+}
+
+/// Bound the Rust-owned TEXT copy before allocating it. SQLite may already
+/// have materialized the value internally; this is not a SQLite heap limit.
+pub(crate) fn sqlite_text(
+    row: &rusqlite::Row<'_>,
+    column: usize,
+    limit: usize,
+) -> rusqlite::Result<String> {
+    use rusqlite::types::{Type, ValueRef};
+    let value = row.get_ref(column)?;
+    let ValueRef::Text(bytes) = value else {
+        return Err(rusqlite::Error::InvalidColumnType(
+            column,
+            format!("column {column}"),
+            value.data_type(),
+        ));
+    };
+    if bytes.len() > limit {
+        return Err(rusqlite::Error::FromSqlConversionFailure(
+            column,
+            Type::Text,
+            Box::new(oversized()),
+        ));
+    }
+    std::str::from_utf8(bytes)
+        .map(str::to_owned)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(column, Type::Text, Box::new(e)))
+}
+
+pub(crate) fn encode_json<T: serde::Serialize>(value: &T, limit: usize) -> io::Result<String> {
+    let payload = serde_json::to_string(value).map_err(io::Error::other)?;
+    if payload.len() > limit {
+        return Err(oversized());
+    }
+    Ok(payload)
+}
+
 /// Read an ordinary local file with an explicit byte limit. Check both
 /// metadata and actual bytes, including files that grow after metadata lookup.
 /// Inherits path_guard's trusted-directory and non-atomic metadata assumptions.
 pub fn read_bounded_file(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        path_guard::directory(parent)?;
-    }
-    let file = data_transfer::regular(path)?;
+    let file = open_data_file(path)?;
     let limit_u64 = u64::try_from(limit).map_err(io::Error::other)?;
     let allowance = limit_u64.checked_add(1).ok_or_else(oversized)?;
     if file.metadata()?.len() > limit_u64 {
@@ -90,6 +139,31 @@ mod tests {
             assert_eq!(buffer, expected);
         }
         assert!(!line(&mut reader, &mut buffer).unwrap());
+    }
+
+    #[test]
+    fn sqlite_text_checks_utf8_bytes_and_rejects_non_text() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        let text = db
+            .query_row("SELECT ?1", ["é"], |row| sqlite_text(row, 0, 2))
+            .unwrap();
+        assert_eq!(text, "é");
+        assert!(db
+            .query_row("SELECT ?1", ["é"], |row| sqlite_text(row, 0, 1))
+            .is_err());
+        assert!(db
+            .query_row("SELECT CAST(X'FF' AS TEXT)", [], |row| sqlite_text(row, 0, 10))
+            .is_err());
+        assert!(db
+            .query_row("SELECT X'7B7D'", [], |row| sqlite_text(row, 0, 10))
+            .is_err());
+    }
+
+    #[test]
+    fn serialized_json_limit_includes_escaping() {
+        assert_eq!(encode_json(&"a", 3).unwrap(), "\"a\"");
+        assert!(encode_json(&"a", 2).is_err());
+        assert!(encode_json(&"\n", 3).is_err());
     }
 
     #[test]

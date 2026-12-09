@@ -3,9 +3,25 @@ use super::{bounded_io, data_transfer, path_guard};
 use rusqlite::{params, Connection};
 use serde_json::Value;
 use std::{io, path::Path};
+
+const MAX_PAYLOAD: usize = crate::MAX_JSONL_BYTES - 1;
+// GUI summary stores at most 64 complete match samples plus its counters.
+const MAX_SUMMARY: usize = 65 * 1024 * 1024;
+
 fn err(e: rusqlite::Error) -> io::Error {
     io::Error::other(e)
 }
+fn parse_record(payload: &str) -> io::Result<Value> {
+    let value = serde_json::from_str(payload).map_err(io::Error::other)?;
+    if !super::valid_record(&value) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Invalid catalog record; rebuild from history",
+        ));
+    }
+    Ok(value)
+}
+
 pub struct HistoryIndex {
     db: Connection,
 }
@@ -36,7 +52,7 @@ impl HistoryIndex {
                 }
                 visited += 1;
                 let id = v["match_id"].as_str().filter(|s| !s.is_empty());
-                let payload = serde_json::to_string(&v).map_err(io::Error::other)?;
+                let payload = bounded_io::encode_json(&v, MAX_PAYLOAD)?;
                 tx.execute("INSERT INTO records(match_id,payload) VALUES (?1,?2) ON CONFLICT(match_id) DO NOTHING", params![id,payload]).map_err(err)?;
                 Ok(())
             },
@@ -101,7 +117,7 @@ impl HistoryIndex {
         };
         let initialized: bool = db
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM refresh_state WHERE version=2)",
+                "SELECT EXISTS(SELECT 1 FROM refresh_state WHERE version=3)",
                 [],
                 |r| r.get(0),
             )
@@ -143,7 +159,7 @@ impl HistoryIndex {
                     match serde_json::from_slice::<Value>(&line) {
                         Ok(v) if super::valid_record(&v) => {
                             let id = v["match_id"].as_str().filter(|s| !s.is_empty());
-                            let payload = serde_json::to_string(&v).map_err(io::Error::other)?;
+                            let payload = bounded_io::encode_json(&v, MAX_PAYLOAD)?;
                             tx.execute("INSERT INTO records(match_id,payload) VALUES (?1,?2) ON CONFLICT(match_id) DO NOTHING", params![id,payload]).map_err(err)?;
                         }
                         _ => eprintln!("Invalid history record preserved: {}", p.display()),
@@ -164,8 +180,8 @@ impl HistoryIndex {
         }
         check()?;
         tx.execute("DELETE FROM refresh_state", []).map_err(err)?;
-        // v2 forces one full revalidation of catalogs built before the line cap.
-        tx.execute("INSERT INTO refresh_state VALUES (2)", [])
+        // v3 also revalidates canonical payload sizes before catalog publication.
+        tx.execute("INSERT INTO refresh_state VALUES (3)", [])
             .map_err(err)?;
         tx.commit().map_err(err)?;
         Ok(Self { db })
@@ -193,7 +209,7 @@ impl HistoryIndex {
             .query_row(
                 "SELECT cursor,payload FROM summary_cache WHERE name=?1",
                 [name],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, bounded_io::sqlite_text(r, 1, MAX_SUMMARY)?)),
             )
             .optional()
             .map_err(err)?;
@@ -208,15 +224,15 @@ impl HistoryIndex {
             let mut rows = q.query([cursor]).map_err(err)?;
             while let Some(row) = rows.next().map_err(err)? {
                 let seq: i64 = row.get(0).map_err(err)?;
-                let payload: String = row.get(1).map_err(err)?;
+                let payload = bounded_io::sqlite_text(row, 1, MAX_PAYLOAD).map_err(err)?;
                 fold(
                     &mut state,
-                    serde_json::from_str(&payload).map_err(io::Error::other)?,
+                    parse_record(&payload)?,
                 )?;
                 cursor = seq;
             }
         }
-        let payload = serde_json::to_string(&state).map_err(io::Error::other)?;
+        let payload = bounded_io::encode_json(&state, MAX_SUMMARY)?;
         tx.execute("INSERT INTO summary_cache(name,cursor,payload) VALUES (?1,?2,?3) ON CONFLICT(name) DO UPDATE SET cursor=excluded.cursor,payload=excluded.payload",params![name,cursor,payload]).map_err(err)?;
         tx.commit().map_err(err)?;
         Ok(state)
@@ -228,8 +244,8 @@ impl HistoryIndex {
             .map_err(err)?;
         let mut rows = q.query([]).map_err(err)?;
         while let Some(row) = rows.next().map_err(err)? {
-            let payload: String = row.get(0).map_err(err)?;
-            f(serde_json::from_str(&payload).map_err(io::Error::other)?)?;
+            let payload = bounded_io::sqlite_text(row, 0, MAX_PAYLOAD).map_err(err)?;
+            f(parse_record(&payload)?)?;
         }
         Ok(())
     }
@@ -241,13 +257,13 @@ impl HistoryIndex {
             .map_err(err)?;
         let rows = q
             .query_map(params![after, limit.clamp(1, 100) as i64], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                Ok((r.get::<_, i64>(0)?, bounded_io::sqlite_text(r, 1, MAX_PAYLOAD)?))
             })
             .map_err(err)?;
         let mut result: Vec<(i64, Value)> = rows
             .map(|row| {
                 let (id, s) = row.map_err(err)?;
-                Ok((id, serde_json::from_str(&s).map_err(io::Error::other)?))
+                Ok((id, parse_record(&s)?))
             })
             .collect::<io::Result<_>>()?;
         result.reverse();
@@ -269,12 +285,12 @@ impl HistoryIndex {
         let rows = q
             .query_map(
                 params![before.unwrap_or(i64::MAX), limit.clamp(1, 100) as i64],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+                |r| Ok((r.get::<_, i64>(0)?, bounded_io::sqlite_text(r, 1, MAX_PAYLOAD)?)),
             )
             .map_err(err)?;
         rows.map(|row| {
             let (id, s) = row.map_err(err)?;
-            Ok((id, serde_json::from_str(&s).map_err(io::Error::other)?))
+            Ok((id, parse_record(&s)?))
         })
         .collect()
     }
@@ -405,6 +421,49 @@ mod tests {
         assert_eq!(old.page(None, 2).unwrap()[0].1["match_id"], "a");
         drop(old);
         assert_eq!(std::fs::read(&daily).unwrap(), before);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn corrupt_catalog_payload_fails_all_record_readers() {
+        let dir = std::env::temp_dir().join(crate::test_id());
+        let path = dir.join("catalog.sqlite");
+        let history = dir.join("history");
+        let mut index = HistoryIndex::rebuild(&path, &history).unwrap();
+        for payload in ["x".repeat(crate::MAX_JSONL_BYTES + 1), "{}".to_owned()] {
+            index.db.execute("DELETE FROM records", []).unwrap();
+            index
+                .db
+                .execute("INSERT INTO records(payload) VALUES (?1)", [&payload])
+                .unwrap();
+            assert!(index.page(None, 1).is_err());
+            assert!(index.previous(0, 1).is_err());
+            assert!(index.visit(|_| Ok(())).is_err());
+            assert!(index.fold_cached("test", 0u64, |_, _| Ok(())).is_err());
+            assert_eq!(index.count().unwrap(), 1);
+        }
+        drop(index);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn malformed_summary_cache_is_not_silently_overwritten() {
+        let dir = std::env::temp_dir().join(crate::test_id());
+        let path = dir.join("catalog.sqlite");
+        let history = dir.join("history");
+        let mut index = HistoryIndex::rebuild(&path, &history).unwrap();
+        assert_eq!(index.fold_cached("test", 7u64, |_, _| Ok(())).unwrap(), 7);
+        index
+            .db
+            .execute("UPDATE summary_cache SET payload=X'7B7D'", [])
+            .unwrap();
+        assert!(index.fold_cached("test", 0u64, |_, _| Ok(())).is_err());
+        let kind: String = index
+            .db
+            .query_row("SELECT typeof(payload) FROM summary_cache", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kind, "blob");
+        drop(index);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

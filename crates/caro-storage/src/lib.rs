@@ -1,7 +1,7 @@
 //! Daily JSONL history validation. Invalid records stay on disk for recovery.
 pub mod backup;
 mod bounded_io;
-pub use bounded_io::{read_bounded_file, MAX_JSONL_BYTES};
+pub use bounded_io::{check_data_directory, open_data_file, read_bounded_file, MAX_JSONL_BYTES};
 #[cfg(test)]
 mod crash_tests;
 mod data_transfer;

@@ -12,12 +12,12 @@ fn invalid(s: &str) -> io::Error {
 fn active(root: &Path) -> PathBuf {
     root.join("checkpoints/selfplay-active.jsonl")
 }
-const MAX_RECORD: u64 = 1024 * 1024;
+const MAX_RECORD: u64 = caro_storage::MAX_JSONL_BYTES as u64;
 
 /// Bound allocations during actual recovery, not only during dataset audit.
 /// Stop at the first invalid record; callers must investigate the source.
 pub(crate) fn records(path: &Path) -> io::Result<impl Iterator<Item = io::Result<Value>>> {
-    let mut reader = BufReader::new(fs::File::open(path)?);
+    let mut reader = BufReader::new(crate::storage::open_data_file(path)?);
     let mut line = Vec::new();
     let mut finished = false;
     Ok(std::iter::from_fn(move || {
@@ -63,6 +63,7 @@ pub fn pending(root: &Path) -> bool {
 
 /// Never replace earlier crash evidence. Copy and flush before truncation.
 fn preserve_torn_tail(path: &Path) -> io::Result<()> {
+    let mut source = crate::storage::open_data_file(path)?;
     let first = path.with_extension("torn.bak");
     let mut dest = first;
     let mut output = match fs::OpenOptions::new()
@@ -80,7 +81,7 @@ fn preserve_torn_tail(path: &Path) -> io::Result<()> {
         }
         Err(e) => return Err(e),
     };
-    io::copy(&mut fs::File::open(path)?, &mut output)?;
+    io::copy(&mut source, &mut output)?;
     output.sync_all()?;
     #[cfg(unix)]
     if let Some(parent) = dest.parent() {
@@ -92,7 +93,7 @@ fn preserve_torn_tail(path: &Path) -> io::Result<()> {
 /// Validate complete JSON records before repairing only a malformed,
 /// unterminated tail. Oversized records are never truncated automatically.
 pub(crate) fn repair(path: &Path) -> io::Result<()> {
-    let mut reader = BufReader::new(fs::File::open(path)?);
+    let mut reader = BufReader::new(crate::storage::open_data_file(path)?);
     let mut offset = 0u64;
     let mut line = Vec::new();
     loop {
@@ -114,6 +115,7 @@ pub(crate) fn repair(path: &Path) -> io::Result<()> {
             }
             drop(reader);
             preserve_torn_tail(path)?;
+            drop(crate::storage::open_data_file(path)?);
             let file = fs::OpenOptions::new().write(true).open(path)?;
             file.set_len(offset)?;
             file.sync_all()?;
@@ -207,6 +209,7 @@ impl Projection {
         let seen = caro_storage::disk_index::DiskIndex::open(
             &root.join("checkpoints/projection-scratch.sqlite"),
         )?;
+        crate::storage::check_data_directory(&root.join("selfplay"))?;
         let dirs = match fs::read_dir(root.join("selfplay")) {
             Ok(d) => Some(d),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -227,7 +230,7 @@ impl Projection {
                 }
                 for (kind, file) in [("move", "moves.jsonl"), ("match", "matches.jsonl")] {
                     let path = dir.path().join(file);
-                    let file = match fs::File::open(&path) {
+                    let file = match crate::storage::open_data_file(&path) {
                         Ok(f) => f,
                         Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                         Err(e) => return Err(e),
@@ -237,12 +240,12 @@ impl Projection {
                     loop {
                         line.clear();
                         let n = (&mut reader)
-                            .take(1024 * 1024 + 1)
+                            .take(MAX_RECORD + 1)
                             .read_until(b'\n', &mut line)?;
                         if n == 0 {
                             break;
                         }
-                        if n > 1024 * 1024 {
+                        if n as u64 > MAX_RECORD {
                             return Err(invalid("Oversized self-play projection line"));
                         }
                         if let Ok(v) = serde_json::from_slice::<Value>(&line) {
@@ -266,7 +269,7 @@ impl Projection {
     fn write(&self, day: &str, kind: &str, file: &str, v: &Value, key: &str) -> io::Result<()> {
         let path = self.root.join("selfplay").join(day).join(file);
         let payload = serde_json::to_string(v).map_err(io::Error::other)?;
-        if payload.len() >= 1024 * 1024 {
+        if payload.len() >= caro_storage::MAX_JSONL_BYTES {
             return Err(invalid("Oversized self-play event"));
         }
         if let Some((old_day, old, conflict)) = self.seen.payload(kind, key)? {
@@ -466,5 +469,25 @@ mod final_acceptance_tests {
             }
         }
         assert!(retained, "Second recovery must retain independent evidence");
+    }
+}
+
+#[cfg(all(test, unix))]
+mod linked_journal_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn linked_journal_cannot_be_read_or_repaired() {
+        let temp = crate::test_process::Temp::new();
+        let target = temp.0.join("outside.jsonl");
+        let original = b"{}\n{torn";
+        fs::write(&target, original).unwrap();
+        let alias = temp.0.join("active.jsonl");
+        symlink(&target, &alias).unwrap();
+        assert!(records(&alias).is_err());
+        assert!(repair(&alias).is_err());
+        assert!(!alias.with_extension("torn.bak").exists());
+        assert_eq!(fs::read(target).unwrap(), original);
     }
 }
