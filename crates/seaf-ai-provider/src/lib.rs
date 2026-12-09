@@ -21,10 +21,26 @@ impl Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Task { Analyze, Plan, Review }
+pub enum Task { Analyze, Research, Plan, Develop, Test, Review }
 impl Task {
-    fn name(self) -> &'static str {
-        match self { Self::Analyze => "analyze", Self::Plan => "plan", Self::Review => "review" }
+    pub const ALL: [Self; 6] = [Self::Analyze, Self::Research, Self::Plan, Self::Develop, Self::Test, Self::Review];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Analyze => "analyze", Self::Research => "research", Self::Plan => "plan",
+            Self::Develop => "develop", Self::Test => "test", Self::Review => "review",
+        }
+    }
+
+    fn guidance(self) -> &'static str {
+        match self {
+            Self::Analyze => "Identify a concrete weakness from supplied observations; distinguish facts from hypotheses.",
+            Self::Research => "Compare plausible alternatives using only supplied context. No web access; label unsupported assumptions.",
+            Self::Plan => "Describe a bounded improvement plan and acceptance criteria; do not claim implementation.",
+            Self::Develop => "The change field MUST be a string containing a JSON object of the form {\"edits\":[{\"path\":\"src/example.rs\",\"before\":\"exact unique source substring\",\"after\":\"replacement substring\"}]}. Edit only supplied source files. At most one edit per file, at most four files. No new files, commands, or execution. The example path is illustrative, not permission.",
+            Self::Test => "Propose test cases and expected results for the supplied candidate patch; do not claim tests ran.",
+            Self::Review => "Identify correctness, security and regression concerns; do not approve deployment. For a coding-agent review, the change field MUST be a string containing exactly {\"verdict\":\"reviewable\"} or {\"verdict\":\"revise\"}. Use revise if unresolved issues require changes. This is advice only.",
+        }
     }
 }
 
@@ -68,7 +84,11 @@ impl Request {
 
     /// Conservative byte-based screening with overhead. Not a hard token bound.
     fn estimated_input(&self) -> u64 {
-        (SYSTEM.len() + self.prompt().len()) as u64 + 256
+        (self.system().len() + self.prompt().len()) as u64 + 256
+    }
+
+    fn system(&self) -> String {
+        format!("{SYSTEM} {}", self.task.guidance())
     }
 
     fn prompt(&self) -> String {
@@ -195,7 +215,7 @@ pub struct ResultData {
 
 impl Router {
     pub fn new(routes: Vec<Route>) -> Result<Self, Error> {
-        if routes.is_empty() || routes.len() > 3 { return Err(Error::InvalidConfig); }
+        if routes.is_empty() || routes.len() > Task::ALL.len() { return Err(Error::InvalidConfig); }
         for (i, route) in routes.iter().enumerate() {
             if routes[..i].iter().any(|r| r.task == route.task)
                 || (route.provider.kind().external()

@@ -1,0 +1,12 @@
+# Tasks
+- [x] Inspect v0.4/v0.5 CI before branching; v0.4 push passed, v0.5 pending.
+- [x] Extend provider roles and fixed system guidance.
+- [x] Implement read-only bounded snapshot with SHA-256.
+- [x] Implement strict exact-replacement proposal and base verification.
+- [x] Implement fixed supervisor, role reports, budget and fail-closed review.
+- [x] Implement offline demo and opt-in real proposal CLI.
+- [x] Add regression tests, Spec Kit structure and documentation.
+- [ ] Confirm v0.5/v0.6 exact-head CI.
+- [ ] Live model proposal trial with operator-approved nonsecret source.
+- [ ] v0.7 Spec Kit automation.
+- [ ] v0.8 sandbox, independent build/test and security gate.
