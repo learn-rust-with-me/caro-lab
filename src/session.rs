@@ -143,8 +143,11 @@ impl Session {
         true
     }
 }
+const MAX_SESSION_BYTES: usize = 1024 * 1024;
+
 fn read_slot(p: &Path) -> Option<Envelope> {
-    let e: Envelope = serde_json::from_slice(&std::fs::read(p).ok()?).ok()?;
+    let bytes = caro_storage::read_bounded_file(p, MAX_SESSION_BYTES).ok()?;
+    let e: Envelope = serde_json::from_slice(&bytes).ok()?;
     if e.version != 1 || e.session.as_ref().is_some_and(|s| s.validate().is_none()) {
         return None;
     }
@@ -170,6 +173,12 @@ fn write_at(d: &Path, s: Option<Session>) -> io::Result<()> {
         session: s,
     })
     .map_err(io::Error::other)?;
+    if bytes.len() > MAX_SESSION_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Oversized session checkpoint",
+        ));
+    }
     let result = (|| {
         let mut f = std::fs::OpenOptions::new()
             .create_new(true)
@@ -221,6 +230,20 @@ mod tests {
         s.moves[2] = 225;
         assert!(s.validate().is_none());
     }
+    #[test]
+    fn oversized_newer_slot_falls_back_without_modifying_it() {
+        let d = std::env::temp_dir().join(crate::selfplay::id());
+        let s = sample();
+        write_at(&d, Some(s.clone())).unwrap();
+        write_at(&d, None).unwrap();
+        let bad = d.join("slot0.json");
+        let bytes = vec![b' '; MAX_SESSION_BYTES + 1];
+        std::fs::write(&bad, &bytes).unwrap();
+        assert_eq!(latest(&d).unwrap().session, Some(s));
+        assert_eq!(std::fs::read(bad).unwrap(), bytes);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn round_trip_and_corruption() {
         let d = std::env::temp_dir().join(crate::selfplay::id());

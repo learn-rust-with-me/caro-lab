@@ -1,5 +1,7 @@
 //! Daily JSONL history validation. Invalid records stay on disk for recovery.
 pub mod backup;
+mod bounded_io;
+pub use bounded_io::{read_bounded_file, MAX_JSONL_BYTES};
 #[cfg(test)]
 mod crash_tests;
 mod data_transfer;
@@ -15,7 +17,7 @@ mod test_process;
 use caro_core::{self as engine, N};
 use serde_json::Value;
 use std::{
-    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
@@ -97,9 +99,11 @@ pub fn visit_valid_indexed(
     }
     files.sort();
     for p in files {
-        let file = data_transfer::regular(&p)?;
-        for (i, line) in BufReader::new(file).split(b'\n').enumerate() {
-            let line = line?;
+        let mut reader = BufReader::new(data_transfer::regular(&p)?);
+        let mut line = Vec::new();
+        let mut number = 0usize;
+        while bounded_io::line(&mut reader, &mut line)? {
+            number += 1;
             if line.iter().all(|b| b.is_ascii_whitespace()) {
                 continue;
             }
@@ -107,7 +111,7 @@ pub fn visit_valid_indexed(
                 Ok(v) if valid_record(&v) => {
                     if let Some(id) = v["match_id"].as_str().filter(|s| !s.is_empty()) {
                         if !unique(id)? {
-                            eprintln!("Duplicate match ID: {}:{}", p.display(), i + 1);
+                            eprintln!("Duplicate match ID: {}:{}", p.display(), number);
                             continue;
                         }
                     }
@@ -116,7 +120,7 @@ pub fn visit_valid_indexed(
                 _ => eprintln!(
                     "Invalid history record preserved: {}:{}",
                     p.display(),
-                    i + 1
+                    number
                 ),
             }
         }
@@ -163,6 +167,15 @@ pub fn append(path: &Path, v: &Value) -> io::Result<()> {
 }
 /// Also used for self-play move and incomplete-match logs.
 pub fn append_jsonl(path: &Path, v: &Value) -> io::Result<()> {
+    // Serialize and reject before creating directories or touching the log.
+    let mut bytes = serde_json::to_vec(v).map_err(io::Error::other)?;
+    if bytes.len() >= MAX_JSONL_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Oversized JSONL record",
+        ));
+    }
+    bytes.push(b'\n');
     path_guard::prepare_file(path)?;
     let mut f = std::fs::OpenOptions::new()
         .create(true)
@@ -170,17 +183,14 @@ pub fn append_jsonl(path: &Path, v: &Value) -> io::Result<()> {
         .append(true)
         .open(path)?;
     let len = f.metadata()?.len();
-    let mut bytes = Vec::new();
     if len > 0 {
         f.seek(SeekFrom::End(-1))?;
         let mut last = [0];
         f.read_exact(&mut last)?;
         if last[0] != b'\n' {
-            bytes.push(b'\n');
+            bytes.insert(0, b'\n');
         }
     }
-    serde_json::to_writer(&mut bytes, v).map_err(io::Error::other)?;
-    bytes.push(b'\n');
     f.write_all(&bytes)?;
     f.sync_data()
 }
@@ -201,6 +211,44 @@ mod tests {
         v["moves"].as_array_mut().unwrap().push(json!(37));
         assert!(!valid_record(&v));
     }
+    #[test]
+    fn oversized_append_leaves_existing_file_untouched() {
+        let dir = std::env::temp_dir().join(test_id());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("history.jsonl");
+        std::fs::write(&path, b"old tail").unwrap();
+        let value = json!({"padding":"x".repeat(MAX_JSONL_BYTES)});
+        assert_eq!(
+            append_jsonl(&path, &value).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"old tail");
+        let absent = dir.join("new/history.jsonl");
+        assert!(append_jsonl(&absent, &value).is_err());
+        assert!(!dir.join("new").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn oversized_history_line_aborts_scan_without_changing_source() {
+        let dir = std::env::temp_dir().join(test_id());
+        let path = dir.join("history.jsonl");
+        append(&path, &valid()).unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes.extend(std::iter::repeat_n(b'x', MAX_JSONL_BYTES + 1));
+        bytes.push(b'\n');
+        std::fs::write(&path, &bytes).unwrap();
+        let mut seen = 0;
+        let result = visit_valid(&dir, |_| {
+            seen += 1;
+            Ok(())
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(seen, 1);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn preserves_corrupt_tail_and_deduplicates() {
         let d = std::env::temp_dir().join(test_id());

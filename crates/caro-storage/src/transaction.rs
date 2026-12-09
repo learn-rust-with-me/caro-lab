@@ -1,16 +1,16 @@
 //! Durable completed-match commit store and replayable JSONL projection.
 //! Caller must hold the exclusive project lock. SQLite is authoritative for
 //! new completed matches; daily JSONL remains the compatibility read model.
-use super::{append, append_jsonl, data_transfer, path_guard, valid_record};
+use super::{append, append_jsonl, bounded_io, data_transfer, path_guard, valid_record};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::{
     fs,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufReader},
     path::{Path, PathBuf},
 };
 
-const MAX_RECORD: u64 = 1024 * 1024;
+const MAX_RECORD: usize = bounded_io::MAX_JSONL_BYTES;
 
 fn invalid(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg)
@@ -43,7 +43,7 @@ fn id(v: &Value) -> io::Result<&str> {
 }
 fn encode(v: &Value) -> io::Result<String> {
     let s = serde_json::to_string(v).map_err(io::Error::other)?;
-    if s.len() as u64 >= MAX_RECORD {
+    if s.len() >= MAX_RECORD {
         return Err(invalid("Oversized match record"));
     }
     Ok(s)
@@ -71,17 +71,7 @@ fn scan(path: &Path, mut visit: impl FnMut(Value) -> io::Result<()>) -> io::Resu
     };
     let mut reader = BufReader::new(file);
     let mut line = Vec::new();
-    loop {
-        line.clear();
-        let n = (&mut reader)
-            .take(MAX_RECORD + 1)
-            .read_until(b'\n', &mut line)?;
-        if n == 0 {
-            break;
-        }
-        if n as u64 > MAX_RECORD {
-            return Err(invalid("Oversized JSONL line; source retained"));
-        }
+    while bounded_io::line(&mut reader, &mut line)? {
         if let Ok(v) = serde_json::from_slice::<Value>(&line) {
             visit(v)?;
         }
@@ -284,15 +274,8 @@ pub fn recover_history(root: &Path) -> io::Result<()> {
     store.recover()?;
     // Upgrade the previous pending file only after the projection is durable.
     let pending = root.join("history-pending.json");
-    let bytes = match fs::File::open(&pending) {
-        Ok(f) => {
-            let mut bytes = Vec::new();
-            f.take(MAX_RECORD + 1).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > MAX_RECORD {
-                return Err(invalid("Oversized legacy pending file"));
-            }
-            bytes
-        }
+    let bytes = match bounded_io::read_bounded_file(&pending, MAX_RECORD) {
+        Ok(bytes) => bytes,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
     };

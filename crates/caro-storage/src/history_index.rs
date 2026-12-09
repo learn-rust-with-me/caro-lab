@@ -1,5 +1,5 @@
 //! Rebuildable history catalog; callers hold the project lock during rebuild.
-use super::{data_transfer, path_guard};
+use super::{bounded_io, data_transfer, path_guard};
 use rusqlite::{params, Connection};
 use serde_json::Value;
 use std::{io, path::Path};
@@ -52,7 +52,7 @@ impl HistoryIndex {
         mut check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<Self> {
         use std::fs;
-        use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+        use std::io::{BufReader, Read, Seek, SeekFrom};
         check()?;
         path_guard::directory(history)?;
         path_guard::prepare_sqlite(path)?;
@@ -101,7 +101,7 @@ impl HistoryIndex {
         };
         let initialized: bool = db
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM refresh_state WHERE version=1)",
+                "SELECT EXISTS(SELECT 1 FROM refresh_state WHERE version=2)",
                 [],
                 |r| r.get(0),
             )
@@ -130,12 +130,13 @@ impl HistoryIndex {
             if offset < *len {
                 let mut f = data_transfer::regular(p)?;
                 f.seek(SeekFrom::Start(offset as u64))?;
-                for line in BufReader::new(f.take((*len - offset) as u64)).split(b'\n') {
+                let mut reader = BufReader::new(f.take((*len - offset) as u64));
+                let mut line = Vec::new();
+                while bounded_io::line(&mut reader, &mut line)? {
                     if visited.is_multiple_of(256) {
                         check()?;
                     }
                     visited += 1;
-                    let line = line?;
                     if line.iter().all(|b| b.is_ascii_whitespace()) {
                         continue;
                     }
@@ -163,7 +164,8 @@ impl HistoryIndex {
         }
         check()?;
         tx.execute("DELETE FROM refresh_state", []).map_err(err)?;
-        tx.execute("INSERT INTO refresh_state VALUES (1)", [])
+        // v2 forces one full revalidation of catalogs built before the line cap.
+        tx.execute("INSERT INTO refresh_state VALUES (2)", [])
             .map_err(err)?;
         tx.commit().map_err(err)?;
         Ok(Self { db })
@@ -376,6 +378,36 @@ mod tests {
         drop(idx);
         std::fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn oversized_line_rolls_back_incremental_refresh_and_rebuild() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(crate::test_id());
+        let history = dir.join("history");
+        let path = dir.join("catalog.sqlite");
+        let daily = history.join("2026-12-08.jsonl");
+        let record = |id: &str| serde_json::json!({"schema_version":1,"rule":"Free","winner":1,"reason":"board","moves":[0,30,1,32,2,34,3,36,4],"match_id":id});
+        crate::append(&daily, &record("a")).unwrap();
+        drop(HistoryIndex::refresh_checked(&path, &history, || Ok(())).unwrap());
+        crate::append(&daily, &record("b")).unwrap();
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&daily)
+            .unwrap();
+        file.write_all(&vec![b'x'; crate::MAX_JSONL_BYTES + 1])
+            .unwrap();
+        file.write_all(b"\n").unwrap();
+        drop(file);
+        let before = std::fs::read(&daily).unwrap();
+        assert!(HistoryIndex::refresh_checked(&path, &history, || Ok(())).is_err());
+        assert!(HistoryIndex::rebuild(&path, &history).is_err());
+        let old = HistoryIndex::open(&path).unwrap();
+        assert_eq!(old.count().unwrap(), 1);
+        assert_eq!(old.page(None, 2).unwrap()[0].1["match_id"], "a");
+        drop(old);
+        assert_eq!(std::fs::read(&daily).unwrap(), before);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn aborted_rebuild_preserves_catalog() {
         let dir = std::env::temp_dir().join(crate::test_id());

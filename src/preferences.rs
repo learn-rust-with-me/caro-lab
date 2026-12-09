@@ -37,12 +37,17 @@ struct Envelope {
     generation: u64,
     preferences: Preferences,
 }
+const MAX_PREFERENCES_BYTES: usize = 64 * 1024;
+
 fn latest(d: &std::path::Path) -> Option<Envelope> {
     (0..2)
         .filter_map(|i| {
-            let e: Envelope =
-                serde_json::from_slice(&std::fs::read(d.join(format!("slot{i}.json"))).ok()?)
-                    .ok()?;
+            let bytes = caro_storage::read_bounded_file(
+                &d.join(format!("slot{i}.json")),
+                MAX_PREFERENCES_BYTES,
+            )
+            .ok()?;
+            let e: Envelope = serde_json::from_slice(&bytes).ok()?;
             (e.version == 1
                 && [16, 32, 64].contains(&e.preferences.chart_window)
                 && (1..=8).contains(&e.preferences.workers)
@@ -92,6 +97,27 @@ pub fn save(p: &Preferences) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn oversized_newer_preferences_fall_back_without_modification() {
+        let d = std::env::temp_dir().join(crate::selfplay::id());
+        let a = Preferences::default();
+        write_at(&d, &a).unwrap();
+        write_at(
+            &d,
+            &Preferences {
+                light: !a.light,
+                ..a.clone()
+            },
+        )
+        .unwrap();
+        let bad = d.join("slot0.json");
+        let bytes = vec![b' '; MAX_PREFERENCES_BYTES + 1];
+        std::fs::write(&bad, &bytes).unwrap();
+        assert_eq!(latest(&d).unwrap().preferences, a);
+        assert_eq!(std::fs::read(bad).unwrap(), bytes);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn recover_previous_preferences() {
         let d = std::env::temp_dir().join(crate::selfplay::id());
