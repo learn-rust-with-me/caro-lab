@@ -105,3 +105,13 @@ loss, replay the prefix, compare the chosen move against acceptable_moves,
 and review before adding a Rust regression. No-one-ply-defense and
 loss-context-only records are not proof of prior engine errors. All results
 remain pending until a real transcript passes. This is not GUI move grading.
+
+## Archived Free-rule VCF root audit
+
+Run `python scripts/audit_expert_vcf.py self-test` and
+`python scripts/audit_expert_vcf.py analyze --plies 9 --start 6 --end 48 --out reports/archived-free-vcf.json`
+with a fresh output path. The archived fixture is replayed before analysis;
+positive certificates are checked by a separate geometric oracle. Root
+coverage is exhaustive only for Free and the specified VCF horizon. An
+unrefuted move is not proven safe. A node-limit failure invalidates the
+whole audit. See the recorded measurements in V14-38-RULES-RESOURCE.md.

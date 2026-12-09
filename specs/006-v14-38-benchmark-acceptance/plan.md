@@ -72,3 +72,11 @@ production threat and reply sets; test legal fallback and a bounded proof
 with rollback. Test all eight symmetries and color reversal under Free.
 Run strict workspace all-target tests in existing CI. Do not change engine
 policy before validating the regression and investigating root alternatives.
+
+## Root audit implementation
+
+Use five-window bitboard enumeration and independent directional certificate
+validation. Replay historical fixture, test horizon/counterwins/node caps
+and exact root counts, then run bounded full audit and retain JSON evidence
+in existing hosted matchup artifact. Investigate proactive VCT and quiet
+alternatives before any Expert policy change.

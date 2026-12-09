@@ -434,3 +434,48 @@ Add a bounded positive VCF proof and board/score rollback regression.
 Rust tests are newly authored and not yet executed on their own SHA.
 No new engine policy, search budget, dependencies, automatic UI ratings,
 persistent game data, CPU quota, version bump, new PR or release.
+
+### Archived Free loss — exhaustive bounded root audit
+
+Run 48246875457 completed all hosted and independent pre-RC package gates.
+The archived Rust witness run 48249635411 failed formatting; commit
+672cbe1 applies the exact rustfmt correction. Its strict-source/security
+checks passed in run 48249946917; platform tests were pending at review.
+Do not claim the new Rust regression passed before platform results.
+
+Add a standalone Free-only VCF auditor (Python standard library) with
+five-window bitboard search and a separate directional certificate checker.
+Enumerate every empty root cell; each positive proof checks terminal wins,
+defender counterwins, unique forced replies, double winning squares, and
+remaining ply horizon. A 100000-cache-miss node cap fails the whole audit
+on exhaustion rather than calling unchecked moves unrefuted. Use bounded
+caches; no live data, engine policy, UI ratings or dependency changes.
+
+Local execution: five self-tests passed. The historical fixture hash is
+`1024babda40c7d103c09f1975950e0bb1b222c656b91d51dd0432760400aa3e1`.
+Audit at 9 opponent plies over Expert turns 6 through 48 processed 22
+positions, 4378 legal moves, 3477 independently verified positive
+certificates and 34091 search cache misses (no node-cap exhaustion).
+The full JSON report SHA-256 locally was
+`baae075be098ea6f3003ba2e5f6e184210d0a8176441339bb743f43fc68fc264`.
+
+| Expert ply | Chosen | Legal | Refuted at 9 plies | Unrefuted cells |
+|---:|---:|---:|---:|---|
+| 38 | 39 | 188 | 187 | 39 |
+| 40 | 49 | 186 | 180 | 49,94,168,182,188,204 |
+| 42 | 19 | 184 | 179 | 19,168,182,188,204 |
+| 44 | 168 | 182 | 178 | 168,182,188,204 |
+| 46 | 188 | 180 | 178 | 188,204 |
+| 48 | 99 | 178 | 178 | none |
+
+At ply 48 all 178 legal root moves are positively refuted even at five
+opponent plies. Earlier historical choices from ply 6 through 46 remain
+unrefuted at nine plies. This establishes that changing move 99 cannot
+save that position, not that an earlier choice was safe or a specific
+earlier move was the first avoidable mistake. The threat may lie beyond
+VCF: evaluate proactive VCT/quiet alternatives and broader search before
+tuning. No improvement or winning guarantee claimed.
+
+The existing matchup job now runs the five auditor tests and saves the
+full archived certificate report alongside current-match evidence. New
+exact-head CI remains required. No release/merge/version change.

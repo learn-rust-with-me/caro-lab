@@ -108,3 +108,12 @@ under a one-node budget, exercise eight symmetries and both colors, and
 verify positive bounded proof search and score/board rollback. A positive
 refutation is not evidence that a safe root alternative exists. Do not
 adjust engine behavior or claim additional games from transformed fixtures.
+
+## Archived root alternative audit
+
+Enumerate all legal Free-rule root moves in the archived loss, checking
+bounded VCF positive proofs at odd horizons up to nine opponent plies.
+Independently verify every certificate, including counterwins, forced
+single replies and double winning squares. Bound memoization and search
+nodes; fail on exhaustion. Archive full evidence and keep unrefuted
+positions distinct from certified safety. No engine or live-data changes.

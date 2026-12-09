@@ -78,3 +78,18 @@ complete only. See [evidence](../../docs/V14-38-RULES-RESOURCE.md#real-game-tact
 T015/T016 remain open on the current candidate; previously verified
 portable artifacts are exact to their respective older SHAs. No GUI/8 GiB
 acceptance, versioned RC or release authorization.
+
+### Archived root audit addendum
+
+- [x] T030 Implement independent bounded Free-rule root VCF auditor.
+- [x] T031 Run five self-tests and local nine-ply audit (22 positions,
+  4378 legal roots, 3477 positive certificates; all checked).
+- [x] T032 Wire existing matchup CI and archive certificate report.
+- [ ] T033 Verify auditor job and report on new exact-head CI.
+- [ ] T034 Investigate earlier quiet/VCT alternatives; no safe move or
+  first avoidable loss is established by negative VCF results.
+
+T029 has partial bounded VCF evidence (all ply-48 roots refuted at five
+plies), but broader causal analysis remains open. T028 Rust regression
+CI remains pending after exact formatting repair. No package/GUI target
+acceptance, version change or release waiver inferred.
