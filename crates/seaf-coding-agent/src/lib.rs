@@ -11,6 +11,8 @@ pub mod quality;
 pub mod release;
 #[cfg(target_os="linux")]
 pub mod rollback;
+#[cfg(target_os="linux")]
+pub mod scheduler;
 #[cfg(target_os = "linux")]
 pub mod pull_manager;
 #[cfg(target_os = "linux")]
