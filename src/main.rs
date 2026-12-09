@@ -115,6 +115,7 @@ struct Game {
     rule: Rule,
     no_center: bool,
     busy: bool,
+    bot_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     done: bool,
     winner: u8,
     line: Vec<usize>,
@@ -201,6 +202,7 @@ impl Default for Game {
             rule: Rule::Free,
             no_center: false,
             busy: false,
+            bot_cancel: Default::default(),
             done: false,
             winner: 0,
             line: vec![],
@@ -414,6 +416,12 @@ impl Game {
             self.phase = 4;
         }
     }
+    fn advance_epoch(&mut self) {
+        self.bot_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.epoch += 1;
+    }
+
     fn tick(&mut self) {
         let now = std::time::Instant::now();
         let elapsed = now.duration_since(self.last_tick).as_millis() as u64;
@@ -424,7 +432,7 @@ impl Game {
         let i = (self.actor() - 1) as usize;
         self.remaining[i] = self.remaining[i].saturating_sub(elapsed);
         if self.remaining[i] == 0 {
-            self.epoch += 1;
+            self.advance_epoch();
             self.busy = false;
             self.done = true;
             self.winner = if i == 0 {
@@ -484,6 +492,16 @@ impl Game {
         let plan = self.plan.clone();
         let ply = self.history.len();
         let delay = self.watch_delay;
+        let expert = !watch && l == 3 && (!self.swap || self.phase == 4);
+        let budget_ms = if self.limit == 0 {
+            6_000
+        } else {
+            self.remaining[(self.actor() - 1) as usize]
+                .saturating_sub(250)
+                .clamp(1, 6_000)
+        };
+        self.bot_cancel = Default::default();
+        let bot_cancel = self.bot_cancel.clone();
         Task::perform(
             async move {
                 if watch {
@@ -492,6 +510,23 @@ impl Game {
                 tokio::task::spawn_blocking(move || {
                     if let Some(plan) = plan {
                         plan.choose(b, s, r, nc, ply)
+                    } else if expert {
+                        let control = engine::SearchControl {
+                            cancel: &bot_cancel,
+                            deadline: Some(
+                                std::time::Instant::now()
+                                    + std::time::Duration::from_millis(budget_ms),
+                            ),
+                        };
+                        engine::expert::search_expert(
+                            b,
+                            s,
+                            r,
+                            nc,
+                            engine::expert::ExpertLimits::default(),
+                            Some(&control),
+                        )
+                        .best_move
                     } else {
                         engine::choose(b, s, l, r, nc)
                     }
@@ -518,7 +553,7 @@ impl Game {
             None
         };
         self.match_id = selfplay::id();
-        self.epoch += 1;
+        self.advance_epoch();
         self.b = [0; N * N];
         self.history.clear();
         self.busy = false;
@@ -616,7 +651,7 @@ impl Game {
         self.swap = false;
         self.level = 3;
         self.limit = 0;
-        self.epoch += 1;
+        self.advance_epoch();
         self.busy = false;
         self.done = true;
         self.batch_running = true;
@@ -856,7 +891,7 @@ impl Game {
                 self.limit = 0;
                 self.watch_auto = false;
                 self.paused = false;
-                self.epoch += 1;
+                self.advance_epoch();
                 self.busy = false;
                 self.done = true;
                 self.replay = None;
@@ -1012,13 +1047,13 @@ impl Game {
                     && !self.choosing()
                     && engine::legal_for(&self.b, p, self.turn(), self.rule, self.no_center) =>
             {
-                self.epoch += 1;
+                self.advance_epoch();
                 self.place(p);
                 return self.bot();
             }
             Msg::Bot(e, p) if e == self.epoch && self.busy => {
                 self.busy = false;
-                self.epoch += 1;
+                self.advance_epoch();
                 if self.done || self.paused {
                     return Task::none();
                 }
@@ -1042,7 +1077,7 @@ impl Game {
                     && !self.done
                     && self.replay.is_none() =>
             {
-                self.epoch += 1;
+                self.advance_epoch();
                 self.busy = false;
                 let count = if self.pvp || self.turn() != self.human() {
                     1
@@ -1247,7 +1282,11 @@ impl Game {
                 format!("{} thắng!", mark(self.winner))
             }
         } else if self.busy {
-            "Bot đang tính...".into()
+            if !self.self_play && self.level == 3 {
+                "Bot đang tìm kiếm sâu...".into()
+            } else {
+                "Bot đang tính...".into()
+            }
         } else {
             format!("Lượt {}", mark(self.turn()))
         };

@@ -1,6 +1,7 @@
 use caro_core::{at, DIR};
 pub use caro_core::{legal, legal_for, win, winning_line, Board, Rule, N};
 pub mod diversity;
+pub mod expert;
 fn score(b: &Board, p: usize, s: u8, r: Rule) -> i64 {
     let (x, y) = ((p % N) as i32, (p / N) as i32);
     DIR.iter()
@@ -40,11 +41,17 @@ use crate::diversity::{mix, Profile, PROFILES};
 #[derive(Clone)]
 struct Scores {
     values: [[i64; N * N]; 2],
+    enhanced: bool,
 }
 impl Scores {
     fn new(b: &Board, r: Rule) -> Self {
+        Self::with_patterns(b, r, false)
+    }
+
+    fn with_patterns(b: &Board, r: Rule, enhanced: bool) -> Self {
         let mut result = Self {
             values: [[0; N * N]; 2],
+            enhanced,
         };
         for p in 0..N * N {
             result.refresh(b, p, r);
@@ -53,7 +60,13 @@ impl Scores {
     }
     fn refresh(&mut self, b: &Board, p: usize, r: Rule) {
         for side in 1..=2u8 {
-            self.values[(side - 1) as usize][p] = if b[p] == 0 { score(b, p, side, r) } else { 0 };
+            self.values[(side - 1) as usize][p] = if b[p] != 0 {
+                0
+            } else if self.enhanced {
+                expert::pattern_score(b, p, side, r)
+            } else {
+                score(b, p, side, r)
+            };
         }
     }
     fn changed(&mut self, b: &Board, p: usize, r: Rule) {

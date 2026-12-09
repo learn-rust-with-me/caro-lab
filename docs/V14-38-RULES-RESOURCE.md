@@ -100,3 +100,32 @@ The Phase 2 test fixtures first failed strict CI at rustfmt only
 An independent style-only commit applies the exact reported correction;
 this UI change is a separate commit. Revalidate the combined head with both
 strict platform jobs. Interactive desktop UI verification remains pending.
+
+## Interactive Expert upgrade — owner feedback
+
+The previous level 3 search used up to five plies (root plus four),
+12 root candidates, six inner candidates, and a 30,000-node limit.
+The new interactive PvE level 3 path targets up to nine completed plies,
+20 quiet root candidates, 12 quiet inner candidates, a 100,000-node cap,
+and a cooperative six-second per-move deadline (shortened when the
+player's clock is nearly exhausted). A 32,768-entry collision-verified
+transposition table remains bounded. Alpha-beta uses previous-iteration
+best-first ordering and a shared root alpha. Gap-aware five-cell windows
+supplement contiguous scoring; immediate wins and all verified replies
+to immediate threats bypass ordinary width limits. Up to six additional
+selective tactical plies extend forcing continuations. Deadline/node
+exhaustion preserves the last completed result or legal defensive fallback.
+Reset/undo/epoch changes cancel stale interactive expert searches.
+
+The existing batch and watched self-play engine and its checkpoint version
+remain unchanged; normal Swap2 placement search is upgraded after color
+assignment. No automatic move ratings are restored. The new expert path
+does not constitute an exhaustive VCF/VCT proof or an unbeatable solver.
+Selective search and cooperative deadlines can still miss wins; actual
+completed depth, time and playing strength are machine/position dependent.
+
+Five Rust regression tests cover gap-aware cache updates, open-four fork,
+Blocked-rule compound defense, Renju overline legality and cancellation/node
+limits. Run `cargo test --locked -p caro-engine expert::tests` and compare
+the legacy engine with `cargo run --locked -p caro-engine --example expert_benchmark --release`.
+CI and real-device gameplay acceptance remain pending; no win-rate claim.
