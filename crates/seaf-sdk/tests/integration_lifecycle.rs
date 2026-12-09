@@ -113,9 +113,8 @@ fn two_domains_share_budget_but_never_share_source_or_approval(){
     Ledger::create(&budget,Units{calls:14,tokens:400_000,micro_usd:0}).unwrap();
     let mut h=Hub::init(&root.join("hub"),&serde_json::to_vec(&registry()).unwrap()).unwrap();
     let runtime=rt();
-    for index in 0..APPS.len(){
+    for (index, &(_, _, source_path)) in APPS.iter().enumerate(){
         let (session,export,objective)=enroll(&mut h,root,index);
-        let source_path=APPS[index].2;
         let initial=sandbox::baseline_digest(&export).unwrap();
         let calls=Arc::new(AtomicUsize::new(0));let router=router(index,&objective,&calls,false);
         let mut s=Session::open(&session).unwrap();

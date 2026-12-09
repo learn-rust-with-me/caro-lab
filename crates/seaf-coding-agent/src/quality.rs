@@ -432,7 +432,7 @@ mod tests{
     fn paired_sign_test_and_free_overline(){
         assert!((sign_tail(5,0)-0.03125).abs()<1e-12);
         assert_eq!(sign_tail(0,0),1.0);assert!(sign_tail(16,16)>0.05);
-        let mut board=[0;CELLS];for p in 0..6{board[p]=1;}
+        let mut board=[0;CELLS];board[..6].fill(1);
         assert!(won(&board,3,1));
         assert!(replay(&Game{candidate_side:1,moves:vec![0,30,1,31]},[0,30,1,31],1).is_err());
     }

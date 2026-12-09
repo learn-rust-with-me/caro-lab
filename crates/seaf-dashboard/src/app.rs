@@ -139,7 +139,7 @@ impl App {
             Message::Filter(s)=>{if s.len()<=256 {self.filter=s;self.offset=0;}},
             Message::Previous=>self.offset=self.offset.saturating_sub(12),
             Message::Next=>self.offset=self.offset.saturating_add(12).min(1020),
-            Message::ToggleTheme=>self.light=!self.light,
+            Message::ToggleTheme => self.light = !self.light,
             Message::Clear=>{if !self.loading {self.catalog.clear();self.selected=None;self.reset_detail();
                 self.notice="All imported evidence cleared from this session. Files on disk are unchanged.".into();}},
         }

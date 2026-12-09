@@ -1,6 +1,6 @@
 //! Linux rootless Podman match adapter. Run in a dedicated disposable VM.
 //! Trust host, Podman, image and artifact provenance; no host execution.
-use super::{run,Player,Worker};
+use super::{run,Player,RunLimits,Worker};
 use crate::{quality::{self,Binding,Error,Result,check,sha256},sandbox::{self,podman,Config}};
 use ring::rand::{SecureRandom,SystemRandom};
 use serde_json::{json,Value};
@@ -154,7 +154,8 @@ pub fn execute(i:Inputs<'_>)->Result<Value>{
     map(podman::preflight(&root))?;
     let mut worker=PodmanWorker{image:i.image.into(),paths,root:root.clone(),memory:i.memory,seconds:i.seconds_per_move,index:0,prefix};
     let mut journal=new_file(&root.join("pairs.jsonl"))?;
-    let result=run(&mut worker,&suite,i.suite_sha,&binding,hashes,Instant::now()+Duration::from_secs(i.total_seconds),i.max_requests,
+    let limits = RunLimits { deadline: Instant::now() + Duration::from_secs(i.total_seconds), max_requests: i.max_requests };
+    let result=run(&mut worker,&suite,i.suite_sha,&binding,hashes,limits,
         |index,pair|{
             serde_json::to_writer(&mut journal,&json!({"index":index,"pair":pair}))?;
             journal.write_all(b"\n")?;journal.sync_all()?;Ok(())

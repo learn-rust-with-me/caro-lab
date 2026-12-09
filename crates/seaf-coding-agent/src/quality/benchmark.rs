@@ -2,18 +2,28 @@
 //! executes workers, in isolated containers. No signing or release authority.
 #[cfg(target_os="linux")]
 pub mod linux;
-use super::{check,parse_suite,replay,sha256,summarize_pairs,won,Binding,Error,Game,Pair,Result,CELLS};
-use serde::{Deserialize,Serialize};
-use serde_json::{json,Value};
+#[cfg(any(target_os = "linux", test))]
+use super::{check, replay, won, Game, Result, CELLS};
+#[cfg(target_os = "linux")]
+use super::{parse_suite, sha256, summarize_pairs, Binding, Pair};
+#[cfg(any(target_os = "linux", test))]
+use serde::Deserialize;
+#[cfg(target_os = "linux")]
+use serde::Serialize;
+#[cfg(any(target_os = "linux", test))]
+use serde_json::{json, Value};
+#[cfg(any(target_os = "linux", test))]
 use std::time::Instant;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Player{Baseline,Candidate}
 
+#[cfg(any(target_os = "linux", test))]
 #[derive(Debug,Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Response{schema:String,#[serde(rename="move")]position:u16}
 
+#[cfg(any(target_os = "linux", test))]
 fn decode_response(raw:&[u8])->Result<u16>{
     check(!raw.is_empty()&&raw.len()<=256,"worker_response_size")?;
     let r:Response=serde_json::from_slice(raw)?;
@@ -22,15 +32,18 @@ fn decode_response(raw:&[u8])->Result<u16>{
 }
 
 // Same deterministic seed at a given ply in both games of a pair.
+#[cfg(any(target_os = "linux", test))]
 fn seed(suite_sha:&str,pair:usize,ply:usize)->u64{
     let h=ring::digest::digest(&ring::digest::SHA256,format!("seaf-paired-seed/1:{suite_sha}:{pair}:{ply}").as_bytes());
     u64::from_be_bytes(h.as_ref()[..8].try_into().expect("eight bytes"))
 }
 
+#[cfg(any(target_os = "linux", test))]
 trait Worker{
     fn next(&mut self,player:Player,request:&[u8],deadline:Instant)->Result<Vec<u8>>;
 }
 
+#[cfg(any(target_os = "linux", test))]
 struct Referee<'a,W>{
     worker:&'a mut W,
     suite_sha:&'a str,
@@ -38,6 +51,7 @@ struct Referee<'a,W>{
     requests:u64,
     max_requests:u64,
 }
+#[cfg(any(target_os = "linux", test))]
 impl<W:Worker> Referee<'_,W>{
     fn game(&mut self,index:usize,opening:[u16;4],candidate_side:u8)->Result<Game>{
         let mut moves=opening.to_vec();
@@ -61,6 +75,7 @@ impl<W:Worker> Referee<'_,W>{
         Ok(g)
     }
 }
+#[cfg(target_os = "linux")]
 #[derive(Serialize)]
 struct MatchEvidence{
     schema:&'static str,binding:Binding,suite_sha256:String,
@@ -69,8 +84,16 @@ struct MatchEvidence{
     performance_measured:bool,regressions_executed:bool,signature_verified:bool,release_eligible:bool,
 }
 
+#[cfg(target_os = "linux")]
+struct RunLimits {
+    deadline: Instant,
+    max_requests: u64,
+}
+
+#[cfg(target_os = "linux")]
 fn run<W:Worker>(worker:&mut W,suite_raw:&[u8],suite_sha:&str,binding:&Binding,binary_hashes:[String;2],
-    deadline:Instant,max_requests:u64,mut journal:impl FnMut(usize,&Pair)->Result<()>)->Result<Value>{
+    limits:RunLimits,mut journal:impl FnMut(usize,&Pair)->Result<()>)->Result<Value>{
+    let RunLimits { deadline, max_requests } = limits;
     binding.validate()?;
     let suite=parse_suite(suite_raw,suite_sha)?;
     check(binary_hashes.iter().all(|h|super::hex(h,64))&&binary_hashes[0]!=binary_hashes[1],"worker_binary_hashes")?;
@@ -101,6 +124,7 @@ fn run<W:Worker>(worker:&mut W,suite_raw:&[u8],suite_sha:&str,binding:&Binding,b
 #[cfg(test)]
 mod tests{
     use super::*;
+    use super::super::Error;
     use std::time::Duration;
     struct FirstFree{seeds:Vec<(usize,u64)>}
     impl Worker for FirstFree{

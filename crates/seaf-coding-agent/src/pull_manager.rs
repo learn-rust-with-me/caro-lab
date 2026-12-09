@@ -93,7 +93,7 @@ fn envelope(ticket:&Value)->Result<Value>{
 pub async fn ticket(api:&GitHub,i:&Inputs<'_>)->Result<Value>{
     let (b,_,head,t)=reviewed(i)?;
     api.verify(&b,&head,i.base).await?;
-    Ok(envelope(&t)?)
+    envelope(&t)
 }
 fn write_new(path:&Path,v:&Value)->Result<()>{
     use std::os::unix::fs::OpenOptionsExt;

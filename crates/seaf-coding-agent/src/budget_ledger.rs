@@ -174,7 +174,7 @@ impl Reservation{
 mod tests{
     use super::*;
     use crate::tests::TempDir;
-    use seaf_ai_provider::{AiProvider,Error as ProviderError,Kind,Price,ProviderFuture,RawResponse,Request,Route,Router,Task,MockProvider};
+    use seaf_ai_provider::{AiProvider,Error as ProviderError,Kind,Price,ProviderFuture,Request,Route,Router,Task,MockProvider};
     fn limit()->Units{Units{calls:8,tokens:30_000,micro_usd:10_000}}
     fn budget()->Budget{Budget::new(4,10_000,5_000)}
     fn request()->Request{Request{task:Task::Analyze,context:"synthetic test".into(),allow_external:false,
