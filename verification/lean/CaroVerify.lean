@@ -7,3 +7,4 @@ import CaroVerify.Opening
 import CaroVerify.Minimax
 import CaroVerify.AlphaBeta
 import CaroVerify.Threat
+import CaroVerify.Vct

@@ -36,3 +36,5 @@ See [Fail-hard alpha-beta pruning](PHASE-5.md). Phase 4 passed on e61fab4. Phase
 
 ## Phase 6A
 See [Threat certificates](PHASE-6.md). Generic AND/OR certificate soundness and archived Free VCF comparison are source candidates, not production-engine proof.
+
+Phase 6B.1 candidate: see [PHASE-6B.md](PHASE-6B.md) for shared-policy soundness, full-board Free VCT, coverage, limits and acceptance gates.

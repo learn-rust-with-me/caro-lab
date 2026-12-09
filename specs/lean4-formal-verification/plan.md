@@ -31,3 +31,10 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 3. Replay archive and generate full Free-rule VCF certificate using existing Rust rule functions; independently check all defenses in Lean.
 4. Retain original archive identity, negative variants, five Rust tests and twelve new generated guards. Require exact candidate kernel/axiom and workspace CI.
 5. Phase 6B: full board VCT, verified reply compression and additional rules; later production proof mapping and TT contracts.
+
+## Phase 6B.1 — shared-policy full-board Free VCT
+1. Preserve Phase 6A repaired integration baseline; develop candidate separately until exact CI passes.
+2. Add shared Policy checker and soundness theorem, independently deriving every defense from Game.
+3. Replay cross double-three and defender counterwin controls through caro-core and Lean board model; compare 216 first replies and 46224 second-level defense edges in Rust.
+4. Add 14 generated guards and five Rust tests; preserve existing gates and artifacts. Require both Phase 6A and Phase 6B exact CI before promotion.
+5. Next extend replay/game contract to Blocked and Exact, then review Renju legality separately; TT remains Phase 7.

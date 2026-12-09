@@ -62,3 +62,10 @@ T021–T023 accepted/implemented as specified; see Phase 5 exact-commit evidence
   and production solver mapping remain open.
 
 Phase 6A source only, no new proof acceptance. No master merge.
+
+## Phase 6B.1 — compressed Free VCT candidate
+- [x] T034 Author shared-policy verifier and generic soundness theorem.
+- [x] T035 Author legal replay double-three fixture, independent defense enumeration and counterwin controls.
+- [x] T036 Add Rust example tests, fourteen differential guards, imports and retained CI artifact.
+- [ ] T037 Verify Phase 6A repaired exact CI and Phase 6B exact kernel/axiom, all 20966 generated guards and Rust evidence.
+- [ ] T038 Review accepted compression and promote to integration/lean4; extend Blocked/Exact then Renju separately. No master merge.
