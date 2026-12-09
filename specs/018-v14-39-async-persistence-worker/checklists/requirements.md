@@ -42,3 +42,5 @@ Run 48271028985 at 699e296 failed strict_source and Ubuntu/Windows Verify due to
 | FR-007/009 | retry_is_bounded_and_reuses_identical_command; permanent_preferences_failure_does_not_starve_session; force_session_first_does_not_override_backoff; panic_preserves_unknown_flight_and_disallows_restart |
 
 Phase 3.5B is a scheduler foundation only: no actual GUI activation, pre-mutation input wiring, history barrier/batch exclusion, shutdown/lock lifetime or UAT. Preserve open FR-002/005/006/008/010 runtime acceptance.
+
+Phase 3.5B repair: run 48343722112 on 2c9544f had failed Windows job 148445155821 and Ubuntu job 148445155851 at required rustfmt (three hunks in snapshot_writer.rs, one extra blank line in persistence_controller.rs); neither verify reached tests. Exact format-only commit 4812946, then a separate source review repair: compute retry-slot kind before moving the Operation into that slot, avoiding a move-before-borrow in assignment evaluation. No change to retry policy, tests or quality gates. Strict-source/audit were still running at the observation; new exact-head CI is required. All T004–T006 remain pending.

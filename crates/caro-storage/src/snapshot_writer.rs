@@ -330,7 +330,8 @@ impl<S: SnapshotSession, P: Clone + Eq + Serialize + Send + Sync + 'static> Stat
     }
 
     fn restore(&mut self, operation: Operation<S, P>) {
-        *self.slot_mut(operation.command.stamp().kind) = Some(operation);
+        let kind = operation.command.stamp().kind;
+        *self.slot_mut(kind) = Some(operation);
     }
 
     fn submitted(&mut self, id: u64, mut operation: Operation<S, P>) {
