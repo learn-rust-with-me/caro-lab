@@ -1,7 +1,7 @@
 //! Explicit, bounded source observation. Never scans the repository or writes files.
 use crate::AgentError;
 use ring::digest::{digest, SHA256};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs::{self, File};
@@ -56,7 +56,8 @@ pub(crate) fn allowed_path(path: &str) -> bool {
             .iter().any(|&word| s.contains(word)))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Observation {
     pub path: String,
     pub sha256: String,
