@@ -9,8 +9,19 @@
 - [x] T007a Author executable Renju and Swap2 helper models, theorems, fixed and differential guards.
 - [x] T007b Obtain Phase 2 exact-commit Lean CI evidence (1980386; PR run 48224216615; 5068 guards, artifact 16247605690).
 - [x] T007c1 Author fuel-stability and typed opening protocol theorems.
-- [ ] T007c2 Validate new invariant proofs and opening model in CI.
+- [x] T007c2 Validate new invariant proofs and opening model in CI (merged master 62a48cb; run 48255398511).
 - [ ] T007c3 Integrate opening protocol with actual UI/checkpoint/replay semantics.
 - [x] T009a Author deterministic generated property/differential fixtures (4 seeds, 5632 guards).
-- [ ] T009b Confirm 10700 guards, Rust metamorphic assertions, proof audit and artifact on exact Phase 3 head.
+- [x] T009b Confirm 10700 guards, Rust metamorphic assertions, proof audit and artifact on merged Phase 3 source 62a48cb (run 48255398511).
 - [ ] T008 Extend to search proofs and Aeneas extraction.
+
+## Phase 4 — minimax reference model
+- [x] T010 Verify consolidated baseline on integration/lean4.
+- [x] T011 Author binary-tree minimax and strategy correctness theorems.
+- [x] T012 Author independent Rust reference and 2048 generated guards plus four tests.
+- [x] T013 Extend pinned formal CI, imports, negative control and artifacts.
+- [ ] T014 Verify exact-head Lean kernel, axiom allowlist and all 12748 generated guards; repair any proof or fixture failure.
+- [ ] T015 Verify exact-head Rust workspace/security gates and record Phase 4 acceptance.
+- [ ] T016 Extend AlphaBeta and later Aeneas with separately reviewed scope.
+
+T011–T013 are source-complete; new kernel/Rust execution is pending. T007c3 remains open; no production implementation proof or automatic merge.

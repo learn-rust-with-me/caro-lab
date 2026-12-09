@@ -10,3 +10,10 @@
 Non-goals: change engine/UI, prove every Rust execution correct, guarantee bot wins, or publish/merge without approval.
 
 Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening and four seeded differential runs; separately review Rust workspace CI. Keep Aeneas and search proofs for the next phase.
+
+## Phase 4 — finite-tree minimax
+1. Confirm Phase 1–3 merged baseline and its 10700 differential guards and axiom audit.
+2. Implement independent finite-tree strategy predicates and minimax evaluator in Lean; prove characterization, optimal choice, ties, leaf attainment and mirror value invariance.
+3. Implement an independent Rust reference example with fixed extremes, ties, asymmetric trees and deterministic seeds. Add four unit tests, four guards per tree, and negative minimax control.
+4. Import the model into CaroVerify, extend pinned CI and retain fixtures. Require exact candidate proof/differential and workspace evidence. Repair failures without weakening proof scope.
+5. Proceed to alpha-beta full-window correctness and narrow-window bound semantics after Phase 4 acceptance; no production engine claim or master merge.

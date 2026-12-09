@@ -26,3 +26,8 @@ FR-008: Model all four Swap2 helper functions, verify transition/actor/color inv
 FR-009: Verify the empty-cell measure and 225-fuel stability in the Lean Renju model, plus basic legality and side constraints.
 FR-010: Model the typed Swap2 opening event protocol and verify actor/ply/phase/color properties against helper semantics.
 FR-011: Run four reproducible generated seeds (64 boards each) with 5632 new Rust-Lean comparisons and Rust metamorphic checks. Retain seed/case identifiers and fixtures; no dependency or production changes.
+
+## Phase 4 extension
+FR-012: Define finite nonempty binary game trees with explicit max/min nodes and integer leaves. Prove lower/upper optimal-play strategy characterization and uniqueness, legal and optimal root choice, deterministic ties, attained leaf value, and recursive child-order invariance. No proof of the production Caro engine is implied.
+FR-013: Compare independent Rust reference minimax value, selected action/value and mirrored value against Lean for 128 trees on each of four fixed seeds. Retain 2048 new generated guards and require exact case counts, Rust example tests, kernel/axiom gates and a separate false minimax check.
+FR-014: Develop only on integration/lean4 from verified Phase 1–3 master baseline. No dependency, engine, UI, persistent-data or master change. No automatic merge. Document finite binary-tree scope and defer alpha-beta and Rust extraction.

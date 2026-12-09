@@ -27,3 +27,6 @@ See [Renju and Swap2](PHASE-2.md) for the new model scope and Bootstrap evidence
 
 ## Phase 3
 See [Invariants and generated property tests](PHASE-3.md). Phase 2 Lean evidence: PR run 48224216615 passed 5068 guards at commit 1980386.
+
+## Phase 4
+See [Finite-tree minimax correctness](PHASE-4.md). The formal strategy model and reference differential fixtures are pending exact-commit verification. The production engine is unchanged.

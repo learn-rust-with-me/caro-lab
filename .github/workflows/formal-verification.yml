@@ -92,6 +92,20 @@ jobs:
             test "$count" -eq 1408
             lake env lean "$file"
           done
+      - name: Generate and compare finite-tree minimax fixtures
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_minimax_fixtures
+          for seed in 17 101 991 65537; do
+            file="$RUNNER_TEMP/CaroMinimax-${seed}.lean"
+            cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_minimax_fixtures -- "$seed" > "$file"
+            count="$(grep -c '^#guard ' "$file")"
+            echo "Minimax seed $seed: $count generated differential cases"
+            test "$count" -eq 512
+            lake env lean "$file"
+          done
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -100,6 +114,16 @@ jobs:
           printf 'import CaroVerify\nopen CaroVerify\n#guard runWins .exact .x 4 false false\n' > "$RUNNER_TEMP/FalseGuard.lean"
           if lake env lean "$RUNNER_TEMP/FalseGuard.lean"; then
             echo "::error::False check unexpectedly succeeded"
+            exit 1
+          fi
+      - name: Negative minimax control
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify.Minimax\n#guard treeValue (.maximize (.leaf 2) (.leaf 5)) == 2\n' > "$RUNNER_TEMP/FalseMinimax.lean"
+          if lake env lean "$RUNNER_TEMP/FalseMinimax.lean"; then
+            echo "::error::False minimax check unexpectedly succeeded"
             exit 1
           fi
       - name: Upload generated differential evidence
@@ -111,5 +135,6 @@ jobs:
             ${{ runner.temp }}/CaroRustFixtures.lean
             ${{ runner.temp }}/CaroPhase2Fixtures.lean
             ${{ runner.temp }}/CaroProperty-*.lean
+            ${{ runner.temp }}/CaroMinimax-*.lean
           if-no-files-found: warn
           retention-days: 14
