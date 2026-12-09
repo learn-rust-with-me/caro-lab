@@ -1712,7 +1712,13 @@ impl Game {
                 }
                 3 if self.analysis.is_some() => {
                     let (i, a) = self.analysis.as_ref().unwrap();
-                    analysis::view(&self.records[*i], a, *i)
+                    column![
+                        row![
+                            control("Deep review", false).on_press_maybe((!self.history_loading && !self.review_pending).then_some(Msg::DeepInspect(*i))),
+                            control("Xem bàn cờ", false).on_press_maybe((self.done || self.limit == 0).then_some(Msg::Replay(*i)))
+                        ].spacing(8),
+                        analysis::view(&self.records[*i], a, *i)
+                    ].spacing(8).into()
                 }
                 3 => column![
                     metrics,

@@ -112,9 +112,12 @@ pub(super) fn view(game: &Game, size: Size, nav_width: f32) -> Element<'_, Msg> 
     let b = r.board();
     let last = n.checked_sub(1).and_then(|i| r.moves.get(i)).copied();
     let line = last.map(|p| winning_line(&b, p, b[p], r.rule)).unwrap_or_default();
+    let stacked = size.width < 900.0;
     let side_width = 210.0;
-    let cell = ((size.width - nav_width - side_width - 122.0) / N as f32)
-        .min((size.height - 330.0) / N as f32).clamp(12.0, 48.0);
+    let reserve = if stacked { 0.0 } else { side_width };
+    let cell = ((size.width - nav_width - reserve - 122.0) / N as f32)
+        .min((size.height - 350.0) / N as f32)
+        .clamp(12.0, 48.0);
     let board = board_view::replay_board(b, last, line, game.light, cell);
     let mut recent = column![text("Nước đi gần đây").size(17), muted("Quân · Tọa độ")].spacing(5);
     for i in n.saturating_sub(8)..n {
@@ -137,10 +140,17 @@ pub(super) fn view(game: &Game, size: Size, nav_width: f32) -> Element<'_, Msg> 
     if r.invalid {
         content = content.push(text("Bản ghi lỗi hoặc thiếu luật: chỉ hiển thị phần hợp lệ.").size(14));
     }
-    content = content.push(row![container(board), panel(info).width(side_width)].spacing(10)).push(controls);
+    // Keep playback controls immediately below the board, independent of the
+    // length of the recent-moves rail; stack the rail on narrower windows.
+    let mut playback = column![container(board), controls].spacing(8);
     if max > 0 {
-        content = content.push(slider(0..=max as u16, n as u16, |v| Msg::HistorySeek(usize::from(v))).width(Length::Fill));
+        playback = playback.push(slider(0..=max as u16, n as u16, |v| Msg::HistorySeek(usize::from(v))).width(Length::Fill));
     }
+    content = if stacked {
+        content.push(playback).push(panel(info).width(Length::Fill))
+    } else {
+        content.push(row![playback, panel(info).width(side_width)].spacing(10))
+    };
     panel(iced::widget::scrollable(content).height(Length::Fill)).width(Length::Fill).height(Length::Fill).into()
 }
 
@@ -178,6 +188,37 @@ mod tests {
         assert!(r.invalid && r.moves.is_empty());
         let r = Replay::new(0, &json!({"rule":"Free","no_center":true,"moves":[112]}));
         assert!(r.invalid && r.moves.is_empty());
+    }
+
+    #[test]
+    fn history_selection_and_seek_do_not_mutate_live_match() {
+        let mut game = Game::default();
+        game.b[110] = 1;
+        game.history.push(110);
+        game.epoch = 42;
+        game.history_dirty = false;
+        game.install_history_page(
+            vec![
+                (2, json!({"rule":"Free","moves":[112,113,97]})),
+                (1, json!({"rule":"Exact","moves":[98,99]})),
+            ],
+            0,
+        );
+        let _ = game.update_inner(Msg::Page(2));
+        let latest = game.history_replay.as_ref().unwrap();
+        assert_eq!((latest.index, latest.ply), (1, 3));
+        let _ = game.update_inner(Msg::HistorySeek(0));
+        let _ = game.update_inner(Msg::HistorySelect(0));
+        let older = game.history_replay.as_ref().unwrap();
+        assert_eq!((older.index, older.ply), (0, 2));
+        let _ = game.update_inner(Msg::HistorySeek(usize::MAX));
+        assert_eq!(game.history_replay.as_ref().unwrap().ply, 2);
+        assert_eq!(game.history, vec![110]);
+        assert_eq!(game.b[110], 1);
+        assert_eq!(game.epoch, 42);
+        assert!(game.replay.is_none());
+        game.install_history_page(vec![], 1);
+        assert!(game.history_replay.is_none());
     }
 
     #[test]

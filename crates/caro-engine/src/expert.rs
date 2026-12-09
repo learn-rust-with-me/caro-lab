@@ -336,6 +336,12 @@ impl Expert<'_> {
             return Some(0);
         }
         if depth == 0 {
+            // Horizon safety: if the side to move can win next, its opponent
+            // cannot use a static attack score to hide that threat. This is a
+            // bounded heuristic, not a searched additional ply or mate proof.
+            if !wins(b, cache, side, self.rule, false).is_empty() {
+                return Some(if side == self.root { 30_000_000 } else { -30_000_000 });
+            }
             return Some(evaluate(cache, self.root));
         }
         let maximizing = side == self.root;
@@ -445,7 +451,7 @@ pub fn choose(
     }
     let cache = Cache::new(&b, rule);
     if let Some(&p) = wins(&b, &cache, side, rule, nc).first() {
-        return Result { position: Some(p), completed_depth: 1, nodes: 0, forcing_depth: Some(1) };
+        return Result { position: Some(p), completed_depth: 0, nodes: 0, forcing_depth: Some(1) };
     }
     let enemy = wins(&b, &cache, 3 - side, rule, nc);
     let mut moves = if enemy.is_empty() {
@@ -605,6 +611,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn double_four_fork_has_two_independent_winning_cells() {
+        let mut b = [0; N * N];
+        for p in [110, 111, 113, 82, 97, 127] {
+            b[p] = 1;
+        }
+        assert!(pattern(&b, 112, 1, Rule::Free).fours >= 2);
+        assert!(legal_for(&b, 112, 1, Rule::Exact, false));
+        assert!(!legal_for(&b, 112, 1, Rule::Renju, false));
+        b[112] = 1;
+        let cache = Cache::new(&b, Rule::Exact);
+        let threats = wins(&b, &cache, 1, Rule::Exact, false);
+        assert!(threats.contains(&109) && threats.contains(&142));
+        assert!(defenses(&b, 2, Rule::Exact, false, &threats).is_empty());
+    }
+
+    #[test]
+    fn horizon_detects_legal_broken_four_win() {
+        let mut b = [0; N * N];
+        for p in [0, 1, 3, 4] {
+            b[p] = 2;
+        }
+        let cache = Cache::new(&b, Rule::Free);
+        let mut search = Expert {
+            root: 1,
+            rule: Rule::Free,
+            control: None,
+            max_nodes: 2,
+            nodes: 0,
+            proof_left: 0,
+            table: HashMap::new(),
+        };
+        assert_eq!(search.visit(&b, &cache, 2, 0, 1, (-INF, INF), zobrist(&b, 2)), Some(-30_000_000));
     }
 
     #[test]
