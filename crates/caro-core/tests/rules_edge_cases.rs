@@ -113,10 +113,7 @@ fn open_four_with_two_winning_ends_is_counted_once() {
 
 #[test]
 fn real_double_four_in_crossing_and_single_directions() {
-    let crossing = position(
-        &[(4, 7), (5, 7), (6, 7), (7, 4), (7, 5), (7, 6)],
-        &[],
-    );
+    let crossing = position(&[(4, 7), (5, 7), (6, 7), (7, 4), (7, 5), (7, 6)], &[]);
     let same_line = position(&[(4, 7), (6, 7), (8, 7), (10, 7)], &[]);
     for b in [crossing, same_line] {
         expect_black(&b, point(7, 7), MoveLegality::RenjuDoubleFour);
