@@ -7,6 +7,7 @@ mod board_view;
 mod deep_review;
 mod diversity;
 mod engine;
+mod history_replay;
 mod history_view;
 mod live_review;
 mod preferences;
@@ -35,6 +36,8 @@ enum Msg {
     ConfirmNew,
     CancelNew,
     HistoryPage(i32),
+    HistorySelect(usize),
+    HistorySeek(usize),
     DeepInspect(usize),
     DeepDone(u64, usize, deep_review::Review),
     ReviewSelect(usize),
@@ -93,6 +96,8 @@ struct Game {
     history_first: Option<i64>,
     history_last: Option<i64>,
     history_len: usize,
+    history_replay: Option<history_replay::Replay>,
+    expert_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     history_dirty: bool,
     history_loading: bool,
     history_revision: u64,
@@ -180,6 +185,8 @@ impl Default for Game {
             history_first: None,
             history_last: None,
             history_len: 0,
+            history_replay: None,
+            expert_cancel: Default::default(),
             history_dirty: true,
             history_loading: false,
             history_revision: 0,
@@ -325,6 +332,10 @@ impl Game {
         self.records = rows.into_iter().rev().map(|(_, v)| v).collect();
         self.records
             .extend(self.history_summary.chart.iter().map(|(v, _)| v.clone()));
+        self.history_replay = self
+            .history_len
+            .checked_sub(1)
+            .map(|i| history_replay::Replay::new(i, &self.records[i]));
     }
     fn invalidate_history(&mut self) {
         self.history_dirty = true;
@@ -432,6 +443,8 @@ impl Game {
         let i = (self.actor() - 1) as usize;
         self.remaining[i] = self.remaining[i].saturating_sub(elapsed);
         if self.remaining[i] == 0 {
+            self.expert_cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             self.epoch += 1;
             self.busy = false;
             self.done = true;
@@ -492,6 +505,18 @@ impl Game {
         let plan = self.plan.clone();
         let ply = self.history.len();
         let delay = self.watch_delay;
+        let expert = !watch && l == 3 && (!self.swap || self.phase == 4);
+        self.expert_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.expert_cancel = Default::default();
+        let cancel = self.expert_cancel.clone();
+        let budget = if self.limit == 0 {
+            8_000
+        } else {
+            self.remaining[(self.actor() - 1) as usize]
+                .saturating_sub(100)
+                .clamp(1, 8_000)
+        };
         Task::perform(
             async move {
                 if watch {
@@ -500,6 +525,21 @@ impl Game {
                 tokio::task::spawn_blocking(move || {
                     if let Some(plan) = plan {
                         plan.choose(b, s, r, nc, ply)
+                    } else if expert {
+                        let control = engine::SearchControl {
+                            cancel: &cancel,
+                            deadline: Some(
+                                std::time::Instant::now()
+                                    + std::time::Duration::from_millis(budget),
+                            ),
+                        };
+                        let limits = engine::expert::Limits::default();
+                        let result = if std::env::var("CARO_EXPERT_PNS").is_ok_and(|v| v == "1") {
+                            engine::expert::choose_with_pns(b, s, r, nc, limits, Some(&control))
+                        } else {
+                            engine::expert::choose(b, s, r, nc, limits, Some(&control))
+                        };
+                        result.position
                     } else {
                         engine::choose(b, s, l, r, nc)
                     }
@@ -512,6 +552,8 @@ impl Game {
         )
     }
     fn reset_board(&mut self) {
+        self.expert_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.confirm_new = false;
         self.paused = false;
         self.watch_stopped = false;
@@ -841,6 +883,13 @@ impl Game {
             Msg::ChartWindow(n) => self.chart_window = n,
             Msg::Page(p) => {
                 self.page = p;
+                if p == 2 {
+                    self.replay = None;
+                    self.history_replay = self
+                        .history_len
+                        .checked_sub(1)
+                        .map(|i| history_replay::Replay::new(i, &self.records[i]));
+                }
                 if (p == 2 || p == 3) && self.history_dirty {
                     return self.refresh_history();
                 }
@@ -922,6 +971,16 @@ impl Game {
                 self.deep = None;
                 self.replay = None;
                 self.notice = s;
+            }
+            Msg::HistorySelect(i)
+                if self.page == 2 && i < self.history_len && !self.history_loading =>
+            {
+                self.history_replay = Some(history_replay::Replay::new(i, &self.records[i]));
+            }
+            Msg::HistorySeek(ply) if self.page == 2 => {
+                if let Some(replay) = self.history_replay.as_mut() {
+                    replay.seek(ply);
+                }
             }
             Msg::HistoryPage(d) if !self.review_pending && !self.history_loading => {
                 if self.history_dirty {
@@ -1061,6 +1120,8 @@ impl Game {
                     && !self.done
                     && self.replay.is_none() =>
             {
+                self.expert_cancel
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
                 self.epoch += 1;
                 self.busy = false;
                 let count = if self.pvp || self.turn() != self.human() {
@@ -1282,39 +1343,6 @@ impl Game {
             ));
         }
 
-        let mut archive = column![].spacing(4);
-        let history_page = self.history_page;
-        if self.page == 2 {
-            for (i, v) in self.records[..self.history_len].iter().enumerate().rev() {
-                archive = archive.push(
-                    row![
-                        button(
-                            text(format!(
-                                "{} #{} {} {}",
-                                v["date"].as_str().unwrap_or("?"),
-                                self.history_summary.total.saturating_sub(
-                                    (history_page * 50 + self.history_len - 1 - i) as u64
-                                ),
-                                v["mode"].as_str().unwrap_or("?"),
-                                match v["winner"].as_u64() {
-                                    Some(1) => "X thắng",
-                                    Some(2) => "O thắng",
-                                    _ => "Hòa",
-                                }
-                            ))
-                            .size(12)
-                        )
-                        .on_press(Msg::Replay(i)),
-                        control("Phân tích", false).on_press(Msg::Inspect(i)),
-                        control("Deep review", false).on_press_maybe(
-                            (!self.history_loading && !self.review_pending)
-                                .then_some(Msg::DeepInspect(i))
-                        )
-                    ]
-                    .spacing(8),
-                );
-            }
-        }
         let stats = self.history_summary.stats;
         let status = if self.self_play && !self.headless && self.watch_stopped {
             "Đã dừng Bot × Bot".into()
@@ -1695,43 +1723,7 @@ impl Game {
         } else {
             match if self.batch_running { 1 } else { self.page } {
                 1 => self.selfplay_arena(compact),
-                2 => panel(
-                    column![
-                        text("Kho ván đấu").size(24),
-                        muted(if self.history_loading {
-                            "Đang cập nhật lịch sử..."
-                        } else if self.history_dirty {
-                            "Dữ liệu mới: chọn Làm mới để cập nhật"
-                        } else {
-                            "Chọn một ván để xem lại từng nước đi"
-                        }),
-                        control("Làm mới", false).on_press_maybe(
-                            (!self.history_loading && !self.review_pending).then_some(Msg::Page(2))
-                        ),
-                        row![
-                            control("Trang trước", false).on_press_maybe(
-                                (!self.history_loading && history_page > 0)
-                                    .then_some(Msg::HistoryPage(-1))
-                            ),
-                            text(format!(
-                                "Trang {} / {}",
-                                history_page + 1,
-                                self.history_summary.total.saturating_sub(1) / 50 + 1
-                            )),
-                            control("Trang sau", false).on_press_maybe(
-                                (!self.history_loading
-                                    && (((history_page + 1) * 50) as u64)
-                                        < self.history_summary.total)
-                                    .then_some(Msg::HistoryPage(1))
-                            )
-                        ]
-                        .spacing(8),
-                        scrollable(archive).height(Length::Fill)
-                    ]
-                    .spacing(12),
-                )
-                .width(Length::Fill)
-                .into(),
+                2 => history_replay::view(self, size, nav_width),
                 3 if self.review_pending => panel(
                     column![
                         text("Deep review đang chạy").size(24),
@@ -1747,7 +1739,21 @@ impl Game {
                 }
                 3 if self.analysis.is_some() => {
                     let (i, a) = self.analysis.as_ref().unwrap();
-                    analysis::view(&self.records[*i], a, *i)
+                    column![
+                        row![
+                            control("Deep review", false).on_press_maybe(
+                                (!self.history_loading && !self.review_pending)
+                                    .then_some(Msg::DeepInspect(*i))
+                            ),
+                            control("Xem bàn cờ", false).on_press_maybe(
+                                (self.done || self.limit == 0).then_some(Msg::Replay(*i))
+                            )
+                        ]
+                        .spacing(8),
+                        analysis::view(&self.records[*i], a, *i)
+                    ]
+                    .spacing(8)
+                    .into()
                 }
                 3 => column![
                     metrics,

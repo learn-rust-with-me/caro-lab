@@ -9,6 +9,15 @@
 - [Portable binaries and checksum verification](docs/V14-37-PORTABLE-RELEASE.md)
 - [Windows UAT, real engine stress, and migration rehearsal](docs/V14-37-WINDOWS-UAT.md)
 
+## Experimental Expert PNS (Spec 001 development branch)
+
+The normal level-3 Expert remains the default. To test the independently certified PNS stage in human-vs-bot matches, explicitly set `CARO_EXPERT_PNS=1` before starting the application. Free/Exact only; unfinished Swap2 openings and self-play remain unchanged. PNS is experimental, with bounded work and a legal fallback. No strength improvement is asserted until the new ablation completes.
+
+- PowerShell: `$env:CARO_EXPERT_PNS = "1"; cargo run --locked --release -p caro-lab`
+- Bash: `CARO_EXPERT_PNS=1 cargo run --locked --release -p caro-lab`
+- Disable: remove the environment variable before launching.
+- [Phase 3.2 specification](specs/001-deep-bot-replay/phase-3.2-pns-integration.md)
+
 The sections below retain earlier milestone history; their old version, implementation and verification statements are historical, not the current acceptance status.
 
 ## Historical P1 preview

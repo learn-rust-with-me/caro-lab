@@ -1,0 +1,201 @@
+name: Expert engine strength evidence
+on:
+  push:
+    branches: [feat/001-deep-bot-replay]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: expert-evidence-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_BUILD_JOBS: '2'
+jobs:
+  tactical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run tactical tests
+        run: cargo test --locked -p caro-engine -p caro-core
+      - name: Measure actual depth at interactive budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports/expert
+          cargo run --locked --release -p caro-engine --example expert_benchmark | tee reports/expert/depth.txt
+          cargo run --locked --release -p caro-engine --example proof_benchmark | tee reports/expert/proof.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: expert-depth
+          path: |
+            reports/expert/depth.txt
+            reports/expert/proof.txt
+          if-no-files-found: error
+          retention-days: 14
+  tournament:
+    needs: tactical
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+        opponent: [legacy, vcf, vcf-nodes, pns, pns-nodes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run 10 paired openings (20 games)
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          OPPONENT: ${{ matrix.opponent }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports/expert
+          nodes=0
+          budget=150
+          case "$OPPONENT" in
+            vcf-nodes) nodes=8000 ;;
+            pns) budget=300 ;;
+            pns-nodes) nodes=40000 ;;
+          esac
+          cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 10 "$budget" "$OPPONENT" "$nodes" > "reports/expert/shard-$SHARD.csv"
+          test "$(wc -l < "reports/expert/shard-$SHARD.csv")" -eq 21
+          if [[ "$nodes" != 0 ]]; then
+            cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 1 "$budget" "$OPPONENT" "$nodes" > reports/expert/repeat.csv
+            head -n 3 "reports/expert/shard-$SHARD.csv" | cut -d, -f1-12,17-23,25-29 > reports/expert/first-stable.csv
+            cut -d, -f1-12,17-23,25-29 reports/expert/repeat.csv > reports/expert/repeat-stable.csv
+            diff -u reports/expert/first-stable.csv reports/expert/repeat-stable.csv
+            echo "Node-only opening pair replay is deterministic."
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: expert-tournament-${{ matrix.opponent }}--${{ matrix.shard }}
+          path: reports/expert/shard-${{ matrix.shard }}.csv
+          if-no-files-found: error
+          retention-days: 14
+  aggregate:
+    needs: tournament
+    strategy:
+      fail-fast: false
+      matrix:
+        opponent: [legacy, vcf, vcf-nodes, pns, pns-nodes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: expert-tournament-${{ matrix.opponent }}--*
+          path: reports/expert
+      - name: Validate pairing and report observed strength
+        shell: bash
+        env:
+          OPPONENT: ${{ matrix.opponent }}
+        run: |
+          set -euo pipefail
+          awk -F, -v opponent="$OPPONENT" '
+            FNR == 1 { next }
+            NF != 29 { bad=1; next }
+            {
+              n++
+              if ($1 !~ /^[0-9]+$/ || $1 < 0 || $1 > 49 || ($5 != 1 && $5 != 2) || $8 < 1 || $8 > 225) bad=1
+              node_cap=(opponent=="vcf-nodes"?8000:(opponent=="pns-nodes"?40000:0))
+              wall_cap=(opponent=="pns"?300:150)
+              experimental=(opponent=="pns" || opponent=="pns-nodes")
+              if (node_cap ? ($17 != 0 || $22 != node_cap || $16 != 0) : ($17 != wall_cap || $22 != 0)) bad=1
+              if (experimental && $2 != "Free" && $2 != "Exact") bad=1
+              if ($25 < 0 || $25 > $9 || $26 < 0 || $26 > $25 || $27 < 0 || $27 > 15 || $28 < 0 || $28 > 8192*$25 || $29 < 0 || $29 > 1000000*$26) bad=1
+              if (($26 == 0 && ($27 != 0 || $29 != 0)) || ($26 > 0 && ($27 == 0 || $29 == 0))) bad=1
+              if (!experimental && ($25 != 0 || $26 != 0 || $27 != 0 || $28 != 0 || $29 != 0)) bad=1
+              if (split($23,moves,":") != $8) bad=1
+              delete occupied
+              for (i=1; i<=$8; i++) {
+                if (moves[i] !~ /^[0-9]+$/ || moves[i] < 0 || moves[i] >= 225 || ++occupied[moves[i]] != 1) bad=1
+              }
+              if ($19 != opponent || ($20 != 0 && $20 != 5) || $21 < 0 || $21 > $9) bad=1
+              if (++seen[$1,$5] != 1) bad=1
+              fingerprint=$2 "," $3 "," $4 "," $18
+              if (($1 in paired) && paired[$1] != fingerprint) bad=1
+              paired[$1]=fingerprint
+              expected=($6 == 0 ? "draw" : ($6 == $5 ? "win" : "loss"))
+              if ($6 !~ /^[012]$/ || $7 != expected) bad=1
+              if ($7 == "win") w++
+              else if ($7 == "loss") l++
+              else if ($7 == "draw") d++
+              else bad=1
+              turns+=$9; depth+=$10; over+=$16
+              if ($11 > deepest) deepest=$11
+              if ($12 > proof) proof=$12
+              if ($20 > vct) vct=$20
+              vct_count+=$21
+              pns_attempts+=$25; pns_proofs+=$26; pns_nodes+=$28; pns_checks+=$29
+              if ($27 > pns_depth) pns_depth=$27
+              by_rule[$2]++
+              rule_score[$2]+=($7=="win"?1:($7=="draw"?0.5:0))
+              if ($24 > latency_us) latency_us=$24
+            }
+            END {
+              for (i=0; i<50; i++) if (seen[i,1] != 1 || seen[i,2] != 1) bad=1
+              if (bad || n != 100 || w+l+d != n || turns == 0) exit 1
+              score=(w+0.5*d)/n
+              printf "Expert vs %s: %d games / 50 pairs\n", opponent,n
+              target=(opponent=="legacy"?0.60:0.50)
+              printf "Win=%d Loss=%d Draw=%d Score=%.2f%% Target>=%.0f%%: %s\n", w,l,d,score*100,target*100,(score>=target?"MET":"NOT MET")
+              printf "VCT proof max=%d ply, proof turns=%d\n",vct,vct_count
+              printf "PNS attempts=%d certified=%d max_proven_ply=%d allocated_nodes=%d certified_checks=%d\n",pns_attempts,pns_proofs,pns_depth,pns_nodes,pns_checks
+              for (r in by_rule) printf "%s: %d games, score=%.2f%%\n",r,by_rule[r],100*rule_score[r]/by_rule[r]
+              printf "Completed-depth mean over expert turns=%.2f max=%d; forcing proof max=%d ply\n",depth/turns,deepest,proof
+              if (node_cap) printf "Shared budget=%d nodes; max observed turn=%d us; no wall deadline\n",node_cap,latency_us
+              else printf "Shared budget=%dms; max observed turn=%d us; precise over-budget turns=%d\n",wall_cap,latency_us,over
+            }
+          ' reports/expert/expert-tournament-*/shard-*.csv | tee reports/expert/summary.txt
+          cat reports/expert/summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: expert-strength-summary-${{ matrix.opponent }}
+          path: reports/expert/
+          if-no-files-found: error
+          retention-days: 14
+
+  source-quality:
+    # Independent, read-only strict evidence and reviewed formatting proposal.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Linux native dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Strict source gate and review-only repair proposal
+        shell: bash
+        run: bash scripts/source-quality-proposal.sh
+      - name: Expose reviewed patch and remaining diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=reports/source-quality
+          for f in result.txt original-clippy.log proposal-strict-clippy.log rustfmt-clippy-proposal.patch; do
+            if [[ -f "$report/$f" ]]; then
+              printf '\n===== %s =====\n' "$f"
+              cat "$report/$f"
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: expert-strict-source
+          path: reports/source-quality/
+          if-no-files-found: warn
+          retention-days: 14
