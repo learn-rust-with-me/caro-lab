@@ -389,7 +389,7 @@ mod journal;
 use caro_engine as engine;
 use caro_engine::diversity;
 use caro_storage as storage;
-pub use journal::pending;
+pub use journal::{pending, pending_scope};
 fn coord(p: usize) -> String {
     format!("{}{}", (b'A' + (p % N) as u8) as char, p / N + 1)
 }

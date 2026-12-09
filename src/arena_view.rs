@@ -24,7 +24,43 @@ impl Game {
                 )
             }))
             .spacing(8);
+        let learning = panel(
+            column![
+                row![Icon::Robot.view(), text("Adaptive Expert Bot").size(18)]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                text(self.learning_state.summary()),
+                text(self.learning_state.last.map_or_else(
+                    || "Chưa có kết quả kiểm định.".to_owned(),
+                    |trial| {
+                        let score = |t: caro_selfplay::learning::Tally| {
+                            format!("{}/{} điểm x2", t.points_twice(), 2 * t.games())
+                        };
+                        format!(
+                            "Sàng lọc: {} | Holdout: {}",
+                            score(trial.screen),
+                            trial.holdout.map(score).unwrap_or_else(|| "Không đạt vòng 1".into())
+                        )
+                    }
+                )).size(13),
+                control(
+                    if self.auto_learning {
+                        "Tự học sau batch: BẬT"
+                    } else {
+                        "Tự học sau batch: TẮT"
+                    },
+                    self.auto_learning,
+                )
+                .on_press_maybe((!running).then_some(Msg::LearningToggle)),
+                control("Huấn luyện Champion", true)
+                    .on_press_maybe((ready && self.done && !self.busy).then_some(Msg::LearningStart)),
+                muted("Chỉ áp dụng cho Rất khó, không Swap2; 8 ván sàng lọc + 16 ván kiểm định nếu đạt.")
+            ]
+            .spacing(10)
+        )
+        .width(Length::Fill);
         let controls = column![
+            learning,
             panel(
                 column![
                     text("Chế độ thi đấu").size(18),
@@ -128,7 +164,9 @@ impl Game {
         ]
         .spacing(12)
         .width(Length::Fill);
-        let status = if running {
+        let status = if self.learning_running {
+            "Đang kiểm định Champion"
+        } else if running {
             "Đang chạy Self-play"
         } else if watched {
             "Đang ở chế độ quan sát"
@@ -157,6 +195,24 @@ impl Game {
                 .size(13),
             );
         }
+        let training_progress: Element<'_, Msg> = if self.learning_running {
+            column![
+                text(format!(
+                    "{} / tối đa {} ván kiểm định",
+                    self.learning_progress.completed(),
+                    caro_selfplay::learning::MAX_GAMES
+                )),
+                iced::widget::progress_bar(
+                    0.0..=caro_selfplay::learning::MAX_GAMES as f32,
+                    self.learning_progress.completed() as f32,
+                ),
+                muted("Dừng để hủy ứng viên chưa hoàn tất; Champion trước đó vẫn được giữ.")
+            ]
+            .spacing(8)
+            .into()
+        } else {
+            self.progress.view()
+        };
         let progress = column![
             panel(
                 column![
@@ -164,7 +220,7 @@ impl Game {
                         .spacing(8)
                         .align_y(Alignment::Center),
                     text(status),
-                    self.progress.view()
+                    training_progress
                 ]
                 .spacing(12)
             )

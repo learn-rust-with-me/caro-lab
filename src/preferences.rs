@@ -14,6 +14,7 @@ pub struct Preferences {
     pub chart_window: usize,
     pub workers: usize,
     pub watch_delay: u64,
+    pub auto_learning: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -25,6 +26,7 @@ impl Default for Preferences {
             chart_window: 16,
             workers: caro_selfplay::workers(),
             watch_delay: 250,
+            auto_learning: false,
         }
     }
 }

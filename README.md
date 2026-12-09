@@ -172,3 +172,35 @@ See [V14.35 status](docs/V14-35-STATUS.md) for CPU monitoring, observed-match re
 ## V14.36 — Build Stabilization
 
 See [V14.36 status and commands](docs/V14-36-STATUS.md). Rust 1.100.1 is pinned. First-time lockfile bootstrap uses `scripts/quality-gate.ps1 -Baseline -Bootstrap` (Windows) or `bash scripts/quality-gate.sh --baseline --bootstrap` (Linux). Existing lockfile upgrades may require `cargo update --workspace` and review. Strict verification requires `Cargo.lock`, `cargo fmt --all` remediation, and clean Clippy; `-Extended` / `--extended` includes benchmarks. Reports are retained locally and in CI artifacts. Rust build and tests remain unverified in the authoring environment.
+
+
+## Adaptive Expert Bot (experimental)
+
+On the Self-play page select **Không quan sát**, then **Huấn luyện Champion**.
+The opt-in **Tự học sau batch** runs one cycle automatically after a successful
+offline batch (including a resumed batch with a valid original rule header).
+Stop cancels unfinished training. The existing Very Hard PvE bot uses the
+latest valid champion for the current rule and center restriction; Swap2
+and the legacy deterministic self-play journal are unchanged.
+
+A cycle mutates one bounded attack/defense weight, screens against the
+incumbent in 8 paired games and, if successful, plays 16 additional holdout
+games. Both stages require at least 60% points; holdout must win as both X and O.
+Draws count half a point. A failed comparison keeps the old champion.
+This is local evolutionary parameter tuning, not a neural network and not
+a guarantee of improvement against every human. It needs one CPU worker
+and stops at the 30-minute cycle deadline, cancellation or detected memory pressure.
+No network, GPU, API key, external service or automatic source-code changes.
+
+State lives under `data/settings/adaptive/<rule>-<center flag>/` (two recovery slots).
+The experimental evaluator version and engine version must match.
+To verify a real cycle without modifying your existing data, set an absolute
+disposable `CARO_DATA_DIR` and run:
+
+```sh
+cargo run --locked --release -p caro-selfplay --example learning
+```
+
+This runner prints actual before/after state and completed game count;
+a rejected challenger is a valid outcome. Real strength and desktop acceptance
+must be verified before release. See `specs/002-adaptive-bot-learning/`.
