@@ -50,3 +50,10 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 2. Phase 6B.3.1: opt-in candidate-bound tactical witness builder using existing engine rank/score and caro-core rules. Generate compressed exact-length policies with no defender reduction; independent Lean root-binding theorem and fixtures using actual choose outputs.
 3. Require exact kernel/axiom, 21073 total generated guards and workspace/security gates. Preserve default bot behavior.
 4. Phase 6B.3.2: integrate on the actual V14.38 Expert solver branch after compatible branch alignment. Compare actual VCF/VCT solver outputs and provenance, including cancellation/timeout. Do not claim equivalence of either production search or expert proven_win flag from 6B.3.1 alone.
+
+## Phase 7A — legacy transposition verification
+1. Preserve accepted Phase 6B.3.1 source and exact Expert evidence separately; avoid merging unrelated Expert production changes.
+2. Add bitvector hash/update algebra and independent key/board/side/depth and bound contracts, with cache-hit and reference-reuse proofs.
+3. Exercise actual Rust private search using a one-node budget to isolate the probe and explicit injected collisions. Compare warm cache to independent full traversal of the same ranked tree; generate 2933 guards.
+4. Require exact kernel/axiom and workspace/security gates, plus retained positive/negative control. Expected integration cumulative guards 24006.
+5. Phase 7B: packed BoardKey injectivity/roundtrip and bounded open-addressing table refinement on the compatible Expert baseline; then Phase 8 Aeneas.

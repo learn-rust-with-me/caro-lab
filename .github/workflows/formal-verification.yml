@@ -168,6 +168,32 @@ jobs:
           echo "Engine mapping: $count generated differential cases"
           test "$count" -eq 17
           lake env lean "$file"
+      - name: Check actual transposition hash, probe and cache reuse
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --lib tt_verification::
+          file="$RUNNER_TEMP/CaroTransposition.lean"
+          CARO_LEAN_TT_FIXTURES="$file" cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --lib tt_verification::export_fixtures -- --exact
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Transposition: $count generated differential cases"
+          test "$count" -eq 2933
+          lake env lean "$file"
+      - name: Transposition collision negative control
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify.Transposition\n#guard probe (⟨7, [(0,1)], 1, 2⟩ : ProbeKey) ⟨7, [(0,2)], 1, 2⟩ .exact 10 (-20) 20 == none\n' > "$RUNNER_TEMP/TrueTT.lean"
+          lake env lean "$RUNNER_TEMP/TrueTT.lean"
+          printf 'import CaroVerify\nopen CaroVerify.Transposition\n#guard probe (⟨7, [(0,1)], 1, 2⟩ : ProbeKey) ⟨7, [(0,2)], 1, 2⟩ .exact 10 (-20) 20 == some 10\n' > "$RUNNER_TEMP/FalseTT.lean"
+          if lake env lean "$RUNNER_TEMP/FalseTT.lean" > "$RUNNER_TEMP/FalseTT.log" 2>&1; then
+            echo "::error::False collision check unexpectedly succeeded"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/FalseTT.log"
+          grep -F 'error: Expression' "$RUNNER_TEMP/FalseTT.log"
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -217,6 +243,8 @@ jobs:
             ${{ runner.temp }}/CaroVctPolicy.lean
             ${{ runner.temp }}/CaroMultiRule.lean
             ${{ runner.temp }}/CaroEngineMapping.lean
+            ${{ runner.temp }}/CaroTransposition.lean
+            ${{ runner.temp }}/FalseTT.log
             ${{ runner.temp }}/FalseAlphaBeta.log
           if-no-files-found: warn
           retention-days: 14

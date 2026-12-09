@@ -47,3 +47,5 @@ recursion, check all legal replies independently, and distinguish
 heuristic proven_win from Lean-accepted evidence. Capture exact source,
 rule, history, solver limits and cancellation status. A failed or
 exhausted witness never proves the engine move loses.
+
+Phase 7A builds on the legacy engine candidate separately from the isolated Expert candidate. See PHASE-7.md for exact limits and acceptance requirements.

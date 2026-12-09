@@ -87,3 +87,11 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T050 Wire formal CI and retained artifact; expected cumulative 21073 guards.
 - [ ] T051 Verify exact candidate Lean and Rust CI, record acceptance and promote if eligible.
 - [ ] T052 Phase 6B.3.2 integrate actual Expert VCF/VCT output on compatible V14.38 baseline and verify provenance; no unrelated branch merge.
+
+## Phase 7A — transposition source candidate
+- [x] T057 Inspect actual legacy HashMap TT and isolated Expert packed Table.
+- [x] T058 Author BitVec hash/undo, collision/side/depth, bound and reuse theorems (kernel pending).
+- [x] T059 Add test-only actual private hash/probe fixtures and warm-cache versus full ranked-tree traversal.
+- [x] T060 Wire 2933 differential guards, four Rust tests, collision negative control and retained artifacts.
+- [ ] T061 Verify exact candidate kernel, axiom audit, 24006 guards and Rust workspace/security; promote only after success.
+- [ ] T062 Phase 7B verify packed BoardKey and bounded open-addressing Table on Expert-compatible source; no unrelated merge.
