@@ -1,0 +1,6 @@
+name = "caro_verify"
+version = "0.1.0"
+defaultTargets = ["CaroVerify"]
+
+[[lean_lib]]
+name = "CaroVerify"

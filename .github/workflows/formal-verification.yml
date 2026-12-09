@@ -1,0 +1,235 @@
+name: Lean 4 formal verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  formal-verification:
+    name: Lean 4 proofs and Rust differential checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Generate dependency-free Lake manifest
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer="$RUNNER_TEMP/lean-action-install-elan.sh"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            "https://raw.githubusercontent.com/leanprover/lean-action/f061402b660e0c34644504b324e830f2991d4865/scripts/install_elan.sh" -o "$installer"
+          bash "$installer"
+          "$HOME/.elan/bin/lake" update
+          test -s lake-manifest.json
+      - name: Kernel proof checking and axiom allowlist
+        uses: leanprover/lean-action@f061402b660e0c34644504b324e830f2991d4865 # v1.6.1
+        with:
+          lake-package-directory: verification/lean
+          auto-config: false
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+          use-mathlib-cache: false
+          axiom-audit: true
+          axiom-audit-root: CaroVerify
+          axiom-audit-allow: propext,Classical.choice,Quot.sound
+      - name: Check every project module is imported
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd verification/lean
+          for file in CaroVerify/*.lean; do
+            module="${file%.lean}"
+            module="${module//\//.}"
+            grep -Fx "import $module" CaroVerify.lean
+          done
+      - name: Install repository Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Generate Rust API fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --quiet -p caro-core --example lean_fixtures > "$RUNNER_TEMP/CaroRustFixtures.lean"
+          count="$(grep -c '^#guard ' "$RUNNER_TEMP/CaroRustFixtures.lean")"
+          echo "Generated differential cases: $count"
+          test "$count" -ge 1000
+      - name: Compare Rust outputs with independent Lean model
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake env lean "$RUNNER_TEMP/CaroRustFixtures.lean"
+      - name: Generate Phase 2 Renju and Swap2 fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --quiet -p caro-core --example lean_phase2_fixtures > "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
+          count="$(grep -c '^#guard ' "$RUNNER_TEMP/CaroPhase2Fixtures.lean")"
+          echo "Generated Phase 2 differential cases: $count"
+          test "$count" -eq 3968
+      - name: Compare Phase 2 Rust API with Lean model
+        working-directory: verification/lean
+        shell: bash
+        run: lake env lean "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
+      - name: Generate and compare seeded property fixtures
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          for seed in 17 101 991 65537; do
+            file="$RUNNER_TEMP/CaroProperty-${seed}.lean"
+            cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-core --example lean_property_fixtures -- "$seed" > "$file"
+            count="$(grep -c '^#guard ' "$file")"
+            echo "Seed $seed: $count generated differential cases"
+            test "$count" -eq 1408
+            lake env lean "$file"
+          done
+      - name: Generate and compare finite-tree minimax fixtures
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_minimax_fixtures
+          for seed in 17 101 991 65537; do
+            file="$RUNNER_TEMP/CaroMinimax-${seed}.lean"
+            cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_minimax_fixtures -- "$seed" > "$file"
+            count="$(grep -c '^#guard ' "$file")"
+            echo "Minimax seed $seed: $count generated differential cases"
+            test "$count" -eq 512
+            lake env lean "$file"
+          done
+      - name: Generate and compare fail-hard alpha-beta fixtures
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_alphabeta_fixtures
+          for seed in 17 101 991 65537; do
+            file="$RUNNER_TEMP/CaroAlphaBeta-${seed}.lean"
+            cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_alphabeta_fixtures -- "$seed" > "$file"
+            count="$(grep -c '^#guard ' "$file")"
+            echo "AlphaBeta seed $seed: $count generated differential cases"
+            test "$count" -eq 2048
+            lake env lean "$file"
+          done
+      - name: Check archived Free threat certificate
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_threat_fixtures
+          file="$RUNNER_TEMP/CaroThreatArchive.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_threat_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Threat archive: $count generated differential cases"
+          test "$count" -eq 12
+          lake env lean "$file"
+      - name: Check compressed full-board Free VCT policy
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_vct_fixtures
+          file="$RUNNER_TEMP/CaroVctPolicy.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_vct_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "VCT policy: $count generated differential cases"
+          test "$count" -eq 14
+          lake env lean "$file"
+      - name: Check rule-aware VCT replay and forbidden moves
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_multirule_fixtures
+          file="$RUNNER_TEMP/CaroMultiRule.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_multirule_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Multi-rule VCT: $count generated differential cases"
+          test "$count" -eq 90
+          lake env lean "$file"
+      - name: Verify engine-selected tactical moves and bound witness root
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_engine_mapping_fixtures
+          file="$RUNNER_TEMP/CaroEngineMapping.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_engine_mapping_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Engine mapping: $count generated differential cases"
+          test "$count" -eq 17
+          lake env lean "$file"
+      - name: Verify actual Expert VCF and VCT solver output
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_expert_mapping_fixtures
+          file="$RUNNER_TEMP/CaroExpertMapping.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_expert_mapping_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Expert mapping: $count generated differential cases"
+          test "$count" -eq 17
+          lake env lean "$file"
+      - name: Negative control (a deliberately false check must fail)
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify\n#guard runWins .exact .x 4 false false\n' > "$RUNNER_TEMP/FalseGuard.lean"
+          if lake env lean "$RUNNER_TEMP/FalseGuard.lean"; then
+            echo "::error::False check unexpectedly succeeded"
+            exit 1
+          fi
+      - name: Negative minimax control
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify.Minimax\n#guard treeValue (.maximize (.leaf 2) (.leaf 5)) == 2\n' > "$RUNNER_TEMP/FalseMinimax.lean"
+          if lake env lean "$RUNNER_TEMP/FalseMinimax.lean"; then
+            echo "::error::False minimax check unexpectedly succeeded"
+            exit 1
+          fi
+      - name: Alpha-beta negative control
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify.AlphaBeta\n#guard alphaBeta (.maximize (.leaf 9) (.leaf 100)) (-5) 5 == (5, 1)\n' > "$RUNNER_TEMP/TrueAlphaBeta.lean"
+          lake env lean "$RUNNER_TEMP/TrueAlphaBeta.lean"
+          printf 'import CaroVerify\nopen CaroVerify.AlphaBeta\n#guard alphaBeta (.maximize (.leaf 9) (.leaf 100)) (-5) 5 == (9, 2)\n' > "$RUNNER_TEMP/FalseAlphaBeta.lean"
+          if lake env lean "$RUNNER_TEMP/FalseAlphaBeta.lean" > "$RUNNER_TEMP/FalseAlphaBeta.log" 2>&1; then
+            echo "::error::False alpha-beta check unexpectedly succeeded"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/FalseAlphaBeta.log"
+          grep -F 'error: Expression' "$RUNNER_TEMP/FalseAlphaBeta.log"
+      - name: Upload generated differential evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lean4-rust-fixtures
+          path: |
+            ${{ runner.temp }}/CaroRustFixtures.lean
+            ${{ runner.temp }}/CaroPhase2Fixtures.lean
+            ${{ runner.temp }}/CaroProperty-*.lean
+            ${{ runner.temp }}/CaroMinimax-*.lean
+            ${{ runner.temp }}/CaroAlphaBeta-*.lean
+            ${{ runner.temp }}/CaroThreatArchive.lean
+            ${{ runner.temp }}/CaroVctPolicy.lean
+            ${{ runner.temp }}/CaroMultiRule.lean
+            ${{ runner.temp }}/CaroEngineMapping.lean
+            ${{ runner.temp }}/CaroExpertMapping.lean
+            ${{ runner.temp }}/FalseAlphaBeta.log
+          if-no-files-found: warn
+          retention-days: 14

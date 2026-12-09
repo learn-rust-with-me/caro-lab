@@ -2,6 +2,8 @@ use caro_core::{at, DIR};
 pub use caro_core::{legal, legal_for, win, winning_line, Board, Rule, N};
 pub mod diversity;
 pub mod expert;
+pub mod certification;
+pub mod expert_certification;
 mod transposition;
 use transposition::{Entry, Table, MAX_ENTRIES};
 fn score(b: &Board, p: usize, s: u8, r: Rule) -> i64 {
