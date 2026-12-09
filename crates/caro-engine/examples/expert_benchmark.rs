@@ -22,7 +22,10 @@ fn main() {
         let start = Instant::now();
         let legacy = choose(b, side, 3, Rule::Free, false).expect("legacy move");
         assert!(legal_for(&b, legacy, side, Rule::Free, false));
-        println!("{i},legacy,{},{legacy},,,,,,,,,", start.elapsed().as_millis());
+        println!(
+            "{i},legacy,{},{legacy},,,,,,,,,",
+            start.elapsed().as_millis()
+        );
 
         let start = Instant::now();
         let cancel = AtomicBool::new(false);
