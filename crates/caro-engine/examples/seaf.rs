@@ -1,4 +1,4 @@
-//! SEAF v0.2.0: an offline, bounded Champion–Challenger improvement experiment.
+//! SEAF v0.3.0: an offline, bounded Champion–Challenger improvement experiment.
 //! No shell execution, network access, production configuration writes or auto-deploy.
 #[path = "seaf/arena.rs"]
 mod arena;
@@ -8,6 +8,8 @@ mod evaluation;
 mod audit;
 #[path = "seaf/registry.rs"]
 mod registry;
+#[path = "seaf/limits.rs"]
+mod limits;
 
 use arena::{Game, Opening, Weights};
 use evaluation::Summary;
@@ -15,6 +17,7 @@ use serde_json::{json, Value};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 const POLICY_VERSION: &str = "seaf-0.1.0";
 
@@ -112,6 +115,7 @@ fn append_pair(journal: &mut File, value: &Value) -> io::Result<()> {
 struct Experiment<'a> {
     config: &'a Config,
     journal: File,
+    deadline: Option<Instant>,
 }
 
 impl Experiment<'_> {
@@ -126,8 +130,8 @@ impl Experiment<'_> {
         for (i, &opening) in pool.iter().enumerate() {
             let index = offset + i;
             let seed = caro_engine::diversity::mix(self.config.seed ^ index as u64);
-            let a = arena::play(opening, self.config.champion, challenger, 1, self.config.level, seed)?;
-            let b = arena::play(opening, self.config.champion, challenger, 2, self.config.level, seed)?;
+            let a = arena::play_until(opening, self.config.champion, challenger, 1, self.config.level, seed, self.deadline)?;
+            let b = arena::play_until(opening, self.config.champion, challenger, 2, self.config.level, seed, self.deadline)?;
             result.record(a.outcome, b.outcome);
             append_pair(&mut self.journal, &json!({
                 "stage": stage, "opening_index": index, "opening": opening,
@@ -154,6 +158,11 @@ fn manifest(config: &Config, training: &[Opening], holdout: &[Opening]) -> Value
 }
 
 fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
+    run_until(config, None)
+}
+
+fn run_until(config: &Config, deadline: Option<Instant>) -> Result<Value, Box<dyn std::error::Error>> {
+    limits::check(deadline)?;
     let pool = arena::openings(config.seed, config.train_pairs + config.holdout_pairs)?;
     let (training, holdout) = pool.split_at(config.train_pairs);
     let variants = config.champion.variants();
@@ -164,10 +173,12 @@ fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
         config,
         journal: OpenOptions::new().write(true).create_new(true)
             .open(config.out.join("pairs.jsonl"))?,
+        deadline,
     };
     let mut candidates = Vec::new();
     let mut selected: Option<(Weights, Summary)> = None;
     for variant in variants {
+        limits::check(deadline)?;
         let tactical = arena::tactical_pass(variant, config.level);
         let result = if tactical {
             Some(experiment.evaluate("training", variant, training, 0)?)
@@ -203,6 +214,7 @@ fn run(config: &Config) -> Result<Value, Box<dyn std::error::Error>> {
         report["decision"] = json!(if blockers.is_empty() { "eligible_for_human_review" } else { "retain_champion" });
         report["reason"] = json!(if blockers.is_empty() { "screen_passed_not_deployed" } else { "holdout_gate_blocked" });
     }
+    limits::check(deadline)?;
     create_json(&config.out.join("report.json"), &report)?;
     Ok(report)
 }
