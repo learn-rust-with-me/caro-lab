@@ -72,3 +72,17 @@ workflow are removed now that the verified format commit is available.
 The existing strict_source gate remains enabled unchanged. Exact final
 head CI, independent reviewer approval and live runtime UAT remain
 required. No merge or release.
+
+## Exact-head CI and master reconciliation (2026-12-09)
+
+At source e9e2d4052c1acb91adb5bc6b0529edf4833d02af, all six push/PR workflows completed successfully:
+
+| Workflow | Push | Pull request |
+|---|---|---|
+| Rust workspace | 48262816730 | 48262822607 |
+| Standalone SDK | 48262816699 | 48262822938 |
+| Lean 4 | 48262816766 | 48262822602 |
+
+Strict source jobs 148160847914 and 148160920881 each reported original_format_exit=0, original_clippy_exit=0, strict_source=PASS. Artifact IDs 16263995937 and 16262299983 were reported by the logs; archive digests have not been independently rechecked here. Extended runtime jobs were skipped. No independent approval or release eligibility is implied.
+
+Master advanced from 62a48cb53e5d3eff2f1acce2f132e5fe59049c6f to 3c868a08876b438578464b1446acec0e87b24731 (six commits). The reconciliation preserves both histories and the removal of move evaluation: all seven master-only added/modified file blobs and three deletions, the master move of caro-review to dev-dependencies, all SEAF workspace members, and both branches' distinct CI changes. Both overlapping Lean fixture blob IDs are identical on both parents. Cargo.lock remains unchanged. Fresh exact-head CI is required again; prior success is historical only. Keep PR #27 draft, no master merge, no release.
