@@ -21,3 +21,6 @@ CI generates the dependency-free Lake manifest with the pinned toolchain before 
 
 ## Reuse and next phases
 Use specs/lean4-formal-verification as a Spec Kit-style specification, plan and task baseline. Extend with formal Renju and Swap2 state contracts, mixed-direction and generated-board cases, replay/undo invariants, minimax and alpha-beta equivalence for a fixed search tree, and a separately pinned Aeneas extraction spike. Establish a reviewed mapping from implementation to the model before claiming verified Rust. AI-generated changes must pass the same proof and differential gates and remain human-reviewable.
+
+## Phase 2
+See [Renju and Swap2](PHASE-2.md) for the new model scope and Bootstrap evidence.

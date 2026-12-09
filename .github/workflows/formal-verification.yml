@@ -67,6 +67,18 @@ jobs:
         run: |
           set -euo pipefail
           lake env lean "$RUNNER_TEMP/CaroRustFixtures.lean"
+      - name: Generate Phase 2 Renju and Swap2 fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --quiet -p caro-core --example lean_phase2_fixtures > "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
+          count="$(grep -c '^#guard ' "$RUNNER_TEMP/CaroPhase2Fixtures.lean")"
+          echo "Generated Phase 2 differential cases: $count"
+          test "$count" -eq 3968
+      - name: Compare Phase 2 Rust API with Lean model
+        working-directory: verification/lean
+        shell: bash
+        run: lake env lean "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -82,6 +94,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: lean4-rust-fixtures
-          path: ${{ runner.temp }}/CaroRustFixtures.lean
+          path: |
+            ${{ runner.temp }}/CaroRustFixtures.lean
+            ${{ runner.temp }}/CaroPhase2Fixtures.lean
           if-no-files-found: warn
           retention-days: 14

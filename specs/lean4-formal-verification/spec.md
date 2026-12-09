@@ -17,3 +17,7 @@ FR-006: Document unproved scope and do not change production rules or merge auto
 
 ## Acceptance
 A clean exact-commit GitHub Actions formal-verification job, retained fixture artifact, at least 1000 generated checks, and reviewed specification. Existing Rust/security CI remains independent. Branch protection must be reviewed separately.
+
+## Phase 2 extension
+FR-007: Model black Renju exact-five precedence, overline, distinct fours and recursively legal three extensions, and white/basic legality. Compare against public legal_for on fixed and symmetric cases.
+FR-008: Model all four Swap2 helper functions, verify transition/actor/color invariants and compare boundary cases with Rust. Distinguish helper conformance from a complete game protocol proof.
