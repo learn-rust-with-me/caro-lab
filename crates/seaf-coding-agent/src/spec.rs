@@ -297,7 +297,8 @@ pub enum Verdict { Reviewable, Revise }
 #[serde(deny_unknown_fields)]
 struct Review { verdict: Verdict }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Implementation {
     pub plan_sha256: String,
     pub patches: Vec<FilePatch>,
@@ -308,16 +309,74 @@ pub struct Implementation {
     pub approval_granted: bool,
 }
 
-fn validate_checks(spec: &Specification, checks: &Checks) -> Result<(), SpecError> {
+fn validate_checks(spec: &Specification, checks: &[Check]) -> Result<(), SpecError> {
     let ids = req_ids(spec)?;
     let mut covered = BTreeSet::new();
-    for check in &checks.checks {
+    for check in checks {
         if !field(&check.test, 1024) || !field(&check.expected, 1024) || !covered.insert(check.requirement.as_str()) {
             return Err(SpecError::InvalidStructure("verification_check"));
         }
     }
     if covered != ids { return Err(SpecError::InvalidStructure("verification_coverage")); }
     Ok(())
+}
+
+impl Implementation {
+    pub fn from_json(text: &str) -> Result<Self, SpecError> {
+        if text.len() > 262_144 { return Err(SpecError::InvalidInput); }
+        serde_json::from_str(text).map_err(|_| SpecError::InvalidInput)
+    }
+
+    pub fn digest(&self) -> Result<String, SpecError> {
+        let data = serde_json::to_string(self).map_err(|_| SpecError::Serialization)?;
+        if data.len() > 262_144 { return Err(SpecError::InvalidInput); }
+        Ok(hash(&data))
+    }
+
+    /// A new host gate, separate from the v0.7 proposal-only constitution.
+    /// Validate untrusted serialized implementation data again before staging.
+    pub(crate) fn validate_for_sandbox(
+        &self, plan: &PlanBundle, snapshot: &Snapshot, confirmed_plan: &str,
+        confirmed_implementation: &str,
+    ) -> Result<(), SpecError> {
+        plan.confirm(confirmed_plan)?;
+        if self.plan_sha256 != confirmed_plan || self.digest()? != confirmed_implementation {
+            return Err(SpecError::DigestMismatch);
+        }
+        if snapshot.revision != plan.source_revision_claimed || snapshot.observations() != plan.observed {
+            return Err(SpecError::StaleSnapshot);
+        }
+        if !matches!(self.verdict, Verdict::Reviewable) || self.source_modified
+            || self.tests_executed || self.approval_granted {
+            return Err(SpecError::InvalidInput);
+        }
+        validate_checks(&plan.spec, &self.checks)?;
+        let expected: BTreeSet<&str> = plan.plan.targets.iter().map(|p| p.path.as_str()).collect();
+        let actual: BTreeSet<&str> = self.patches.iter().map(|p| p.path.as_str()).collect();
+        if expected != actual || actual.len() != self.patches.len() {
+            return Err(SpecError::ScopeMismatch);
+        }
+        for p in &self.patches {
+            if !p.matches_base(snapshot) || p.original == p.replacement
+                || p.replacement.trim().is_empty() || p.replacement.len() > 8192
+                || !valid_text(&p.replacement) || hash(&p.replacement) != p.result_sha256
+            {
+                return Err(SpecError::InvalidInput);
+            }
+            // Recover the minimal contiguous edit from the full preview.
+            // This bounds the changed spans, but does not reconstruct the
+            // original model's exact anchor or prove semantic equivalence.
+            let prefix: usize = p.original.chars().zip(p.replacement.chars())
+                .take_while(|(a, b)| a == b).map(|(c, _)| c.len_utf8()).sum();
+            let suffix: usize = p.original[prefix..].chars().rev()
+                .zip(p.replacement[prefix..].chars().rev())
+                .take_while(|(a, b)| a == b).map(|(c, _)| c.len_utf8()).sum();
+            if p.original.len() - prefix - suffix > 4096 || p.replacement.len() - prefix - suffix > 4096 {
+                return Err(SpecError::InvalidInput);
+            }
+        }
+        Ok(())
+    }
 }
 
 pub async fn implement(
@@ -338,7 +397,7 @@ pub async fn implement(
     // Include exact edits in subsequent requests; no claim of actual testing.
     let checks: Checks = call(router, budget, Task::SpecVerify,
         context(snapshot, &plan.objective, json!({"approved_plan":plan,"edits":edits})), options).await?;
-    validate_checks(&plan.spec, &checks)?;
+    validate_checks(&plan.spec, &checks.checks)?;
     let review: Review = call(router, budget, Task::Review,
         context(snapshot, &plan.objective, json!({"approved_plan":plan,"edits":edits,"checks":checks.checks})), options).await?;
     Ok(Implementation {

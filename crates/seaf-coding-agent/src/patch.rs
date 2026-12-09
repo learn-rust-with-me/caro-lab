@@ -19,7 +19,8 @@ struct EditSet {
 
 /// A review-only structured patch, including exact full-file base and result.
 /// There is intentionally no apply(), subprocess, or filesystem write API.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FilePatch {
     pub path: String,
     pub base_sha256: String,
