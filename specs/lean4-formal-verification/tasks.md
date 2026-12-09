@@ -31,9 +31,9 @@ T011–T013 are source-complete; new kernel/Rust execution is pending. T007c3 re
 - [x] T018 Author clipping refinement, bound, cutoff and leaf-count proofs.
 - [x] T019 Author Rust reference, 8192 generated guards, five tests.
 - [x] T020 Extend CI and positive/negative guard pair; preserve baseline.
-- [ ] T021 Verify exact-head Lean proof/axiom and all 20940 guards.
-- [ ] T022 Verify exact-head Rust workspace/security, example tests and retained evidence.
-- [ ] T023 Phase 6 threat certificate specification; later TT and Aeneas.
+- [x] T021 Verify Phase 5 Lean proof/axiom and all 20940 guards (aa0a72e; run 48261800977).
+- [x] T022 Verify Phase 5 Rust workspace/security, example tests and retained evidence (aa0a72e; run 48261801219; artifact 16263148144).
+- [x] T023 Specify Phase 6A threat certificates; later TT and Aeneas remain pending.
 
 Phase 5 source is complete; proofs and Rust comparisons are not yet executed.
 T016 remains open for later extraction. No production engine proof or merge.
@@ -43,7 +43,22 @@ T016 remains open for later extraction. No production engine proof or merge.
   baseline 48260180527 passed on 3ca247c.
 - [x] T025 Replace the redundant rewrite with reflexivity, preserve all
   proof statements and verification gates.
-- [ ] T026 Review repaired exact-commit CI, including 20940 guards and
+- [x] T026 Review repaired exact-commit CI, including 20940 guards and
   five alpha-beta reference tests, before Phase 6.
 
-T021–T023 remain open. No kernel or axiom audit acceptance for Phase 5 yet.
+T021–T023 accepted/implemented as specified; see Phase 5 exact-commit evidence.
+
+## Phase 6A — certificate verifier
+- [x] T027 Specify generic bounded AND/OR certificate contract.
+- [x] T028 Author verifier soundness and exact coverage theorems.
+- [x] T029 Independently enumerate archived Free witness (350 defenses,
+  349 winning leaves; maximum five plies) and reject four mutations.
+- [x] T030 Author Rust replay/certificate example, five tests and twelve
+  generated guards, and wire formal CI.
+- [x] T031 Obtain exact Phase 5 acceptance before advancing integration.
+- [ ] T032 Obtain Phase 6A kernel/axiom, 20952 generated guards and Rust
+  workspace/security evidence; fix failures without weakening checks.
+- [ ] T033 Phase 6B actual board VCT and verified compression; other rules
+  and production solver mapping remain open.
+
+Phase 6A source only, no new proof acceptance. No master merge.

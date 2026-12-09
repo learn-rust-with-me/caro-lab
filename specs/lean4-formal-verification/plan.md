@@ -24,3 +24,10 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 3. Generate deterministic Rust reference comparisons with a full-tree min/max oracle, ordered/equal windows and extreme integer fixtures. Add five tests and 8192 differential guards.
 4. Extend kernel/axiom and Rust CI, retain fixtures and require the deliberate wrong guard to fail for the expected reason. Review the new exact commit before acceptance.
 5. Next formalize VCF/VCT threat certificates and later TT/window policies, without conflating the binary reference with production search.
+
+## Phase 6A — threat certificates
+1. Require accepted Phase 5 exact source before branch advancement.
+2. Define Game, Certificate, exact AND checker and independent bounded strategy predicate; prove certificate soundness and classification guarantees.
+3. Replay archive and generate full Free-rule VCF certificate using existing Rust rule functions; independently check all defenses in Lean.
+4. Retain original archive identity, negative variants, five Rust tests and twelve new generated guards. Require exact candidate kernel/axiom and workspace CI.
+5. Phase 6B: full board VCT, verified reply compression and additional rules; later production proof mapping and TT contracts.

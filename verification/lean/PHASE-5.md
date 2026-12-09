@@ -79,3 +79,19 @@ Replace only that redundant rewrite with rfl. No change to any theorem
 statement, executable definition, test count, axiom policy or toolchain.
 The repaired commit requires new exact-commit Lean and workspace evidence.
 Phase 6 is deferred until Phase 5 is accepted.
+
+## Exact Phase 5 acceptance
+
+On aa0a72e8708017ef7fe8cd8c30cb47fb2927d7a7, Lean run 48261800977
+and Rust workspace run 48261801219 both completed successfully.
+Kernel and axiom audit accepted 588 declarations; 20940 generated
+guards passed (8192 new AlphaBeta guards), all five alpha-beta and
+four minimax reference tests passed, and all negative controls
+rejected the deliberately false checks. Windows/Linux, resolution,
+Cargo Audit and Gitleaks passed; extended branch gates were skipped.
+Downloaded artifact 16263148144: independently recomputed SHA-256
+266883e9f3f3b0168310d79ba0ff6469c3e73975b959a215efeaa0b454f66e84
+matched GitHub metadata and upload log. ZIP integrity and exact guard
+counts were checked; FalseAlphaBeta.log contains the expected false
+expression diagnostic. Phase 5 reference model accepted, not production
+engine equivalence, desktop UAT or release approval.

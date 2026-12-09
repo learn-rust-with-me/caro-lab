@@ -120,6 +120,18 @@ jobs:
             test "$count" -eq 2048
             lake env lean "$file"
           done
+      - name: Check archived Free threat certificate
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path ../../Cargo.toml --locked -p caro-engine --example lean_threat_fixtures
+          file="$RUNNER_TEMP/CaroThreatArchive.lean"
+          cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-engine --example lean_threat_fixtures > "$file"
+          count="$(grep -c '^#guard ' "$file")"
+          echo "Threat archive: $count generated differential cases"
+          test "$count" -eq 12
+          lake env lean "$file"
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -165,6 +177,7 @@ jobs:
             ${{ runner.temp }}/CaroProperty-*.lean
             ${{ runner.temp }}/CaroMinimax-*.lean
             ${{ runner.temp }}/CaroAlphaBeta-*.lean
+            ${{ runner.temp }}/CaroThreatArchive.lean
             ${{ runner.temp }}/FalseAlphaBeta.log
           if-no-files-found: warn
           retention-days: 14

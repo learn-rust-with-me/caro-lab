@@ -6,3 +6,4 @@ import CaroVerify.Invariants
 import CaroVerify.Opening
 import CaroVerify.Minimax
 import CaroVerify.AlphaBeta
+import CaroVerify.Threat
