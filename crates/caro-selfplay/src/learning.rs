@@ -203,7 +203,7 @@ impl State {
         let promoted = trial.promoted();
         Ok(Self {
             attempts,
-            generation: self.generation + u64::from(promoted),
+            generation: self.generation + if promoted { 1 } else { 0 },
             weights: if promoted {
                 trial.candidate
             } else {
@@ -632,6 +632,35 @@ mod tests {
         let mut v = a.encode(Rule::Free, false);
         v["engine"] = json!("incompatible");
         assert!(State::decode(&v, Rule::Free, false).is_none());
+    }
+
+    #[test]
+    fn actual_engine_paired_forced_win() {
+        // X has four adjacent stones; O has no immediate winning line.
+        // Both paired games must finish with X winning regardless of profile.
+        let opening = Opening {
+            moves: vec![112, 0, 113, 2, 114, 4, 115, 6],
+            seed: 42,
+        };
+        let cancel = AtomicBool::new(false);
+        let mut arena = Arena {
+            rule: Rule::Free,
+            nc: false,
+            control: SearchControl {
+                cancel: &cancel,
+                deadline: Some(Instant::now() + Duration::from_secs(15)),
+            },
+            guard: Guard::new(),
+            incumbent: Weights::default(),
+            candidate: mutate(Weights::default(), 0),
+        };
+        let progress = Progress::default();
+        let tally = arena.stage(&[opening], &progress).unwrap();
+        assert_eq!(progress.completed(), 2);
+        assert_eq!(tally.wins_x, 1);
+        assert_eq!(tally.wins_o, 0);
+        assert_eq!(tally.losses, 1);
+        assert_eq!(tally.draws, 0);
     }
 
     #[test]

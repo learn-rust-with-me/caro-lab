@@ -34,7 +34,7 @@ impl Game {
                     || "Chưa có kết quả kiểm định.".to_owned(),
                     |trial| {
                         let score = |t: caro_selfplay::learning::Tally| {
-                            format!("{}/{} điểm x2", t.points_twice(), 2 * t.games())
+                            format!("{:.1}% / {} ván", 50.0 * f64::from(t.points_twice()) / f64::from(t.games()), t.games())
                         };
                         format!(
                             "Sàng lọc: {} | Holdout: {}",
