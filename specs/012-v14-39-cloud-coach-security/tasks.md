@@ -13,3 +13,5 @@
 No source-complete task is a claim of executed tests or final acceptance.
 
 T004–T006 are source-complete, including eleven offline tests. No Rust execution or real API UAT is claimed yet. T007–T009 remain open.
+
+Run 48254041467 on 0683393 passed Resolve, Audit, Gitleaks and original Clippy (exit 0), but both platform jobs and strict_source failed on two Rustfmt differences in coach.rs. Exact formatting correction 3a24f88b69d69d71a903e3838c4c7b9efb878fd9. Combined strict acceptance remains open.

@@ -1,5 +1,5 @@
 //! Iced presentation; event routing and persistence remain in the application.
-use super::{analysis, board_view, clock_text, coord, deep_review, mark, ui, Game, Msg};
+use super::{board_view, clock_text, coord, mark, ui, Game, Msg};
 use crate::engine::{Rule, N};
 use iced::{
     widget::{button, column, container, row, scrollable, text},
@@ -65,7 +65,7 @@ impl Game {
             action(
                 Icon::Chart,
                 "Phân tích",
-                "Elo và chiến thuật",
+                "Thống kê ván đấu và AI Coach",
                 self.page == 3,
                 Some(Msg::Page(3))
             ),
@@ -155,12 +155,7 @@ impl Game {
                             ))
                             .size(12)
                         )
-                        .on_press(Msg::Replay(i)),
-                        control("Phân tích", false).on_press(Msg::Inspect(i)),
-                        control("Deep review", false).on_press_maybe(
-                            (!self.catalog.loading() && !self.tasks.review_pending())
-                                .then_some(Msg::DeepInspect(i))
-                        )
+                        .on_press(Msg::Replay(i))
                     ]
                     .spacing(8),
                 );
@@ -316,7 +311,7 @@ impl Game {
                 id: Some(self.catalog.page_len() + j),
             })
             .collect();
-        let bars = ui::chart::line(samples, Msg::Inspect);
+        let bars = ui::chart::line(samples, Msg::Replay);
 
         let clocks = row![
             control("Không giờ", self.limit == 0).on_press(Msg::Time(0)),
@@ -533,8 +528,7 @@ impl Game {
                             "Chọn một ván để xem lại từng nước đi"
                         }),
                         control("Làm mới", false).on_press_maybe(
-                            (!self.catalog.loading() && !self.tasks.review_pending())
-                                .then_some(Msg::Page(2))
+                            (!self.catalog.loading()).then_some(Msg::Page(2))
                         ),
                         row![
                             control("Trang trước", false).on_press_maybe(
@@ -560,23 +554,6 @@ impl Game {
                 )
                 .width(Length::Fill)
                 .into(),
-                3 if self.tasks.review_pending() => panel(
-                    column![
-                        text("Deep review đang chạy").size(24),
-                        muted("Tìm kiếm nền, giới hạn 250 ms mỗi nước"),
-                        control("Hủy", false).on_press(Msg::CancelReview)
-                    ]
-                    .spacing(12),
-                )
-                .into(),
-                3 if self.deep.is_some() => {
-                    let (i, r) = self.deep.as_ref().unwrap();
-                    deep_review::view(*i, r, self.review_selected, self.review_guess, self.light)
-                }
-                3 if self.analysis.is_some() => {
-                    let (i, a) = self.analysis.as_ref().unwrap();
-                    analysis::view(&self.catalog.records()[*i], a, *i)
-                }
                 3 => column![
                     metrics,
                     panel(

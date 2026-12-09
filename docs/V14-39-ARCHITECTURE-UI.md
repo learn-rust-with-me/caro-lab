@@ -168,3 +168,7 @@ TaskController stale IDs, ticket drain, offline hints and persistence
 are unchanged. Path/storage and completion-on-write-failure review
 remain the next security slices. No new dependency, lockfile, engine,
 schema, version, CPU quota, PR, master merge or release.
+
+## Owner decision — remove move evaluation (2026-12-09)
+
+Remove both automatic and explicit desktop per-move rating and Deep Review, including history entry points, canvas badges/recommendation arrows, review worker/task state and its GUI cache implementation. Preserve match-result statistics/Elo, plain replay, Hint and current-position Coach. The engine evaluator and developer-only caro-review crate remain for search and regression evidence; no historical user data deletion or migration. Future V15–V19 plans must exclude player move-grading, MultiPV may remain an internal search diagnostic, rating refers to match-level performance only. Four task kinds remain; shutdown and history guards are adapted. Prior cloud fmt repaired separately; tests and exact-head CI remain required. Lean PR #8 merged into master at 62a48cb after Rust and formal verification checks; no new V14.39 merge implied.

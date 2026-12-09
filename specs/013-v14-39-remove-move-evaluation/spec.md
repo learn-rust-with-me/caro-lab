@@ -1,0 +1,3 @@
+# Feature Specification: remove desktop move evaluation
+
+Owner instruction: 2026-12-09. Remove live and history per-move grading, heuristic scores, deep review, arrows, badge rendering and the GUI review/cache worker. Remove event routes and associated state. Retain legal game moves, search/evaluation internals, developer-only benchmark and regression tools, existing recorded games, plain replay, match-level result statistics and optional current-position Hint/Coach. Do not delete old data/cache files. Update roadmap to exclude future move rating UI. Exact-head Windows/Linux strict verification required before merge. No automatic promotion of other experimental PRs.

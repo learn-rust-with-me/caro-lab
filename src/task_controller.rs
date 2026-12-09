@@ -17,9 +17,6 @@ pub(super) struct TaskController {
     bot_cancel: Cancel,
     batch_running: bool,
     batch_cancel: Cancel,
-    review_epoch: u64,
-    review_pending: bool,
-    review_cancel: Cancel,
     coach_sequence: u64,
     coach_request: Option<(u64, u64)>,
 }
@@ -31,10 +28,6 @@ impl TaskController {
 
     pub(super) fn batch_running(&self) -> bool {
         self.batch_running
-    }
-
-    pub(super) fn review_pending(&self) -> bool {
-        self.review_pending
     }
 
     pub(super) fn coach_pending(&self) -> bool {
@@ -100,30 +93,6 @@ impl TaskController {
         true
     }
 
-    pub(super) fn begin_review(&mut self) -> (u64, Cancel, Ticket) {
-        debug_assert!(!self.review_pending);
-        self.review_epoch = self.review_epoch.wrapping_add(1);
-        self.review_pending = true;
-        self.review_cancel = Default::default();
-        (
-            self.review_epoch,
-            self.review_cancel.clone(),
-            self.shutdown.ticket(WorkKind::Review),
-        )
-    }
-
-    pub(super) fn cancel_review(&self) {
-        self.review_cancel.store(true, Ordering::Relaxed);
-    }
-
-    pub(super) fn finish_review(&mut self, epoch: u64) -> bool {
-        if !self.review_pending || epoch != self.review_epoch {
-            return false;
-        }
-        self.review_pending = false;
-        true
-    }
-
     pub(super) fn begin_coach(&mut self) -> (u64, Ticket) {
         debug_assert!(!self.coach_pending());
         self.coach_sequence = self.coach_sequence.wrapping_add(1);
@@ -153,7 +122,6 @@ impl TaskController {
     pub(super) fn cancel_all(&mut self) {
         self.advance_epoch();
         self.cancel_batch();
-        self.cancel_review();
     }
 
     pub(super) fn closing(&self) -> bool {
@@ -214,23 +182,6 @@ mod tests {
         assert!(state.finish_batch(new));
         assert!(!state.finish_batch(new));
         drop((ticket, new_ticket));
-    }
-
-    #[test]
-    fn cancelled_review_can_return_partial_result_once() {
-        let mut state = TaskController::default();
-        let (old, cancel, old_ticket) = state.begin_review();
-        state.cancel_review();
-        assert!(cancel.load(Ordering::Relaxed));
-        assert!(state.review_pending());
-        assert!(state.finish_review(old));
-        let (new, fresh, new_ticket) = state.begin_review();
-        assert!(!fresh.load(Ordering::Relaxed));
-        assert!(!state.finish_review(old));
-        assert!(state.review_pending());
-        assert!(state.finish_review(new));
-        assert!(!state.finish_review(new));
-        drop((old_ticket, new_ticket));
     }
 
     #[test]

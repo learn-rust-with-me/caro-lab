@@ -7,13 +7,12 @@ use std::time::{Duration, Instant};
 pub(super) enum WorkKind {
     Bot,
     Batch,
-    Review,
     History,
     Coach,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct WorkSnapshot([usize; 5]);
+pub(super) struct WorkSnapshot([usize; 4]);
 
 impl WorkSnapshot {
     pub(super) fn total(self) -> usize {
@@ -21,8 +20,8 @@ impl WorkSnapshot {
     }
 
     pub(super) fn describe(self) -> String {
-        let [bot, batch, review, history, coach] = self.0;
-        format!("Bot: {bot} | Self-play: {batch} | Review: {review} | History: {history} | Coach: {coach}")
+        let [bot, batch, history, coach] = self.0;
+        format!("Bot: {bot} | Self-play: {batch} | History: {history} | Coach: {coach}")
     }
 }
 
@@ -135,7 +134,7 @@ mod tests {
         let state = Shutdown::default();
         drop(state.ticket(WorkKind::History));
         assert_eq!(state.active(), 0);
-        let ticket = state.ticket(WorkKind::Review);
+        let ticket = state.ticket(WorkKind::Coach);
         let result = std::thread::spawn(move || {
             let _ticket = ticket;
             panic!("simulated worker failure");
@@ -150,16 +149,15 @@ mod tests {
         let mut state = Shutdown::default();
         let bot = state.ticket(WorkKind::Bot);
         let batch = state.ticket(WorkKind::Batch);
-        let review = state.ticket(WorkKind::Review);
         let history = state.ticket(WorkKind::History);
         let coach = state.ticket(WorkKind::Coach);
         let extra_bot = state.ticket(WorkKind::Bot);
-        assert_eq!(state.snapshot(), WorkSnapshot([2, 1, 1, 1, 1]));
+        assert_eq!(state.snapshot(), WorkSnapshot([2, 1, 1, 1]));
         let now = Instant::now();
         let id = window::Id::unique();
         assert!(state.request(id));
-        drop((bot, batch, review, history, coach));
-        assert_eq!(state.snapshot(), WorkSnapshot([1, 0, 0, 0, 0]));
+        drop((bot, batch, history, coach));
+        assert_eq!(state.snapshot(), WorkSnapshot([1, 0, 0, 0]));
         assert!(state.ready(now).is_none());
         drop(extra_bot);
         assert_eq!(state.snapshot(), WorkSnapshot::default());

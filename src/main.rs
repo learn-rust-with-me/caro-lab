@@ -1,11 +1,9 @@
 mod coach;
 use coach::coach;
-mod analysis;
 mod app_view;
 mod arena_view;
 mod batch_checkpoint;
 mod board_view;
-mod deep_review;
 mod diversity;
 mod engine;
 mod history_controller;
@@ -32,14 +30,6 @@ enum Msg {
     ConfirmNew,
     CancelNew,
     HistoryPage(i32),
-    DeepInspect(usize),
-    DeepDone(u64, usize, deep_review::Review),
-    ReviewSelect(usize),
-    ReviewGuess(usize),
-    CancelReview,
-    Inspect(usize),
-    CloseAnalysis,
-    InspectPly(usize, usize),
     ThemeToggle,
     Settings,
     Language,
@@ -86,10 +76,6 @@ struct Game {
     workers: usize,
     confirm_new: bool,
     catalog: history_controller::HistoryController,
-    deep: Option<(usize, deep_review::Review)>,
-    review_selected: usize,
-    review_guess: Option<usize>,
-    analysis: Option<(usize, analysis::Audit)>,
     light: bool,
     settings_open: bool,
     english: bool,
@@ -153,10 +139,6 @@ impl Default for Game {
             workers: caro_selfplay::workers(),
             confirm_new: false,
             catalog: Default::default(),
-            deep: None,
-            review_selected: 0,
-            review_guess: None,
-            analysis: None,
             light: false,
             settings_open: true,
             english: false,
@@ -590,7 +572,7 @@ impl Game {
         if self.confirm_new
             && !matches!(
                 &m,
-                Msg::ConfirmNew | Msg::CancelNew | Msg::Tick | Msg::Bot(..) | Msg::DeepDone(..)
+                Msg::ConfirmNew | Msg::CancelNew | Msg::Tick | Msg::Bot(..)
             )
         {
             return Task::none();
@@ -598,9 +580,7 @@ impl Game {
         if self.tasks.batch_running()
             && !matches!(
                 &m,
-                Msg::DeepDone(..)
-                    | Msg::CancelReview
-                    | Msg::BatchDone(..)
+                Msg::BatchDone(..)
                     | Msg::StopSelf
                     | Msg::Tick
                     | Msg::ThemeToggle
@@ -628,62 +608,6 @@ impl Game {
             return Task::none();
         }
         match m {
-            Msg::DeepInspect(i)
-                if i < self.catalog.records().len()
-                    && !self.catalog.loading()
-                    && !self.tasks.review_pending() =>
-            {
-                let (e, cancel, ticket) = self.tasks.begin_review();
-                let v = self.catalog.records()[i].clone();
-                self.deep = None;
-                self.page = 3;
-                return Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || {
-                            let _ticket = ticket;
-                            deep_review::cached_run(&v, &cancel, 250)
-                        })
-                        .await
-                        .unwrap_or_else(|_| deep_review::Review {
-                            rows: vec![],
-                            warning: "Worker failed".into(),
-                        })
-                    },
-                    move |r| Msg::DeepDone(e, i, r),
-                );
-            }
-            Msg::DeepDone(e, i, r) if self.tasks.finish_review(e) => {
-                self.review_selected = r.rows.iter().position(Option::is_some).unwrap_or(0);
-                self.review_guess = None;
-                self.deep = Some((i, r));
-            }
-            Msg::CancelReview => {
-                self.tasks.cancel_review();
-            }
-            Msg::ReviewSelect(i) => {
-                self.review_selected = i;
-                self.review_guess = None;
-            }
-            Msg::ReviewGuess(p) => self.review_guess = Some(p),
-            Msg::Inspect(i) if i < self.catalog.records().len() => {
-                self.deep = None;
-                self.analysis = Some((i, analysis::audit(&self.catalog.records()[i])));
-                self.page = 3;
-            }
-            Msg::CloseAnalysis => {
-                self.analysis = None;
-                self.deep = None;
-            }
-            Msg::InspectPly(i, n)
-                if (self.done || self.limit == 0)
-                    && i < self.catalog.records().len()
-                    && n <= self.catalog.records()[i]["moves"]
-                        .as_array()
-                        .map_or(0, |a| a.len()) =>
-            {
-                self.page = 0;
-                self.replay = Some((i, n));
-            }
             Msg::Workers(n) => self.workers = n.clamp(1, caro_selfplay::worker_limit()),
             Msg::ThemeToggle => self.light = !self.light,
             Msg::Settings => self.settings_open = !self.settings_open,
@@ -752,7 +676,6 @@ impl Game {
             Msg::BatchCount(n) if matches!(n, 1 | 10 | 100) => self.batch_count = n,
             Msg::Batch(count)
                 if !self.catalog.loading()
-                    && !self.tasks.review_pending()
                     && self.self_play
                     && self.headless
                     && !batch_checkpoint::pending() =>
@@ -761,19 +684,16 @@ impl Game {
             }
             Msg::ResumeBatch
                 if !self.catalog.loading()
-                    && !self.tasks.review_pending()
                     && batch_checkpoint::pending() =>
             {
                 return self.start_batch(0, true)
             }
             Msg::BatchDone(e, s) if self.tasks.finish_batch(e) => {
                 self.invalidate_history();
-                self.analysis = None;
-                self.deep = None;
                 self.replay = None;
                 self.notice = s;
             }
-            Msg::HistoryPage(d) if !self.tasks.review_pending() && !self.catalog.loading() => {
+            Msg::HistoryPage(d) if !self.catalog.loading() => {
                 if self.catalog.dirty() {
                     return self.refresh_history();
                 }
@@ -1051,7 +971,6 @@ mod shutdown_tests {
         };
         let (_, batch_cancel, batch_ticket) = g.tasks.begin_batch();
         let (epoch, bot_cancel, bot_ticket) = g.tasks.begin_bot();
-        let (_, review_cancel, review_ticket) = g.tasks.begin_review();
         let history_ticket = g.tasks.history_ticket();
         let id = iced::window::Id::unique();
         let _ = g.update(Msg::CloseRequested(id));
@@ -1059,7 +978,6 @@ mod shutdown_tests {
         assert!(g.paused && !g.watch_auto);
         assert!(batch_cancel.load(Ordering::Relaxed));
         assert!(bot_cancel.load(Ordering::Relaxed));
-        assert!(review_cancel.load(Ordering::Relaxed));
         assert_ne!(g.tasks.epoch_for_test(), epoch);
         let frozen = g.tasks.epoch_for_test();
         let board = g.b;
@@ -1068,7 +986,7 @@ mod shutdown_tests {
         let _ = g.update(Msg::CloseRequested(id));
         assert_eq!(g.b, board);
         assert_eq!(g.tasks.epoch_for_test(), frozen);
-        assert_eq!(g.tasks.work_snapshot().total(), 4);
-        drop((batch_ticket, bot_ticket, review_ticket, history_ticket));
+        assert_eq!(g.tasks.work_snapshot().total(), 3);
+        drop((batch_ticket, bot_ticket, history_ticket));
     }
 }

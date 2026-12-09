@@ -73,8 +73,6 @@ impl HistoryController {
 impl Game {
     fn install_history_page(&mut self, rows: Vec<(i64, Value)>, target: usize) {
         self.replay = None;
-        self.analysis = None;
-        self.deep = None;
         self.catalog.install_page(rows, target);
     }
     pub(super) fn invalidate_history(&mut self) {
@@ -82,11 +80,7 @@ impl Game {
         self.catalog.revision = self.catalog.revision.wrapping_add(1);
     }
     pub(super) fn refresh_history(&mut self) -> Task<Msg> {
-        if self.catalog.loading
-            || self.tasks.batch_running()
-            || self.tasks.review_pending()
-            || self.persistence.has_pending_history()
-        {
+        if self.catalog.loading || self.tasks.batch_running() || self.persistence.has_pending_history() {
             return Task::none();
         }
         self.catalog.loading = true;
@@ -111,10 +105,7 @@ impl Game {
         result: Result<history_view::Snapshot, String>,
     ) {
         self.catalog.loading = false;
-        if revision != self.catalog.revision
-            || self.persistence.has_pending_history()
-            || self.tasks.review_pending()
-        {
+        if revision != self.catalog.revision || self.persistence.has_pending_history() {
             self.catalog.dirty = true;
             return;
         }
@@ -248,35 +239,28 @@ mod tests {
     }
 
     #[test]
-    fn blocked_refresh_keeps_previous_catalog() {
-        for review_pending in [false, true] {
-            let mut game = Game {
-                persistence: if review_pending {
-                    Default::default()
-                } else {
-                    crate::persistence_controller::PersistenceController::with_pending_for_test(
-                        json!({"match_id":"pending"}),
-                    )
+    fn pending_write_keeps_previous_catalog() {
+        let mut game = Game {
+            persistence: crate::persistence_controller::PersistenceController::with_pending_for_test(
+                json!({"match_id":"pending"}),
+            ),
+            ..Default::default()
+        };
+        game.catalog.summary.total = 9;
+        game.catalog.loading = true;
+        game.finish_history(
+            game.catalog.revision,
+            Ok(history_view::Snapshot {
+                summary: history_view::Summary {
+                    total: 42,
+                    ..Default::default()
                 },
-                ..Default::default()
-            };
-            let _review = review_pending.then(|| game.tasks.begin_review());
-            game.catalog.summary.total = 9;
-            game.catalog.loading = true;
-            game.finish_history(
-                game.catalog.revision,
-                Ok(history_view::Snapshot {
-                    summary: history_view::Summary {
-                        total: 42,
-                        ..Default::default()
-                    },
-                    rows: vec![],
-                }),
-            );
-            assert_eq!(game.catalog.summary().total, 9);
-            assert!(game.catalog.dirty());
-            assert!(!game.catalog.loading());
-        }
+                rows: vec![],
+            }),
+        );
+        assert_eq!(game.catalog.summary().total, 9);
+        assert!(game.catalog.dirty());
+        assert!(!game.catalog.loading());
     }
 
     #[test]
