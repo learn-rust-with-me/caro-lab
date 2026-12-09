@@ -16,7 +16,7 @@ printf '%s\n' "$(git -C "$root" rev-parse HEAD)" > "$evidence/source-commit.txt"
 sha256sum "$source" > "$evidence/rust-source.sha256"
 "$tools/aeneas" -version | tee "$evidence/aeneas-version.txt"
 test "$(cat "$evidence/aeneas-version.txt")" = 'aeneas nightly-2026.12.09-0a8562f'
-"$tools/charon" --version | tee "$evidence/charon-version.txt"
+"$tools/charon" version | tee "$evidence/charon-version.txt"
 export RUSTUP_TOOLCHAIN=nightly-2026-11-25
 (
   cd "$stage"

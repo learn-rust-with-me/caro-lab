@@ -52,3 +52,10 @@ Aeneas extraction/proof workflow on the same commit. Retain actual
 generated LLBC and Lean, proof log, toolchain and dependency manifests,
 source and release hashes. Do not count skipped conditional UAT
 or benchmark jobs as passes. No master merge.
+
+## Initial CI repair
+Run 48344676351 on 45e8c3b downloaded and verified the pinned release
+and installed the exact nightly successfully. Extraction stopped at
+Charon's CLI version probe: this pinned Charon uses the `version`
+subcommand, not `--version` (verified in its pinned cli.rs). Correct the
+probe without changing the pinned versions, checksum or proof gates.
