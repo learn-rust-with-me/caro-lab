@@ -253,12 +253,14 @@ pub fn quality_binding(session:&Path,export:&Path,repo:&Path,slug:&str,candidate
     check(entries(&r.repo,candidate_commit)?==r.candidate,"candidate_tree_mismatch")?;
     let tree=git_oid(&r.repo,None,&["rev-parse","--verify",&format!("{candidate_commit}^{{tree}}")],None)?;
     let field=|key:&str|r.ticket[key].as_str().map(str::to_owned).ok_or(Error::Invalid("ticket_binding"));
-    Ok(crate::quality::Binding{
+    let binding=crate::quality::Binding{
         application:field("application")?,base_commit:r.base.clone(),candidate_commit:candidate_commit.into(),
         candidate_tree:tree,baseline_sha256:field("baseline_sha256")?,candidate_sha256:field("candidate_sha256")?,
         plan_sha256:field("plan_sha256")?,implementation_sha256:field("implementation_sha256")?,
         session_head_sha256:field("session_head_sha256")?,
-    })
+    };
+    binding.validate().map_err(|_|Error::Invalid("quality_binding_scope"))?;
+    Ok(binding)
 }
 
 #[cfg(test)]

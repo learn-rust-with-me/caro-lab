@@ -62,8 +62,8 @@ pub struct Binding{
     pub implementation_sha256:String,pub session_head_sha256:String,
 }
 impl Binding{
-    fn validate(&self)->Result<()>{
-        check(id(&self.application)&&self.base_commit!=self.candidate_commit
+    pub(crate) fn validate(&self)->Result<()>{
+        check(self.application=="caro-lab"&&self.base_commit!=self.candidate_commit
             &&self.baseline_sha256!=self.candidate_sha256
             &&[&self.base_commit,&self.candidate_commit,&self.candidate_tree].iter().all(|s|hex(s,40))
             &&[&self.baseline_sha256,&self.candidate_sha256,&self.plan_sha256,&self.implementation_sha256,
@@ -372,6 +372,13 @@ mod tests{
         let r=report(&b,&s,&e).unwrap();
         assert_eq!(r.decision,"retain_champion");assert_eq!(r.blockers.len(),2);
         assert!(!within(100,116,115));assert!(within(100,115,115));
+    }
+    #[test]
+    fn caro_policy_cannot_validate_another_application(){
+        let (mut b,s,mut e)=fixture();
+        b.application="ai-book-translator".into();
+        e.binding=b.clone();
+        assert!(report(&b,&s,&e).is_err());
     }
     #[test]
     fn signatures_and_binding_cannot_be_reused_for_another_candidate(){
