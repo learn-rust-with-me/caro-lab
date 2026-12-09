@@ -10,9 +10,7 @@ pub struct DiskIndex {
 }
 impl DiskIndex {
     pub fn open(path: &Path) -> io::Result<Self> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
+        super::path_guard::prepare_sqlite(path)?;
         let db = Connection::open(path).map_err(err)?;
         db.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; CREATE TABLE IF NOT EXISTS keys (scope TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY(scope,key)) WITHOUT ROWID; DELETE FROM keys; CREATE TABLE IF NOT EXISTS event_payloads (scope TEXT NOT NULL, key TEXT NOT NULL, location TEXT NOT NULL, payload TEXT NOT NULL, conflict INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,key)) WITHOUT ROWID; DELETE FROM event_payloads; BEGIN IMMEDIATE;").map_err(err)?;
         Ok(Self {

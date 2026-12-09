@@ -63,7 +63,7 @@ impl Summary {
     }
 }
 fn path() -> std::path::PathBuf {
-    crate::history_dir().join("../checkpoints/gui-history.sqlite")
+    crate::batch_checkpoint::root().join("checkpoints/gui-history.sqlite")
 }
 #[derive(Debug, Clone)]
 pub struct Snapshot {

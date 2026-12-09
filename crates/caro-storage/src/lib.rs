@@ -7,6 +7,7 @@ pub mod dataset_audit;
 pub mod dataset_export;
 pub mod disk_index;
 pub mod history_index;
+mod path_guard;
 pub mod runtime_paths;
 #[cfg(test)]
 #[path = "../../../tests/support/process_crash.rs"]
@@ -81,6 +82,7 @@ pub fn visit_valid_indexed(
     mut unique: impl FnMut(&str) -> io::Result<bool>,
     mut visit: impl FnMut(Value) -> io::Result<()>,
 ) -> io::Result<()> {
+    path_guard::directory(dir)?;
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -95,7 +97,7 @@ pub fn visit_valid_indexed(
     }
     files.sort();
     for p in files {
-        let file = std::fs::File::open(&p)?;
+        let file = data_transfer::regular(&p)?;
         for (i, line) in BufReader::new(file).split(b'\n').enumerate() {
             let line = line?;
             if line.iter().all(|b| b.is_ascii_whitespace()) {
@@ -134,9 +136,12 @@ pub fn load(dir: &Path) -> Vec<Value> {
 /// Exclusive project-wide lock. Keep the returned file open for the process lifetime.
 /// Never delete the lock file: another process could be holding its inode.
 pub fn lock_project(dir: &Path) -> io::Result<std::fs::File> {
+    path_guard::directory(dir)?;
     std::fs::create_dir_all(dir)?;
+    path_guard::directory(dir)?;
     // Never open an interrupted restore as live data.
     data_transfer::ensure_complete(dir)?;
+    path_guard::managed_root(dir)?;
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -158,9 +163,7 @@ pub fn append(path: &Path, v: &Value) -> io::Result<()> {
 }
 /// Also used for self-play move and incomplete-match logs.
 pub fn append_jsonl(path: &Path, v: &Value) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    path_guard::prepare_file(path)?;
     let mut f = std::fs::OpenOptions::new()
         .create(true)
         .read(true)

@@ -1,4 +1,5 @@
 //! Rebuildable history catalog; callers hold the project lock during rebuild.
+use super::{data_transfer, path_guard};
 use rusqlite::{params, Connection};
 use serde_json::Value;
 use std::{io, path::Path};
@@ -17,9 +18,8 @@ impl HistoryIndex {
         history: &Path,
         mut check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<Self> {
-        if let Some(p) = path.parent() {
-            std::fs::create_dir_all(p)?;
-        }
+        path_guard::directory(history)?;
+        path_guard::prepare_sqlite(path)?;
         let mut db = Connection::open(path).map_err(err)?;
         db.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; CREATE TABLE IF NOT EXISTS records(seq INTEGER PRIMARY KEY, match_id TEXT UNIQUE, payload TEXT NOT NULL);").map_err(err)?;
         let tx = db.transaction().map_err(err)?;
@@ -51,12 +51,11 @@ impl HistoryIndex {
         history: &Path,
         mut check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<Self> {
-        use std::fs::{self, File};
+        use std::fs;
         use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
         check()?;
-        if let Some(p) = path.parent() {
-            fs::create_dir_all(p)?;
-        }
+        path_guard::directory(history)?;
+        path_guard::prepare_sqlite(path)?;
         let mut db = Connection::open(path).map_err(err)?;
         db.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; CREATE TABLE IF NOT EXISTS records(seq INTEGER PRIMARY KEY, match_id TEXT UNIQUE, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS source_files(name TEXT PRIMARY KEY, bytes INTEGER NOT NULL, stamp TEXT NOT NULL, complete INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS refresh_state(version INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS summary_cache(name TEXT PRIMARY KEY, cursor INTEGER NOT NULL, payload TEXT NOT NULL);").map_err(err)?;
         let mut files = Vec::new();
@@ -72,10 +71,10 @@ impl HistoryIndex {
                         .and_then(|x| x.to_str())
                         .ok_or_else(|| io::Error::other("Non-UTF8 history filename"))?
                         .to_owned();
-                    let m = fs::metadata(&p)?;
+                    let mut f = data_transfer::regular(&p)?;
+                    let m = f.metadata()?;
                     let stamp = format!("{:?}", m.modified()?);
                     let len = i64::try_from(m.len()).map_err(io::Error::other)?;
-                    let mut f = File::open(&p)?;
                     let complete = if len == 0 {
                         true
                     } else {
@@ -129,7 +128,7 @@ impl HistoryIndex {
                 0
             };
             if offset < *len {
-                let mut f = File::open(p)?;
+                let mut f = data_transfer::regular(p)?;
                 f.seek(SeekFrom::Start(offset as u64))?;
                 for line in BufReader::new(f.take((*len - offset) as u64)).split(b'\n') {
                     if visited.is_multiple_of(256) {
@@ -150,7 +149,9 @@ impl HistoryIndex {
                     }
                 }
             }
-            let m = fs::metadata(p)?;
+            path_guard::file(p)?;
+            let m = fs::symlink_metadata(p)?;
+            data_transfer::plain(&m)?;
             if m.len() != *len as u64 || format!("{:?}", m.modified()?) != *stamp {
                 return Err(io::Error::other("History changed during refresh; retry"));
             }
@@ -168,6 +169,7 @@ impl HistoryIndex {
         Ok(Self { db })
     }
     pub fn open(path: &Path) -> io::Result<Self> {
+        path_guard::sqlite(path)?;
         let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(err)?;
         db.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE;")

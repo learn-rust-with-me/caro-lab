@@ -2,7 +2,7 @@
 use std::{
     ffi::OsStr,
     io,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 /// Absolute explicit override, conventional Cargo workspace layout, or a
@@ -14,6 +14,12 @@ pub fn resolve(executable: &Path, configured: Option<&OsStr>) -> io::Result<Path
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "CARO_DATA_DIR must be an absolute path",
+            ));
+        }
+        if path.components().any(|part| part == Component::ParentDir) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "CARO_DATA_DIR must not contain parent traversal",
             ));
         }
         return Ok(path);
@@ -68,6 +74,19 @@ mod tests {
         assert_eq!(resolve(&exe, Some(custom.as_os_str())).unwrap(), custom);
         assert!(resolve(&exe, Some(OsStr::new("relative"))).is_err());
         assert!(resolve(&exe, Some(OsStr::new(""))).is_err());
+    }
+
+    #[test]
+    fn explicit_override_rejects_parent_traversal() {
+        let temp = std::env::temp_dir();
+        let exe = temp.join("portable/caro-lab");
+        let ambiguous = temp.join("outside/../data");
+        assert_eq!(
+            resolve(&exe, Some(ambiguous.as_os_str()))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Durable completed-match commit store and replayable JSONL projection.
 //! Caller must hold the exclusive project lock. SQLite is authoritative for
 //! new completed matches; daily JSONL remains the compatibility read model.
-use super::{append, append_jsonl, valid_record};
+use super::{append, append_jsonl, data_transfer, path_guard, valid_record};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::{
@@ -61,7 +61,10 @@ fn validate(v: &Value) -> io::Result<()> {
 }
 // Bounded streaming reader. Malformed legacy rows are preserved on disk.
 fn scan(path: &Path, mut visit: impl FnMut(Value) -> io::Result<()>) -> io::Result<()> {
-    let file = match fs::File::open(path) {
+    if let Some(parent) = path.parent() {
+        path_guard::directory(parent)?;
+    }
+    let file = match data_transfer::regular(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
@@ -132,11 +135,10 @@ impl HistoryStore {
     /// Register existing valid daily history rows in one migration transaction.
     /// Never rewrite legacy JSONL. Do not use older writers after migration.
     pub fn open(root: &Path) -> io::Result<Self> {
+        path_guard::directory(root)?;
+        path_guard::directory(&root.join("history"))?;
         let path = db_path(root);
-        fs::create_dir_all(
-            path.parent()
-                .ok_or_else(|| invalid("Missing database parent"))?,
-        )?;
+        path_guard::prepare_sqlite(&path)?;
         let mut db = Connection::open(path).map_err(sql)?;
         db.busy_timeout(std::time::Duration::from_secs(3))
             .map_err(sql)?;
