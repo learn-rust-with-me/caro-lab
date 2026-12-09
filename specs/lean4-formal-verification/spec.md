@@ -1,0 +1,19 @@
+# Specification: Lean 4 formal verification framework
+
+Status: bootstrap candidate, not release evidence.
+
+## User stories
+- As a maintainer, I want kernel-checked rules properties so an invalid proof cannot be accepted as a valid theorem.
+- As a Rust developer, I want deterministic comparisons between public Rust functions and an independently written Lean model so behavioral divergence is detected in CI.
+- As a reviewer, I want a clear evidence boundary between theorems, finite tests, and unverified runtime behavior.
+
+## Requirements
+FR-001: Use pinned Lean/Lake and SHA-pinned CI actions. Do not introduce runtime or Cargo dependencies.
+FR-002: Formalize the four win classifiers and board basic legality against the exact baseline contract, including Blocked exact-five and edge semantics.
+FR-003: Prove classifier characterizations, double-blocked rejection, Free monotonicity, out-of-bounds rejection, and occupied-cell illegality.
+FR-004: Differential checks must call existing caro-core win and legal and cover both sides, four directions, all four rules, representative run lengths, endpoint states, edge positions, invalid position and no-center legality.
+FR-005: Build must fail on rejected proofs, non-allowlisted proof axioms, fixture mismatch or inadequate case count. Negative control must demonstrate a false executable check fails.
+FR-006: Document unproved scope and do not change production rules or merge automatically.
+
+## Acceptance
+A clean exact-commit GitHub Actions formal-verification job, retained fixture artifact, at least 1000 generated checks, and reviewed specification. Existing Rust/security CI remains independent. Branch protection must be reviewed separately.
