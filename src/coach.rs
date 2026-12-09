@@ -172,12 +172,7 @@ async fn read_advice(mut response: reqwest::Response) -> Result<String, CoachErr
     parse_advice(&body)
 }
 
-async fn request_coach(
-    b: Board,
-    s: u8,
-    r: &'static str,
-    nc: bool,
-) -> Result<String, CoachError> {
+async fn request_coach(b: Board, s: u8, r: &'static str, nc: bool) -> Result<String, CoachError> {
     let key = match std::env::var("OPENAI_API_KEY") {
         Ok(key) => key,
         Err(std::env::VarError::NotPresent) => return Err(CoachError::MissingKey),
@@ -380,10 +375,7 @@ mod tests {
             assert_eq!(error, CoachError::Http(code));
             assert_eq!(error.message(), format!("API trả về HTTP {code}"));
         }
-        assert_eq!(
-            CoachError::Network.message(),
-            CoachError::Client.message()
-        );
+        assert_eq!(CoachError::Network.message(), CoachError::Client.message());
         assert_eq!(
             CoachError::InvalidKey.message(),
             "OPENAI_API_KEY không hợp lệ."
