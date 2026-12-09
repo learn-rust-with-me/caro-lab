@@ -106,7 +106,16 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T066 Author payload identity and physical collision traces.
 - [x] T067 Author count, saturation and memory contracts and actual allocation tests.
 - [x] T068 Wire 4456 new guards, all 2933 adapted TT guards, prior Expert gates and negative control (28479 cumulative expected).
-- [ ] T069 Verify exact candidate CI, evidence and compatibility; only then accept. No cross-branch engine merge.
+- [x] T069 Accept exact b10341d: both CI PASS, 28479 guards.
 
 - [x] T070 Diagnose initial 7B kernel failure 48282095764; repair scan proof elaboration and reserved binder, preserving propositions and tests.
-- [ ] T071 Verify repaired exact candidate before acceptance.
+- [x] T071 Verify repaired exact candidate; record 1186 declarations and artifact 16272574043.
+
+## Phase 8A — pinned Aeneas candidate
+- [x] T072 Carry accepted common PackedTable model/evidence to isolated candidate bb7661b.
+- [ ] T073 Accept exact common CI and fast-forward integration/lean4.
+- [x] T074 Pin upstream toolchain and release checksum; preserve independent original Lean package.
+- [x] T075 Extract shared scalar source actually called in production board, rule, move and BoardKey code; add regression tests.
+- [x] T076 Author extraction/axiom CI and eleven direct theorem candidates.
+- [ ] T077 Verify real LLBC/generated definitions, eleven theorem kernel/axiom results and all baseline 28479 guards plus Rust workspace/security; repair failures without stubs or weakened gates.
+- [ ] T078 Phase 8B direct board access/placement and packed word update/whole key refinement, Renju recursion later.

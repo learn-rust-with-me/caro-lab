@@ -1,0 +1,85 @@
+name: Aeneas Rust extraction and direct proofs
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aeneas-extraction:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download and verify pinned Aeneas release
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$GITHUB_WORKSPACE/verification/aeneas/.toolchain"
+          archive="$RUNNER_TEMP/aeneas-linux-x86_64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 300 \
+            'https://github.com/AeneasVerif/aeneas/releases/download/nightly-2026.12.09-0a8562f/aeneas-linux-x86_64.tar.gz' -o "$archive"
+          printf '%s  %s\n' 'f12b4bab3fbc08a1f021432a8dd00a819aaf9e7f533d47b087e0d83f6e55a829' "$archive" | sha256sum -c -
+          mkdir -p "$dir"
+          tar -xzf "$archive" -C "$dir" --no-same-owner --no-same-permissions
+          test -x "$dir/aeneas"
+          test -x "$dir/charon"
+          test "$(cat "$dir/backends/lean/lean-toolchain")" = 'leanprover/lean4:v4.36.0'
+          test "$(jq -r '.packages[] | select(.name == "mathlib") | .rev' "$dir/backends/lean/lake-manifest.json")" = 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
+          grep -F 'nightly-2026-11-25' "$dir/rust-toolchain"
+          mkdir -p verification/aeneas/evidence
+          sha256sum "$archive" > verification/aeneas/evidence/release.sha256
+      - name: Install exact Charon compiler toolchain
+        run: rustup toolchain install nightly-2026-11-25 --profile minimal --component rustc-dev --component rust-src --component llvm-tools
+      - name: Extract exact production primitive source
+        shell: bash
+        run: bash verification/aeneas/extract.sh
+      - name: Prepare isolated Lean package
+        working-directory: verification/aeneas/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer="$RUNNER_TEMP/lean-action-install-elan-aeneas.sh"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            'https://raw.githubusercontent.com/leanprover/lean-action/f061402b660e0c34644504b324e830f2991d4865/scripts/install_elan.sh' -o "$installer"
+          bash "$installer"
+          "$HOME/.elan/bin/lake" update
+          # All transitive git revisions must match the verified release lock.
+          jq -S '[.packages[] | select(.type == "git") | {name,rev}] | sort_by(.name)' ../.toolchain/backends/lean/lake-manifest.json > ../evidence/upstream-deps.json
+          jq -S '[.packages[] | select(.type == "git") | {name,rev}] | sort_by(.name)' lake-manifest.json > ../evidence/resolved-deps.json
+          diff -u ../evidence/upstream-deps.json ../evidence/resolved-deps.json
+          cp lake-manifest.json ../evidence/lake-manifest.json
+      - name: Check generated Lean and direct theorems with axiom allowlist
+        uses: leanprover/lean-action@f061402b660e0c34644504b324e830f2991d4865 # v1.6.1
+        with:
+          lake-package-directory: verification/aeneas/lean
+          auto-config: false
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+          use-mathlib-cache: true
+          axiom-audit: true
+          axiom-audit-root: CaroAeneas
+          axiom-audit-allow: propext,Classical.choice,Quot.sound
+      - name: Retain proof and axiom output
+        working-directory: verification/aeneas/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake env lean CaroAeneas.lean | tee ../evidence/proofs.log
+          cp CaroAeneas.lean ../evidence/
+          test "$(grep -c '^theorem ' CaroAeneas.lean)" -eq 11
+      - name: Upload extraction and proof evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: aeneas-extraction-evidence
+          path: verification/aeneas/evidence/
+          if-no-files-found: warn
+          retention-days: 14

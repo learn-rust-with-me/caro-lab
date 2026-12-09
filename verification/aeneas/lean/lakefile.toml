@@ -1,0 +1,13 @@
+name = "caro_aeneas"
+version = "0.1.0"
+defaultTargets = ["CaroAeneas"]
+
+[[require]]
+name = "aeneas"
+path = "../.toolchain/backends/lean"
+
+[[lean_lib]]
+name = "CaroPrimitives"
+
+[[lean_lib]]
+name = "CaroAeneas"

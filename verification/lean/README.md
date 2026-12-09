@@ -53,3 +53,6 @@ See [PHASE-7.md](PHASE-7.md). Accepted a5d0333, 24006 guards, promoted to integr
 
 ## Phase 7B — isolated Expert candidate
 See [PHASE-7B.md](PHASE-7B.md). Expected 28479 guards (21090 Expert baseline + 2933 Phase 7A adapted + 4456 packed table). Kernel and full CI pending. Checkpoint LEAN4_PHASE7B_PACKED_TABLE_CI_PENDING.
+
+## Phase 7B accepted and Phase 8A
+Expert b10341d passed exact CI: 28479 guards. See PHASE-7B.md. Phase 8A introduces an isolated Aeneas extraction/Lean package; see [PHASE-8.md](PHASE-8.md). The legacy reference project stays pinned to Lean 4.32.1. Checkpoint LEAN4_PHASE8A_AENEAS_CI_PENDING.

@@ -1,6 +1,6 @@
 # Phase 7B — Packed BoardKey and bounded open addressing
 
-Status: source candidate, isolated Expert baseline df2b68c (accepted
+Status: accepted at b10341d on isolated Expert baseline df2b68c (accepted
 21090 guards). Phase 7A a5d0333 (24006 guards) was accepted and promoted
 to integration/lean4. See PHASE-7.md. The common Transposition.lean
 model is copied unchanged; the test-only Search::visit fixture uses
@@ -64,3 +64,14 @@ Second Lean attempt 48282274373 at 1f608bd reached the strict
 unused-simp-argument check: Nat.succ_eq_add_one was redundant in
 scan_reaches. Remove only that argument, retaining warningAsError,
 all theorem statements and every CI gate. Exact repaired CI pending.
+
+## Acceptance record — Phase 7B
+Exact b10341df523a827993f8f57910263019e87f3a8c: Lean 48282437018,
+Rust 48282436995 both passed. 1186 audited declarations, 28479 guards,
+4456 packed-table guards, 2933 adapted TT guards, four tests in each
+suite, expected negative controls, Linux/Windows, dependency audit and
+Gitleaks passed. Artifact 16272574043, 209010 bytes, reported digest
+sha256:c6bf4263167d79b63265ddda6cb2cf4ab5d2ae0d50cdb0e6658a1455e3da5392.
+Metadata verified, archive bytes not independently hashed. Conditional
+UAT/benchmark/release jobs skipped, not passes. Common model promotion
+candidate bb7661b created separately; no unrelated Expert merge.

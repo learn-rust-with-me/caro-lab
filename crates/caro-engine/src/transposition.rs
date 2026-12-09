@@ -1,5 +1,6 @@
 //! Root-local bounded transposition table with exact board verification.
 use super::{Board, Bound, N};
+use caro_core::verified_primitives::{boardkey_cell_valid, boardkey_shift, boardkey_word_index};
 use std::mem::size_of;
 
 pub(super) const MAX_ENTRIES: usize = 32_768;
@@ -13,10 +14,10 @@ impl BoardKey {
     fn pack(board: &Board) -> Option<Self> {
         let mut words = [0; WORDS];
         for (i, &cell) in board.iter().enumerate() {
-            if cell > 2 {
+            if !boardkey_cell_valid(cell) {
                 return None;
             }
-            words[i / 32] |= u64::from(cell) << (2 * (i % 32));
+            words[boardkey_word_index(i)] |= u64::from(cell) << boardkey_shift(i);
         }
         Some(Self(words))
     }

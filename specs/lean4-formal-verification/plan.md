@@ -59,3 +59,9 @@ Phase 6B.3.2 candidate uses the exact Expert source 48b9ff4 and copies the forma
 3. Add PackedTable.lean digit and chunk proofs, probe soundness/reachability, payload identity, saturation and memory contracts.
 4. Add test-only physical traces with independent reference map, actual pack and allocation tests, 4456 new guards and negative control; expected 28479 cumulative. Require exact candidate CI; fix failures without weakening gates.
 5. Full invariant preservation/refinement of production Rust and allocator behavior remain Aeneas/next steps. Keep Expert branch isolated; no unrelated master or engine merge.
+
+## Phase 8A
+1. Accept Phase 7B exact CI and carry compatible model through separate common candidate bb7661b; do not merge Expert engine into legacy.
+2. Pin Aeneas 0a8562f, Charon 3f69bd9, Rust nightly-2026-11-25 and Lean 4.36.0 in separate verification package. Check release SHA256 and upstream dependency lock.
+3. Extract a byte-identical production scalar module, check generated Lean without opaque stubs or sorry, and typecheck eleven direct proof candidates. Store LLBC, generated definitions, source hash, lock and axiom output as CI evidence.
+4. Retain Expert 28479 baseline guards and workspace/security checks; require all three workflows on exact candidate. Next prove actual array access/placement and packed word updates and full BoardKey refinement. Renju recursion remains separate.

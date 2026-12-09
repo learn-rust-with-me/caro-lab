@@ -1,0 +1,6 @@
+.toolchain/
+.extract/
+evidence/
+lean/.lake/
+lean/lake-manifest.json
+lean/CaroPrimitives.lean

@@ -1,3 +1,9 @@
+pub mod verified_primitives;
+use verified_primitives::{
+    blocked_run_wins, board_in_bounds, empty_cell, exact_run_wins, free_run_wins, opening_center,
+    valid_index, valid_side,
+};
+
 pub const N: usize = 15;
 pub type Board = [u8; N * N];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,18 +27,18 @@ impl Rule {
     /// Geometric winning-run condition, not a complete legality check.
     /// A board edge is not an opposing stone under the existing Blocked rule.
     pub fn wins_with_run(self, stones: usize, blocked_both: bool, side: u8) -> bool {
-        if !(1..=2).contains(&side) {
+        if !valid_side(side) {
             return false;
         }
         match self {
-            Self::Blocked => stones == 5 && !blocked_both,
-            Self::Exact => stones == 5,
-            Self::Free => stones >= 5,
+            Self::Blocked => blocked_run_wins(stones, blocked_both),
+            Self::Exact => exact_run_wins(stones),
+            Self::Free => free_run_wins(stones),
             Self::Renju => {
                 if side == 1 {
-                    stones == 5
+                    exact_run_wins(stones)
                 } else {
-                    stones >= 5
+                    free_run_wins(stones)
                 }
             }
         }
@@ -61,18 +67,18 @@ impl MoveLegality {
 
 pub const DIR: [(i32, i32); 4] = [(1, 0), (0, 1), (1, 1), (1, -1)];
 pub fn at(b: &Board, x: i32, y: i32) -> Option<u8> {
-    if x >= 0 && y >= 0 && x < N as i32 && y < N as i32 {
+    if board_in_bounds(x, y) {
         Some(b[y as usize * N + x as usize])
     } else {
         None
     }
 }
 fn placement_legality(b: &Board, p: usize, no_center: bool) -> MoveLegality {
-    if p >= N * N {
+    if !valid_index(p) {
         MoveLegality::OutOfBounds
-    } else if b[p] != 0 {
+    } else if !empty_cell(b[p]) {
         MoveLegality::Occupied
-    } else if no_center && p == N * N / 2 && b.iter().all(|&v| v == 0) {
+    } else if opening_center(no_center, p) && b.iter().all(|&v| v == 0) {
         MoveLegality::OpeningCenterRestricted
     } else {
         MoveLegality::Legal
@@ -168,7 +174,7 @@ fn four_sets(b: &Board, p: usize) -> std::collections::BTreeSet<Vec<usize>> {
 /// Classify a placement without changing the board or checking turn order.
 /// Recursive Renju extensions add a stone; memoization is local to a query.
 pub fn classify_move(b: &Board, p: usize, s: u8, r: Rule, nc: bool) -> MoveLegality {
-    if !(1..=2).contains(&s) {
+    if !valid_side(s) {
         return MoveLegality::InvalidSide;
     }
     let placement = placement_legality(b, p, nc);
