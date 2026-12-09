@@ -1,0 +1,20 @@
+{
+  "schema": "seaf-sdk-observation/1",
+  "application": "ai-book-translator",
+  "sample_id": "synthetic-01",
+  "source_revision_claimed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "observed_at": 1,
+  "evidence_sha256_claimed": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "measurements": [
+    {
+      "metric": "untranslated-segments",
+      "unit": "count",
+      "value": 7
+    },
+    {
+      "metric": "segment-retry-rate",
+      "unit": "basis-points",
+      "value": 600
+    }
+  ]
+}

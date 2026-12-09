@@ -100,7 +100,11 @@ impl Hub{
         }
         sync_dir(&root)?;
         publish(&root,&root.join("registry.json"),registry_raw)?;
-        Ok(Self{root,_lock:lock,registry,registry_sha:sha(registry_raw),poisoned:false})
+        let registry_sha=sha(registry_raw);
+        // Completion marker and local policy binding. This is not an external
+        // authentication anchor: a hostile writer could replace both files.
+        publish(&root,&root.join("registry.sha256"),registry_sha.as_bytes())?;
+        Ok(Self{root,_lock:lock,registry,registry_sha,poisoned:false})
     }
     pub fn open(root:&Path)->Result<Self>{
         directory(root)?;let root=fs::canonicalize(root)?;
@@ -110,7 +114,10 @@ impl Hub{
         check(lock.metadata()?.is_file(),"lock_file")?;
         lock.try_lock().map_err(|_|Error::Invalid("hub_busy"))?;
         directory(&root.join("staging"))?;
+        check(fs::read_dir(root.join("staging"))?.next().is_none(),"unresolved_staging_intent")?;
         let raw=read_metadata(&root.join("registry.json"))?;
+        let registry_sha=sha(&raw);
+        check(read_metadata(&root.join("registry.sha256"))?==registry_sha.as_bytes(),"registry_binding")?;
         let registry=Registry::parse(&raw)?;
         for a in &registry.applications{
             let app=root.join(format!("app-{}",a.id));
@@ -118,12 +125,13 @@ impl Hub{
             count(&app.join("observations"),"sample-",".json",false)?;
             count(&app.join("runs"),"run-","",true)?;
         }
-        Ok(Self{root,_lock:lock,registry,registry_sha:sha(&raw),poisoned:false})
+        Ok(Self{root,_lock:lock,registry,registry_sha,poisoned:false})
     }
     pub fn registry(&self)->&Registry{&self.registry}
     fn ready(&self)->Result<()>{
         check(!self.poisoned,"hub_reopen_required")?;
-        check(sha(&read_metadata(&self.root.join("registry.json"))?)==self.registry_sha,"registry_changed")
+        check(sha(&read_metadata(&self.root.join("registry.json"))?)==self.registry_sha
+            &&read_metadata(&self.root.join("registry.sha256"))?==self.registry_sha.as_bytes(),"registry_changed")
     }
     fn app(&self,app:&str)->Result<PathBuf>{
         check(id(app),"application_id")?;self.registry.app(app)?;
@@ -177,6 +185,7 @@ impl Hub{
     pub fn ticket(&self,app:&str,sample:&str,export:&Path)->Result<Ticket>{
         let (r,obs_sha)=self.record(app,sample)?;
         let selection=self.registry.select(&r.observation)?.ok_or(Error::Invalid("no_metric_violation"))?;
+        directory(export)?;
         let export=fs::canonicalize(export)?;
         check(!overlaps(&export,&self.root),"export_hub_overlap")?;
         let source=Snapshot::capture(&export,&r.observation.source_revision_claimed,&selection.source_paths)
@@ -261,6 +270,21 @@ mod tests{
         for a in status["applications"].as_array().unwrap(){
             assert_eq!(a["observations"],1);assert_eq!(a["session_attempts"],1);
         }
+    }
+    #[test]
+    fn policy_binding_and_interrupted_publication_fail_closed(){
+        let d=Temp::new();let r=registry();let root=d.0.join("hub");
+        let raw=serde_json::to_vec(&r).unwrap();let h=Hub::init(&root,&raw).unwrap();
+        drop(h);
+        fs::write(root.join("staging").join("partial"),b"incomplete").unwrap();
+        assert!(Hub::open(&root).is_err());
+        // Test-only simulated operator reconciliation, not an SDK recovery API.
+        fs::remove_file(root.join("staging").join("partial")).unwrap();
+        let h=Hub::open(&root).unwrap();
+        let mut changed=r.clone();changed.applications[0].rules[0].threshold=999;
+        fs::write(root.join("registry.json"),serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert!(h.status().is_err());drop(h);
+        assert!(Hub::open(&root).is_err());
     }
     #[test]
     fn changed_export_and_healthy_metrics_do_not_create_sessions(){

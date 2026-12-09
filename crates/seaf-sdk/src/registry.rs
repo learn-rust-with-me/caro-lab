@@ -112,7 +112,7 @@ pub struct Selection{
 }
 
 #[cfg(test)]
-mod tests{
+pub(crate) mod tests{
     use super::*;
     pub(crate) fn registry()->Registry{
         Registry{schema:"seaf-sdk-registry/1".into(),applications:[
