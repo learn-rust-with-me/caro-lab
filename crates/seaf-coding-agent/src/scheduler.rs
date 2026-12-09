@@ -3,7 +3,7 @@
 //! Trusted private filesystem, operator, clock and loopback model service.
 use crate::{budget_ledger::Ledger,evolution::{Session,Stage},quality::sha256,rollback::Store,sandbox,Options};
 use ring::rand::{SecureRandom,SystemRandom};
-use seaf_ai_provider::{Budget,HttpProvider,Kind,Price,Route,Router,Task};
+use seaf_ai_provider::{AiProvider,Budget,Error as ProviderError,HttpProvider,Kind,Price,ProviderFuture,Request,Route,Router,Task};
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
 use std::{collections::{BTreeMap,BTreeSet},fmt,fs::{self,File,OpenOptions},io::{self,Read,Write},
@@ -88,16 +88,29 @@ impl LocalModel{
             &&(5..=60).contains(&self.request_seconds)
             &&self.phase_tokens>=4*(self.input_allowance+self.max_output)&&self.phase_tokens<=600_000
     }
-    fn router(&self)->Result<Router>{
+    fn router(&self,root:&Path)->Result<Router>{
         let mut routes=Vec::new();
         for task in Task::SPEC{
             let provider=HttpProvider::from_env(self.kind(),&self.model,self.port,Duration::from_secs(self.request_seconds))
                 .map_err(|_|Error::Invalid("local_provider_configuration"))?;
-            routes.push(Route{task,price:Price::default(),provider:Box::new(provider)});
+            routes.push(Route{task,price:Price::default(),provider:Box::new(StopAware{root:root.to_owned(),inner:provider})});
         }
         Router::new(routes).map_err(|_|Error::Invalid("local_router"))
     }
 }
+/// Recheck the persistent stop latch before each local HTTP call. A request
+/// already dispatched can still complete; uncertainty freezes the ledger.
+struct StopAware{root:PathBuf,inner:HttpProvider}
+impl AiProvider for StopAware{
+    fn kind(&self)->Kind{self.inner.kind()}
+    fn complete<'a>(&'a self,request:&'a Request)->ProviderFuture<'a>{
+        Box::pin(async move{
+            if stopped(&self.root).unwrap_or(true){return Err(ProviderError::BudgetBlocked);}
+            self.inner.complete(request).await
+        })
+    }
+}
+
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(tag="kind",rename_all="snake_case",deny_unknown_fields)]
 pub enum Action{
@@ -173,13 +186,13 @@ struct Claim{job:String,started:u64}
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(tag="kind",rename_all="snake_case",deny_unknown_fields)]
 enum Change{
-    Init{policy:Policy},Claim{claim:Claim},Finish{job:String,finished:u64,outcome:Outcome,target_head:Option<String>},
+    Init{policy:Policy},Claim{claim:Claim},Finish{job:String,finished:u64,outcome:Outcome,target_head:Option<String>,failure_reason:Option<String>},
 }
 #[derive(Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Event{schema:u32,seq:usize,previous_sha256:Option<String>,change:Change}
 #[derive(Clone,Debug,Serialize)]
-struct JobState{runs:u64,next_due:u64,disabled:bool,last_outcome:Option<Outcome>}
+struct JobState{runs:u64,next_due:u64,disabled:bool,last_outcome:Option<Outcome>,last_target_head:Option<String>,failure_reason:Option<String>}
 #[derive(Clone)]
 struct State{
     policy:Policy,jobs:BTreeMap<String,JobState>,pending:Option<Claim>,dispatches:u64,plans:u64,
@@ -187,7 +200,7 @@ struct State{
 }
 impl State{
     fn init(policy:Policy,head:String)->Self{
-        let jobs=policy.jobs.iter().map(|j|(j.id.clone(),JobState{runs:0,next_due:j.not_before,disabled:false,last_outcome:None})).collect();
+        let jobs=policy.jobs.iter().map(|j|(j.id.clone(),JobState{runs:0,next_due:j.not_before,disabled:false,last_outcome:None,last_target_head:None,failure_reason:None})).collect();
         Self{policy,jobs,pending:None,dispatches:0,plans:0,faulted:false,last_time:0,head,next:1}
     }
     fn job(&self,id:&str)->Result<&Job>{self.policy.jobs.iter().find(|j|j.id==id).ok_or(Error::Invalid("unknown_job"))}
@@ -199,7 +212,8 @@ impl State{
         if self.pending.is_some()||self.faulted||self.dispatches>=self.policy.max_dispatches||time<self.last_time{return None;}
         self.policy.jobs.iter().filter(|j|self.eligible(j,time))
             // Reconciliation first, then oldest due, higher priority, stable ID.
-            .min_by_key(|j|(!j.recurring(),self.jobs[&j.id].next_due,100-j.priority,j.id.as_str()))
+            .min_by(|a,b|(!a.recurring(),self.jobs[&a.id].next_due,100-a.priority,&a.id)
+                .cmp(&(!b.recurring(),self.jobs[&b.id].next_due,100-b.priority,&b.id)))
     }
     fn apply(&mut self,event:Event,head:String)->Result<()>{
         check(event.schema==1&&event.seq==self.next&&event.previous_sha256.as_deref()==Some(self.head.as_str()),"journal_chain")?;
@@ -212,16 +226,18 @@ impl State{
                 j.runs+=1;self.dispatches+=1;if !recurring{self.plans+=1;}
                 self.last_time=claim.started;self.pending=Some(claim);
             }
-            Change::Finish{job,finished,outcome,target_head}=>{
+            Change::Finish{job,finished,outcome,target_head,failure_reason}=>{
                 let pending=self.pending.as_ref().ok_or(Error::Invalid("no_claim"))?;
                 check(pending.job==job&&finished>=pending.started,"finish_identity_or_clock")?;
                 let definition=self.job(&job)?.clone();
                 let valid=if definition.recurring(){matches!(outcome,Outcome::Reconciled|Outcome::Failed|Outcome::Stopped)}
                     else{matches!(outcome,Outcome::Planned|Outcome::Clarification|Outcome::Failed|Outcome::Stopped)};
-                check(valid&&if matches!(outcome,Outcome::Failed|Outcome::Stopped){target_head.is_none()}
-                    else{target_head.as_deref().is_some_and(hex)},"finish_outcome")?;
+                let failed=matches!(outcome,Outcome::Failed|Outcome::Stopped);
+                check(valid&&(if failed{target_head.is_none()&&failure_reason.as_deref().is_some_and(|r|
+                    !r.is_empty()&&r.len()<=64&&r.bytes().all(|b|b.is_ascii_lowercase()||b==b'_'))}
+                    else{target_head.as_deref().is_some_and(hex)&&failure_reason.is_none()}),"finish_outcome")?;
                 let s=self.jobs.get_mut(&job).ok_or(Error::Invalid("unknown_job"))?;
-                s.last_outcome=Some(outcome);
+                s.last_outcome=Some(outcome);s.last_target_head=target_head;s.failure_reason=failure_reason;
                 if matches!(outcome,Outcome::Failed|Outcome::Stopped){s.disabled=true;self.faulted=true;}
                 else if let Action::Reconcile{every_seconds,max_runs,..}=definition.action{
                     s.disabled=s.runs>=max_runs;
@@ -303,8 +319,9 @@ impl Scheduler{
         for job in &self.state.policy.jobs{
             if let Action::Reconcile{store,..}=&job.action{
                 existing(store)?;
-                let status=Store::open(store).map_err(|_|Error::Invalid("rollback_store_unavailable"))?.status();
-                check(status["stage"]=="stable","trial_pending")?;
+                let store=Store::open(store).map_err(|_|Error::Invalid("rollback_store_unavailable"))?;
+                store.check_stable().map_err(|_|Error::Invalid("stable_artifact_invalid"))?;
+                check(store.status()["stage"]=="stable","trial_pending")?;
             }
         }
         check(available_mib()?>=self.state.policy.min_available_mib,"host_memory_pressure")?;
@@ -314,7 +331,7 @@ impl Scheduler{
         check(s["can_reserve"]==true&&s["remaining"]["calls"].as_u64().is_some_and(|n|n>=4)
             &&s["remaining"]["tokens"].as_u64().is_some_and(|n|n>=self.state.policy.model.phase_tokens),"ledger_budget")
     }
-    async fn dispatch(&self,j:&Job)->Result<(Outcome,String)>{
+    async fn dispatch(&self,j:&Job,router_override:Option<&Router>)->Result<(Outcome,String)>{
         match &j.action{
             Action::Reconcile{store,..}=>{
                 existing(store)?;
@@ -328,7 +345,8 @@ impl Scheduler{
                 existing(session)?;existing(export)?;
                 let mut s=Session::open(session).map_err(|_|Error::Invalid("session"))?;
                 check(s.stage()==Stage::Initialized&&s.head_sha256()==session_head_sha256,"stale_session")?;
-                let router=self.state.policy.model.router()?;
+                let configured;
+                let router=if let Some(r)=router_override{r}else{configured=self.state.policy.model.router(&self.root)?;&configured};
                 let model=&self.state.policy.model;
                 let ledger=Ledger::open(&self.state.policy.ledger).map_err(|_|Error::Invalid("ledger"))?;
                 let mut hold=ledger.reserve(&format!("schedule:{}",s.head_sha256()),Budget::new(4,model.phase_tokens,0))
@@ -339,7 +357,7 @@ impl Scheduler{
                     hold.finish().map_err(|_|Error::Invalid("ledger_settlement"))?;
                     return Err(Error::Invalid("emergency_stop"));
                 }
-                let result=s.prepare(export,&router,hold.budget_mut(),Options{allow_external:false,
+                let result=s.prepare(export,router,hold.budget_mut(),Options{allow_external:false,
                     input_token_allowance:model.input_allowance,max_output_tokens:model.max_output}).await;
                 let settled=hold.finish().map_err(|_|Error::Invalid("ledger_settlement"))?;
                 check(settled["frozen"]==false,"uncertain_provider_usage")?;
@@ -352,7 +370,9 @@ impl Scheduler{
     }
     /// One due job at most. The CLI wraps this in an overall timeout. Dropping
     /// this future after claim intentionally leaves an unmatched intent.
-    pub async fn tick(&mut self)->Result<Value>{
+    pub async fn tick(&mut self)->Result<Value>{self.tick_with(None).await}
+    // Test fixtures may supply a private mock router; public API never can.
+    async fn tick_with(&mut self,router_override:Option<&Router>)->Result<Value>{
         check(!self.poisoned,"scheduler_reopen_required")?;
         let start=now()?;
         check(start>=self.state.last_time,"scheduler_clock_regression")?;
@@ -360,21 +380,25 @@ impl Scheduler{
         let Some(job)=self.state.choose(start).cloned() else{return self.status();};
         if !job.recurring(){
             // A resource/budget/trial blocker before a claim is a deferral.
-            if self.may_plan().is_err(){let mut v=self.status()?;v["deferred"]=json!("resource_budget_or_trial_gate");return Ok(v);}
+            if let Err(e)=self.may_plan(){let mut v=self.status()?;v["deferred"]=json!(failure_code(&e));return Ok(v);}
         }
         check(!stopped(&self.root)?,"emergency_stop")?;
         self.append(Change::Claim{claim:Claim{job:job.id.clone(),started:start}})?;
         if stopped(&self.root)?{
-            self.append(Change::Finish{job:job.id,finished:now()?,outcome:Outcome::Stopped,target_head:None})?;
+            self.append(Change::Finish{job:job.id,finished:now()?,outcome:Outcome::Stopped,target_head:None,failure_reason:Some("emergency_stop".into())})?;
             return self.status();
         }
-        let outcome=self.dispatch(&job).await;
+        let outcome=self.dispatch(&job,router_override).await;
         let finished=now()?;
-        let (outcome,head)=match outcome{Ok((o,h))=>(o,Some(h)),Err(_)=>(Outcome::Failed,None)};
-        self.append(Change::Finish{job:job.id,finished,outcome,target_head:head})?;
+        let (outcome,head,failure_reason)=match outcome{
+            Ok((o,h))=>(o,Some(h),None),
+            Err(e)=>(Outcome::Failed,None,Some(failure_code(&e).into()))
+        };
+        self.append(Change::Finish{job:job.id,finished,outcome,target_head:head,failure_reason})?;
         self.status()
     }
 }
+fn failure_code(e:&Error)->&'static str{match e{Error::Invalid(s)=>s,Error::Io(_)=>"io_error",Error::Json(_)=>"json_error"}}
 fn available_mib()->Result<u64>{
     // Bounded Linux host MemAvailable observation; not a cgroup/RSS limit.
     let mut s=String::new();File::open("/proc/meminfo")?.take(64*1024).read_to_string(&mut s)?;
@@ -407,11 +431,11 @@ mod tests{
         let e=event(&s,Change::Claim{claim:Claim{job:"reconcile".into(),started:2}});
         s.apply(e,"b".repeat(64)).unwrap();
         assert!(s.choose(10).is_none());
-        let e=event(&s,Change::Finish{job:"reconcile".into(),finished:10,outcome:Outcome::Reconciled,target_head:Some("c".repeat(64))});
+        let e=event(&s,Change::Finish{job:"reconcile".into(),finished:10,outcome:Outcome::Reconciled,target_head:Some("c".repeat(64)),failure_reason:None});
         s.apply(e,"d".repeat(64)).unwrap();
         assert_eq!(s.jobs["reconcile"].next_due,40);
         let e=event(&s,Change::Claim{claim:Claim{job:"plan".into(),started:11}});s.apply(e,"e".repeat(64)).unwrap();
-        let e=event(&s,Change::Finish{job:"plan".into(),finished:12,outcome:Outcome::Planned,target_head:Some("f".repeat(64))});
+        let e=event(&s,Change::Finish{job:"plan".into(),finished:12,outcome:Outcome::Planned,target_head:Some("f".repeat(64)),failure_reason:None});
         s.apply(e,"1".repeat(64)).unwrap();
         assert!(s.choose(39).is_none());assert_eq!(s.choose(40).unwrap().id,"reconcile");
         assert!(s.choose(9).is_none());
@@ -443,6 +467,24 @@ mod tests{
         emergency_stop(&root).unwrap();assert_eq!(rt.block_on(s.tick()).unwrap()["emergency_stop"],true);
         drop(s);let mut s=Scheduler::open(&root).unwrap();
         assert_eq!(rt.block_on(s.tick()).unwrap()["dispatches"],1);
+    }
+    #[test]
+    fn offline_plan_dispatch_uses_ledger_and_stops_at_review(){
+        let d=TempDir::new();let mut s=setup(&d);let root=s.root.clone();
+        let rt=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let v=rt.block_on(s.tick()).unwrap();assert_eq!(v["dispatches"],1);
+        let router=crate::spec_fixture::router();
+        let v=rt.block_on(s.tick_with(Some(&router))).unwrap();
+        assert_eq!(v["dispatches"],2);assert_eq!(v["plan_attempts"],1);
+        assert_eq!(v["jobs"][0]["state"]["last_outcome"],"planned");
+        let target=Session::open(&d.0.join("session")).unwrap();
+        assert_eq!(target.stage(),Stage::Planned);
+        assert_eq!(v["jobs"][0]["state"]["last_target_head"],target.head_sha256());
+        let ledger=Ledger::open(&d.0.join("ledger")).unwrap().status();
+        assert_eq!(ledger["remaining"]["calls"],4);assert_eq!(ledger["frozen"],false);
+        assert!(ledger["pending"].is_null());
+        drop(s);let mut s=Scheduler::open(&root).unwrap();
+        assert_eq!(rt.block_on(s.tick_with(Some(&router))).unwrap()["dispatches"],2);
     }
     #[test]
     fn unmatched_claim_blocks_replay_and_corruption_is_rejected(){

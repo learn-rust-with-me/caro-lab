@@ -1,0 +1,12 @@
+# Example only: adapt paths and verify with a dedicated unprivileged user.
+[Unit]
+Description=SEAF bounded evolution tick
+
+[Service]
+Type=oneshot
+ExecStart=/srv/seaf/bin/evolution_scheduler tick /srv/seaf/scheduler
+TimeoutStartSec=330
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+Restart=no

@@ -303,7 +303,7 @@ impl Store{
             "reconciliation_required":self.h.trial.is_some()||self.poisoned,"journal_reopen_required":self.poisoned,"store_only":true,
             "state_authenticated":false,"production_changed":false,"installation_authorized":false})
     }
-    fn check_stable(&self)->Result<()>{require(!self.poisoned,"reopen_store_required")?;verify_blob(&self.root,&self.h.stable)}
+    pub(crate) fn check_stable(&self)->Result<()>{require(!self.poisoned,"reopen_store_required")?;verify_blob(&self.root,&self.h.stable)}
     fn reviewed(&self,i:&Update<'_>)->Result<(release::Report,Value)>{
         require(self.h.trial.is_none()&&self.h.next+1<MAX_EVENTS,"trial_pending_or_journal_full")?;
         require((30..=86400).contains(&i.window_seconds),"trial_window")?;
