@@ -1,0 +1,115 @@
+name: Lean 4 formal verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  formal-verification:
+    name: Lean 4 proofs and Rust differential checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Generate dependency-free Lake manifest
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer="$RUNNER_TEMP/lean-action-install-elan.sh"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            "https://raw.githubusercontent.com/leanprover/lean-action/f061402b660e0c34644504b324e830f2991d4865/scripts/install_elan.sh" -o "$installer"
+          bash "$installer"
+          "$HOME/.elan/bin/lake" update
+          test -s lake-manifest.json
+      - name: Kernel proof checking and axiom allowlist
+        uses: leanprover/lean-action@f061402b660e0c34644504b324e830f2991d4865 # v1.6.1
+        with:
+          lake-package-directory: verification/lean
+          auto-config: false
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+          use-mathlib-cache: false
+          axiom-audit: true
+          axiom-audit-root: CaroVerify
+          axiom-audit-allow: propext,Classical.choice,Quot.sound
+      - name: Check every project module is imported
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd verification/lean
+          for file in CaroVerify/*.lean; do
+            module="${file%.lean}"
+            module="${module//\//.}"
+            grep -Fx "import $module" CaroVerify.lean
+          done
+      - name: Install repository Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Generate Rust API fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --quiet -p caro-core --example lean_fixtures > "$RUNNER_TEMP/CaroRustFixtures.lean"
+          count="$(grep -c '^#guard ' "$RUNNER_TEMP/CaroRustFixtures.lean")"
+          echo "Generated differential cases: $count"
+          test "$count" -ge 1000
+      - name: Compare Rust outputs with independent Lean model
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake env lean "$RUNNER_TEMP/CaroRustFixtures.lean"
+      - name: Generate Phase 2 Renju and Swap2 fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --quiet -p caro-core --example lean_phase2_fixtures > "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
+          count="$(grep -c '^#guard ' "$RUNNER_TEMP/CaroPhase2Fixtures.lean")"
+          echo "Generated Phase 2 differential cases: $count"
+          test "$count" -eq 3968
+      - name: Compare Phase 2 Rust API with Lean model
+        working-directory: verification/lean
+        shell: bash
+        run: lake env lean "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
+      - name: Generate and compare seeded property fixtures
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          for seed in 17 101 991 65537; do
+            file="$RUNNER_TEMP/CaroProperty-${seed}.lean"
+            cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-core --example lean_property_fixtures -- "$seed" > "$file"
+            count="$(grep -c '^#guard ' "$file")"
+            echo "Seed $seed: $count generated differential cases"
+            test "$count" -eq 1408
+            lake env lean "$file"
+          done
+      - name: Negative control (a deliberately false check must fail)
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import CaroVerify\nopen CaroVerify\n#guard runWins .exact .x 4 false false\n' > "$RUNNER_TEMP/FalseGuard.lean"
+          if lake env lean "$RUNNER_TEMP/FalseGuard.lean"; then
+            echo "::error::False check unexpectedly succeeded"
+            exit 1
+          fi
+      - name: Upload generated differential evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lean4-rust-fixtures
+          path: |
+            ${{ runner.temp }}/CaroRustFixtures.lean
+            ${{ runner.temp }}/CaroPhase2Fixtures.lean
+            ${{ runner.temp }}/CaroProperty-*.lean
+          if-no-files-found: warn
+          retention-days: 14
