@@ -108,7 +108,7 @@ impl Guard {
         }
         self.next = Instant::now() + Duration::from_millis(500);
         if sample().is_some_and(Memory::pressured) {
-            return Err(std::io::Error::new(std::io::ErrorKind::OutOfMemory, "8 GiB profile: memory pressure; checkpoint retained. Close other applications before resuming."));
+            return Err(recovery::pressure_error());
         }
         Ok(())
     }
@@ -293,3 +293,6 @@ pub(crate) use throttle::{CpuThrottle, ThrottleStats};
 mod admission;
 pub use admission::WorkerSnapshot;
 pub(crate) use admission::{Admission, WorkerStats};
+
+pub(crate) mod recovery;
+pub use recovery::{RecoverySnapshot, RecoveryState};

@@ -17,8 +17,9 @@ pub fn batch(
     resume: bool,
     workers: usize,
 ) -> String {
-    let result = caro_selfplay::run_batch_with_workers(
-        &crate::batch_checkpoint::root(),
+    let root = crate::batch_checkpoint::root();
+    let result = caro_selfplay::run_batch_recovering(
+        &root,
         count,
         r,
         nc,
@@ -26,16 +27,31 @@ pub fn batch(
         &progress.0,
         caro_selfplay::BatchOptions { resume, workers },
     );
+    let pending = caro_selfplay::pending(&root);
+    let recovery = progress.0.recovery_snapshot();
     let msg: String = match result {
-        Ok(true) => "Self-play completed; journal archived.".into(),
-        Ok(false) => "Self-play paused; checkpoint saved. Resume to continue.".into(),
-        Err(e) => format!("Self-play error: {e}. Journal retained for recovery."),
+        Ok(true) => "Self-play hoàn tất; nhật ký đã lưu.".into(),
+        Ok(false) if pending => "Đã dừng Self-play; có thể tiếp tục từ checkpoint.".into(),
+        Ok(false) => "Đã dừng Self-play; chưa có checkpoint đang hoạt động.".into(),
+        Err(_) if recovery.state == caro_selfplay::resources::RecoveryState::MemoryPaused => {
+            if pending {
+                "RAM chưa phục hồi; checkpoint được giữ. Giải phóng RAM rồi tiếp tục.".into()
+            } else {
+                "RAM chưa phục hồi; chưa tạo checkpoint. Giải phóng RAM rồi chạy lại.".into()
+            }
+        }
+        Err(e) if pending => format!("Lỗi Self-play: {e}. Nhật ký đang hoạt động được giữ."),
+        Err(e) => format!("Lỗi Self-play: {e}. Không có checkpoint đang hoạt động."),
     };
     msg
 }
 #[derive(Default)]
 pub struct Progress(caro_selfplay::Progress, Option<std::time::Instant>, usize);
 impl Progress {
+    pub fn recovery_state(&self) -> caro_selfplay::resources::RecoveryState {
+        self.0.recovery_snapshot().state
+    }
+
     pub fn results(&self) -> caro_selfplay::Results {
         self.0.results()
     }
@@ -69,9 +85,24 @@ impl Progress {
             .unwrap_or_else(|| "CPU: sampling / unavailable".into());
         let throttle = self.0.throttle_snapshot();
         let workers = self.0.worker_snapshot();
+        let recovery = self.0.recovery_snapshot();
+        let recovery_label = match recovery.state {
+            caro_selfplay::resources::RecoveryState::Idle => "Sẵn sàng",
+            caro_selfplay::resources::RecoveryState::Running => "Đang chạy",
+            caro_selfplay::resources::RecoveryState::WaitingForMemory => "Chờ RAM phục hồi",
+            caro_selfplay::resources::RecoveryState::Retrying => "Đang khôi phục",
+            caro_selfplay::resources::RecoveryState::Completed => "Hoàn tất",
+            caro_selfplay::resources::RecoveryState::Paused => "Đã dừng",
+            caro_selfplay::resources::RecoveryState::MemoryPaused => "RAM chưa đủ",
+            caro_selfplay::resources::RecoveryState::Failed => "Có lỗi",
+        };
         column![
             text(memory),
             text(cpu),
+            text(format!(
+                "Phục hồi: {} | Đợt chờ {} | Thử lại {} | {} ms",
+                recovery_label, recovery.episodes, recovery.retries, recovery.waited_ms
+            )),
             text(format!(
                 "CPU yield: {} waits | {} ms aggregate worker time",
                 throttle.events, throttle.waited_ms

@@ -52,6 +52,54 @@ pub struct BatchOptions {
     pub workers: usize,
 }
 
+/// Opt-in recovery for GUI batches. The caller must keep the project-data
+/// lock for the entire invocation, including recovery waits.
+pub fn run_batch_recovering(
+    root: &std::path::Path,
+    count: u32,
+    r: Rule,
+    nc: bool,
+    cancel: &AtomicBool,
+    progress: &Progress,
+    options: BatchOptions,
+) -> std::io::Result<bool> {
+    use resources::recovery;
+    use resources::RecoveryState;
+    progress.recovery.reset();
+    let has_pending = pending(root);
+    let invalid = if options.resume && !has_pending {
+        Some("No recoverable batch")
+    } else if !options.resume && has_pending {
+        Some("Resume the existing batch first")
+    } else if !options.resume && !(1..=10000).contains(&count) {
+        Some("Invalid batch count")
+    } else {
+        None
+    };
+    if let Some(message) = invalid {
+        progress.recovery.set_state(RecoveryState::Failed);
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, message));
+    }
+    recovery::run_with_recovery(
+        options.resume,
+        cancel,
+        &progress.recovery,
+        |resume| {
+            run_batch_with_workers(
+                root,
+                count,
+                r,
+                nc,
+                cancel,
+                progress,
+                BatchOptions { resume, ..options },
+            )
+        },
+        || pending(root),
+        recovery::wait_for_memory,
+    )
+}
+
 pub fn run_batch_with_workers(
     root: &std::path::Path,
     count: u32,
@@ -335,6 +383,7 @@ pub fn run_batch_with_workers(
 pub struct Progress {
     throttle: std::sync::Arc<resources::ThrottleStats>,
     worker_stats: std::sync::Arc<resources::WorkerStats>,
+    recovery: resources::recovery::RecoveryStats,
     results: std::sync::Mutex<Results>,
     recovered: std::sync::atomic::AtomicU32,
     total: std::sync::atomic::AtomicU32,
@@ -349,6 +398,10 @@ pub struct Results {
     pub recent: std::collections::VecDeque<(u32, u8)>,
 }
 impl Progress {
+    pub fn recovery_snapshot(&self) -> resources::RecoverySnapshot {
+        self.recovery.snapshot()
+    }
+
     pub fn worker_snapshot(&self) -> resources::WorkerSnapshot {
         self.worker_stats.snapshot()
     }

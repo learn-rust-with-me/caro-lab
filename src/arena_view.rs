@@ -128,8 +128,13 @@ impl Game {
         ]
         .spacing(12)
         .width(Length::Fill);
+        use caro_selfplay::resources::RecoveryState;
         let status = if running {
-            "Đang chạy Self-play"
+            match self.progress.recovery_state() {
+                RecoveryState::WaitingForMemory => "Tạm dừng tính toán — chờ RAM phục hồi",
+                RecoveryState::Retrying => "Đang khôi phục Self-play",
+                _ => "Đang chạy Self-play",
+            }
         } else if watched {
             "Đang ở chế độ quan sát"
         } else {

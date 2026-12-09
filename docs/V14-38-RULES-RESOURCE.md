@@ -245,3 +245,38 @@ Five deterministic codec, collision, saturation, reference-map and
 budget tests added. No CPU quota, dependency, persisted schema or
 engine-version change. Phase 5 source complete; CI, strength regression
 and measured 8 GiB device performance still open. Phase 6 is next.
+
+## Phase 6 — bounded memory pressure recovery
+
+See [Phase 6 spec](../specs/004-v14-38-memory-pressure-recovery/spec.md).
+Previous Phase 5 run 48226511176 passed security and resolution gates
+but stopped at one Rustfmt difference; the exact correction is separate.
+
+The GUI headless batch now opts into a bounded recovery wrapper.
+The existing memory guard returns a typed pressure error, with unchanged
+RSS >=2048 MiB or available <1536 MiB thresholds. Only that error is
+automatically retried. A full attempt returns first: existing Pool drop
+sets stop, joins workers and drops buffered results; local search and
+projection resources are dropped before waiting. The caller retains the
+existing exclusive data lock. No promise of immediate physical RSS drop.
+
+Recovery requires three consecutive samples at RSS <=1536 MiB and
+available >=2048 MiB. Unknown or intermediate samples reset the streak.
+Up to 60 samples per episode, roughly one second apart, at most two
+episodes per invocation; 100 ms cancellable sleep slices. The actual wait
+depends on OS scheduling. After recovery, reopen the existing journal
+or retry the original fresh request if no header was created. Never
+adopt a preexisting batch on a new request. Run identity, seed, durable
+prefixes, worker checkpoints and journal validation remain authoritative.
+If RAM does not recover, stop with the active checkpoint retained for
+manual Resume (or start again if none exists). Cancellation during a
+history scan is a pause; unrelated errors are not retried.
+
+Dashboard reports waiting/retrying/paused state, episode count, retries
+and measured wait milliseconds. Eight tests cover injected memory,
+bounded waits, cancellation, retry selection/cap, unrelated errors and
+a temporary durable journal replay with dataset audit. The replay test
+injects a guard error, not an actual OS OOM. Existing low-level and CLI
+behavior, engine strengths, schemas and dependencies remain unchanged.
+Phase 6 is source-complete, not accepted by strict CI or real-device
+measurement. Phase 7 (graceful shutdown/cancellation) is next.

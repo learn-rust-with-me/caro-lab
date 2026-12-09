@@ -15,3 +15,5 @@
 No new PR or master merge. Do not mark CI or benchmark complete without evidence.
 
 T004–T008 are source-complete, not CI-passed. Allocation-failure paths are reviewed but no actual OOM was induced. T009/T010 remain open.
+
+Run 48226511176 failed one Rustfmt difference in expert_benchmark.rs. Exact formatting corrected in a separate commit. Source continuation does not waive Phase 5 CI, actual RSS or strength acceptance.
