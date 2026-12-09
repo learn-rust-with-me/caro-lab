@@ -130,7 +130,11 @@ impl Game {
         let mut archive = column![].spacing(4);
         let history_page = self.catalog.page();
         if self.page == 2 {
-            for (i, v) in self.catalog.records()[..self.catalog.page_len()].iter().enumerate().rev() {
+            for (i, v) in self.catalog.records()[..self.catalog.page_len()]
+                .iter()
+                .enumerate()
+                .rev()
+            {
                 archive = archive.push(
                     row![
                         button(

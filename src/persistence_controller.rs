@@ -237,7 +237,10 @@ impl Game {
             self.notice = format!("Settings save: {e}");
         }
         let current = Session::capture(self);
-        if let Err(e) = self.persistence.sync_session(current, &mut DiskStore, false) {
+        if let Err(e) = self
+            .persistence
+            .sync_session(current, &mut DiskStore, false)
+        {
             self.notice = format!("Lỗi lưu ván đang chơi: {e}");
         }
     }
@@ -442,7 +445,13 @@ mod tests {
             .unwrap();
         assert_eq!(
             store.calls,
-            vec!["history", "session", "session", "preferences", "preferences"]
+            vec![
+                "history",
+                "session",
+                "session",
+                "preferences",
+                "preferences"
+            ]
         );
         assert_eq!(store.histories, vec![record]);
         assert_eq!(store.sessions, vec![current]);
