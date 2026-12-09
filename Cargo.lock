@@ -458,6 +458,7 @@ name = "caro-engine"
 version = "0.14.18"
 dependencies = [
  "caro-core",
+ "seaf-core",
  "serde_json",
 ]
 
@@ -3630,6 +3631,10 @@ dependencies = [
  "smithay-client-toolkit 0.19.2",
  "tiny-skia",
 ]
+
+[[package]]
+name = "seaf-core"
+version = "0.4.0"
 
 [[package]]
 name = "self_cell"

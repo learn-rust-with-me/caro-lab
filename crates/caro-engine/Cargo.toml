@@ -5,3 +5,6 @@ edition = "2021"
 [dependencies]
 caro-core = { path = "../caro-core" }
 serde_json = "1"
+
+[dev-dependencies]
+seaf-core = { path = "../seaf-core" }
