@@ -39,17 +39,25 @@ fn main()->Result<()>{
         (Some("show"),3)=>print(Session::open(Path::new(&a[1]))?.artifact(&a[2])?),
         (Some("prepare"),3)=>{
             let mut s=Session::open(Path::new(&a[1]))?;
-            let (router,mut budget,options)=provider_config::configure(4)?;
+            let (router,budget,options)=provider_config::configure(4)?;
             let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-            print(rt.block_on(s.prepare(Path::new(&a[2]),&router,&mut budget,options))?)?;
+            if s.stage()!=Stage::Initialized{return Err("session is not initialized".into());}
+            let mut hold=provider_config::reserve(budget,s.head_sha256(),"prepare")?;
+            let result=rt.block_on(s.prepare(Path::new(&a[2]),&router,hold.budget_mut(),options));
+            hold.finish()?;
+            print(result?)?;
             if s.stage()!=Stage::Planned{std::process::exit(2);}
             Ok(())
         }
         (Some("implement"),4)=>{
             let mut s=Session::open(Path::new(&a[1]))?;
-            let (router,mut budget,options)=provider_config::configure(3)?;
+            let (router,budget,options)=provider_config::configure(3)?;
             let rt=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-            print(rt.block_on(s.implement(Path::new(&a[2]),&router,&mut budget,&a[3],options))?)?;
+            if s.stage()!=Stage::Planned{return Err("session is not planned".into());}
+            let mut hold=provider_config::reserve(budget,s.head_sha256(),"implement")?;
+            let result=rt.block_on(s.implement(Path::new(&a[2]),&router,hold.budget_mut(),&a[3],options));
+            hold.finish()?;
+            print(result?)?;
             if s.stage()!=Stage::Proposed{std::process::exit(2);}
             Ok(())
         }

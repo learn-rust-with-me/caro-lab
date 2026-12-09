@@ -6,6 +6,7 @@ mod snapshot;
 pub mod spec;
 pub mod sandbox;
 pub mod evolution;
+pub mod budget_ledger;
 #[doc(hidden)]
 pub mod spec_fixture;
 pub use patch::FilePatch;

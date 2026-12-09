@@ -32,3 +32,12 @@ pub(super) fn configure(calls: u64) -> Result<(Router, Budget, Options), Box<dyn
     Ok((Router::new(routes)?, Budget::new(calls, env_num("SEAF_AGENT_TOKEN_BUDGET")?,
         if kind.external() { env_num("SEAF_BUDGET_MICROUSD")? } else { 0 }), options))
 }
+
+/// Used by the durable Evolution and live acceptance commands, not the
+/// older proposal-only examples. Explicit directory required, never auto-init.
+#[allow(dead_code)]
+pub(super) fn reserve(budget:Budget,head:&str,phase:&str)->Result<seaf_coding_agent::budget_ledger::Reservation,Box<dyn std::error::Error>>{
+    let root=std::env::var_os("SEAF_BUDGET_LEDGER").ok_or("SEAF_BUDGET_LEDGER must name an existing operator-created ledger")?;
+    Ok(seaf_coding_agent::budget_ledger::Ledger::open(std::path::Path::new(&root))?
+        .reserve(&format!("{phase}:{head}"),budget)?)
+}
