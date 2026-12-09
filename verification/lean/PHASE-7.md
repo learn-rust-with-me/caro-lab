@@ -1,7 +1,7 @@
 # Phase 7A — Transposition table verification
 
 Status: source candidate on feat/lean4-phase7-tt-verification, based on
-df67aa6af08502b04ee0bca9a5e62daed0e8b604 (6B.3.1). The legacy actual
+df67aa6af08502b04ee0bca9a5e62daed0e8b604 (6B.3.1, accepted and promoted). The legacy actual
 table in caro-engine/src/lib.rs uses HashMap<u64, Entry> and verifies full
 board and side before using the entry. Exact depth is required for value
 reuse; a different depth may still supply a move-ordering hint. The
@@ -57,3 +57,8 @@ Require exact candidate CI before promotion. Phase 7B should prove
 packed BoardKey injectivity/roundtrip, slot collisions, bounded
 open-addressing lookup and saturation refinement on the separate
 Expert-compatible source. No master merge.
+
+Initial candidate e2ee010b1ee14caaca2babbd5ebf65e288d3af33:
+Lean 48272484725 kernel/axiom step passed; full differential and Rust
+workspace 48272484650 acceptance pending at record time. Subsequent
+candidate changes require their own exact-source verification.

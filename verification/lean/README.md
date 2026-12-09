@@ -43,7 +43,7 @@ Phase 6B.1 accepted and promoted to integration/lean4 at a0ee5d5: see [PHASE-6B.
 See [PHASE-6B2.md](PHASE-6B2.md). Rule-aware replay and VCT policy verification passed exact CI at ebda76c and was promoted to integration/lean4.
 
 ## Phase 6B.3
-See [PHASE-6B3.md](PHASE-6B3.md). Candidate-bound engine witness construction and root-binding proof are source candidates. Actual Expert VCF/VCT output integration remains separate. Checkpoint LEAN4_PHASE6B3_1_ENGINE_MAPPING_CI_PENDING.
+See [PHASE-6B3.md](PHASE-6B3.md). Phase 6B.3.1 passed exact CI at df67aa6 and was fast-forward promoted to integration/lean4 (21073 guards). [Phase 6B.3.2 Expert](PHASE-6B3-EXPERT.md) passed exact CI at df2b68c (21090 guards); adapter remains on the isolated Expert baseline.
 
 ## Phase 7A
-See [PHASE-7.md](PHASE-7.md). Source candidate: bitvector hash/update proofs, strict cache identity and fail-soft bound contracts, real private TT path and warm-cache differential tests. No production behavior change. Checkpoint LEAN4_PHASE7A_TT_CI_PENDING.
+See [PHASE-7.md](PHASE-7.md). Kernel/axiom PASS on initial source e2ee010; complete candidate CI pending. Bitvector hash/update proofs, strict cache identity and fail-soft bound contracts, real private TT path and warm-cache differential tests. No production behavior change. Checkpoint LEAN4_PHASE7A_TT_CI_PENDING.

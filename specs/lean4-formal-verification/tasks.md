@@ -85,12 +85,16 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T048 Implement opt-in bounded candidate witness synthesis and Lean root-binding theorem (kernel pending).
 - [x] T049 Add real choose immediate/VCF/VCT fixtures, invalid/cancel/budget/negative tests and seventeen generated guards.
 - [x] T050 Wire formal CI and retained artifact; expected cumulative 21073 guards.
-- [ ] T051 Verify exact candidate Lean and Rust CI, record acceptance and promote if eligible.
-- [ ] T052 Phase 6B.3.2 integrate actual Expert VCF/VCT output on compatible V14.38 baseline and verify provenance; no unrelated branch merge.
+- [x] T051 Accept df67aa6: Lean 48270420942 and Rust 48270422142 PASS; fast-forward promoted to integration/lean4.
+- [x] T052 Implement actual Expert VCF/VCT witness mapping on isolated compatible V14.38 source; retain exact evidence.
+- [x] T053 Create isolated Expert candidate from 48b9ff4.
+- [x] T054 Implement opt-in Expert adapter and actual solver fixtures.
+- [x] T055 Accept df2b68c: Lean 48270901522 and Rust 48270900635 PASS, 21090 generated guards.
+- [x] T056 Promote shared engine mapping to integration/lean4; keep Expert-specific adapter on accepted Expert source, copy compatible acceptance documentation only; no unrelated engine merge.
 
 ## Phase 7A — transposition source candidate
 - [x] T057 Inspect actual legacy HashMap TT and isolated Expert packed Table.
-- [x] T058 Author BitVec hash/undo, collision/side/depth, bound and reuse theorems (kernel pending).
+- [x] T058 Author BitVec hash/undo, collision/side/depth, bound and reuse theorems (kernel/axiom PASS on e2ee010, run 48272484725).
 - [x] T059 Add test-only actual private hash/probe fixtures and warm-cache versus full ranked-tree traversal.
 - [x] T060 Wire 2933 differential guards, four Rust tests, collision negative control and retained artifacts.
 - [ ] T061 Verify exact candidate kernel, axiom audit, 24006 guards and Rust workspace/security; promote only after success.
