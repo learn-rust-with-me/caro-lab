@@ -10,8 +10,8 @@ mod engine;
 mod history_view;
 mod preferences;
 mod selfplay;
-mod shutdown;
 mod session;
+mod shutdown;
 mod storage;
 mod ui;
 use engine::{Board, Rule, N};
@@ -524,8 +524,7 @@ impl Game {
                     let control = engine::SearchControl {
                         cancel: &bot_cancel,
                         deadline: expert.then(|| {
-                            std::time::Instant::now()
-                                + std::time::Duration::from_millis(budget_ms)
+                            std::time::Instant::now() + std::time::Duration::from_millis(budget_ms)
                         }),
                     };
                     let chosen = if let Some(plan) = plan {
