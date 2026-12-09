@@ -19,12 +19,7 @@ fn emit_renju(xs: &[usize], os: &[usize], p: usize, side: u8, nc: bool) {
     for &q in os {
         board[q] = 2;
     }
-    let list = |v: &[usize]| {
-        v.iter()
-            .map(usize::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    };
+    let list = |v: &[usize]| v.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
     let expected = legal_for(&board, p, side, Rule::Renju, nc);
     println!(
         "#guard renjuLegal (blackBoard [{}] [{}]) {p} {side} {nc} == {expected}",
