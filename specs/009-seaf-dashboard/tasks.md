@@ -1,0 +1,12 @@
+# Tasks
+- [x] Inspect v0.8 CI; PR Linux/security/lock jobs passed, remaining jobs pending.
+- [x] Implement independent Iced evidence dashboard and catalog.
+- [x] Implement bounded import, report validation, filtering and pagination.
+- [x] Implement trace, code preview, provider usage, sandbox/security and review views.
+- [x] Add shared theme, design tokens and design guide.
+- [x] Add deterministic positive/negative Ubuntu sandbox UAT example and staging test.
+- [x] Add regression tests and usage documentation.
+- [ ] Confirm v0.8 and v0.9 exact-head CI.
+- [ ] Run actual rootless Podman UAT with a reviewed image on dedicated Linux VM.
+- [ ] Visual and accessibility acceptance on Windows/Linux.
+- [ ] Production release policy and independent acceptance in v1.0.
