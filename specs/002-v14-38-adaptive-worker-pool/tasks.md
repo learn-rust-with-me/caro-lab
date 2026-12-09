@@ -1,0 +1,13 @@
+# Tasks: V14.38 Phase 4
+
+- [x] T001 Verify current branch and previous CI; retain closed PR.
+- [x] T002 Record owner decision and feature spec/plan/checklist.
+- [x] T003 Apply exact prior Rustfmt corrections separately.
+- [ ] T004 Implement RAM-based admission controller (FR-001/002).
+- [ ] T005 Enforce admission in dispatch without preemption (FR-003/004).
+- [ ] T006 Publish coherent batch-scoped counters and GUI labels (FR-005).
+- [ ] T007 Add deterministic policy/dispatch tests (SC-001/002).
+- [ ] T008 Verify unchanged journal, cancellation and engine contracts (FR-006).
+- [ ] T009 Exact-head strict platform/security gates for Phases 3 and 4.
+- [ ] T010 Converge and record acceptance evidence; Phase 5 next.
+- [ ] T011 Phase 8 real 8 GiB load/throughput measurements (deferred).
