@@ -13,12 +13,12 @@
 | Nhánh phát triển chính | `dev/v14.39-architecture-ui` |
 | Nhánh song song | `dev/v14.38-rules-resource` |
 | Phiên bản đang phát triển | V14.39 |
-| Checkpoint | `V14.39_PHASE_3_4_CI_PASS_NEXT_3_5` |
-| Trạng thái | Phase 3.4 đã vượt strict CI trên baseline mã nguồn được kiểm thử |
-| Công việc tiếp theo | **Phase 3.5 — Async Persistence Worker** |
-| Spec Kit gần nhất | [017 — Task Completion Safety](specs/017-v14-39-task-completion-safety/) |
-| Spec Kit tiếp theo | Tạo đặc tả Phase 3.5, dự kiến `specs/018-v14-39-async-persistence-worker/` nếu số 018 chưa được dùng |
-| Baseline V14.39 đã kiểm thử | [152281a](https://github.com/learn-rust-with-me/caro-lab/commit/152281a9ac6529b7fa5a816c9ec5ed716a4ed790), [run 48265857542](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265857542) — 6 cổng áp dụng PASS |
+| Checkpoint | `V14.39_PHASE_3_5_SPEC_READY_NEXT_WORKER_PROTOCOL` |
+| Trạng thái | Phase 3.4 và HEAD tài liệu f220ff0 đã vượt strict CI; Phase 3.5 đã có đặc tả và ownership map, chưa triển khai runtime |
+| Công việc tiếp theo | **Phase 3.5A — T002/T003: bounded command/ACK protocol và single writer foundation** |
+| Spec Kit trước đó | [017 — Task Completion Safety](specs/017-v14-39-task-completion-safety/) |
+| Spec Kit hiện tại | [018 — Async Persistence Worker](specs/018-v14-39-async-persistence-worker/) — T001 hoàn thành; T002–T011 mở |
+| Baseline V14.39 đã kiểm thử | [f220ff0](https://github.com/learn-rust-with-me/caro-lab/commit/f220ff099b90e3c108c5d7824684e5541fe91210), [run 48267725947](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48267725947) — 6 cổng áp dụng PASS, 10 skipped; chỉ thay đổi tài liệu so với 152281a |
 | Master tại thời điểm đối chiếu | [3c868a0](https://github.com/learn-rust-with-me/caro-lab/commit/3c868a08876b438578464b1446acec0e87b24731), [Rust CI](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172662) và [Lean 4 CI](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172676) PASS |
 | V14.38 tại thời điểm đối chiếu | [48b9ff4](https://github.com/learn-rust-with-me/caro-lab/commit/48b9ff42e318bdd798fd3a905d77e12db02d533d), [run 48254293743](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48254293743) — Hosted PASS |
 | Nghiệm thu còn thiếu | UAT GUI/8 GiB, tích hợp master/V14.38, kiểm thử sức mạnh rộng hơn, versioned RC |
@@ -61,7 +61,7 @@ Nếu dùng GitHub connector thay cho clone, đọc trực tiếp branch/ref/fil
 | Phiên bản | Mục tiêu | Trạng thái |
 |---|---|---|
 | V14.38 | Rules Engine & Resource Management | Hosted PASS; UAT/RC và sức mạnh mở rộng còn thiếu |
-| V14.39 | Architecture, Security & UI/UX | Phase 3.4 CI PASS; tiếp theo 3.5 |
+| V14.39 | Architecture, Security & UI/UX | Phase 3.4 CI PASS; 3.5 Spec 018 sẵn sàng, tiếp theo T002/T003 |
 | V15.0 | Advanced Search Engine | Kế hoạch |
 | V16.0 | MultiPV nội bộ, Engine Rating & Puzzle | Kế hoạch |
 | V17.0 | Self-learning Engine | Kế hoạch; nhánh thử nghiệm riêng |
@@ -102,7 +102,7 @@ Chi tiết: [Architecture roadmap](docs/V14-39-ARCHITECTURE-UI.md).
 | 3.3a | Storage Input Validation | CI PASS |
 | 3.3b | SQLite & Self-play Input Boundaries | CI PASS |
 | 3.4 | Task Completion Safety | CI PASS |
-| 3.5 | Async Persistence Worker | **Tiếp theo** |
+| 3.5 | Async Persistence Worker | **Spec 018 / T001 hoàn thành; T002/T003 tiếp theo; runtime chưa triển khai** |
 | 3.6 | Fault Injection | Kế hoạch |
 | 3.7 | Security Acceptance | Kế hoạch |
 | 4 | UI/UX Design System | Kế hoạch |
@@ -113,13 +113,13 @@ Chi tiết: [Architecture roadmap](docs/V14-39-ARCHITECTURE-UI.md).
 
 **Baseline 152281a:** run 48265857542 đã hoàn tất; Resolve, Cargo Audit, Gitleaks, strict_source, Windows Verify và Ubuntu Verify đều success. 10 job có điều kiện skipped. Phase 3.4 có 7 regression tests mới, Phase 3.3b có 10 regression tests mới. Tổng 45 trường hợp mới được bổ sung trong các lát cắt Security 3.1–3.4 (11 + 8 + 9 + 10 + 7; một số Unix-only). Các test và source gates áp dụng đã qua CI; không phải nghiệm thu GUI/thực tế. Chưa có async writer. Kết quả Bot chờ lưu chỉ giữ một slot volatile, không phải journal khôi phục sau crash. Giới hạn JSONL/session/pending 1 MiB, preferences 64 KiB, SQLite TEXT payload <= 1 MiB trừ LF, summary cache 65 MiB; không đồng nghĩa với giới hạn toàn bộ heap SQLite/serde. Path checks best-effort, chưa giải quyết hard link, TOCTOU, hostile concurrent replacement/ancestor alias và phân quyền toàn diện.
 
-#### Phase 3.5 — Async Persistence Worker: kế hoạch triển khai kế tiếp
+#### Phase 3.5 — Async Persistence Worker: Spec 018 và kế hoạch triển khai
 
-Đặc tả chính thức và test acceptance phải được tạo trước khi thay đổi mã; đây là kế hoạch, chưa có mã async worker đã nghiệm thu.
+T001 hoàn thành: kiểm tra exact HEAD f220ff0, constitution, Phase 3.4 và ownership của persistence, shutdown, history, batch, session/preferences; xác nhận số 018 chưa dùng. [Spec 018](specs/018-v14-39-async-persistence-worker/) gồm spec, plan, tasks và requirement-to-test checklist. Tài liệu theo cấu trúc Spec Kit được soạn trực tiếp; không tuyên bố chạy CLI. Run 48267725947 đã hoàn tất success với resolve 148177315636; Gitleaks secret scan 148177316040; Rust dependency audit 148177316065; verify (ubuntu-24.04) 148177478901; verify (windows-2022) 148177478906; strict_source 148177479077; 10 job conditional skipped. Commit tài liệu mới cần CI riêng. Chưa thay đổi Rust hoặc nghiệm thu worker; T002/T003 là lát cắt tiếp theo sau khi exact HEAD mới PASS. Thiết kế one-flight đề xuất dung lượng command/ACK mỗi kênh 1, chỉ một request outstanding tổng cộng. Phân biệt queue admission và durable acknowledgment; không bỏ tombstone hay thay payload lịch sử sau khi commit có thể đã bắt đầu. Batch vẫn có coordinator riêng; phải chứng minh loại trừ writer shared history. Crash trước durable stage, OS I/O bị treo và GUI reads còn là giới hạn. Retry cap và backoff là tham số thiết kế cần test; chưa phải số đo.
 
 | Task dự kiến | Nội dung / tiêu chí |
 |---|---|
-| T001 | Kiểm tra baseline CI, lập spec/plan/tasks/checklist và ownership map |
+| T001 | **Hoàn thành:** baseline f220ff0 PASS; Spec 018, plan, tasks, checklist và ownership map |
 | T002 | Bounded command queue; xác định dung lượng và overflow/backpressure rõ ràng |
 | T003 | Một worker ghi tuần tự; giữ ownership của store và project lock |
 | T004 | Request ID/generation và write acknowledgment; chỉ cập nhật saved snapshot sau xác nhận |
@@ -176,14 +176,14 @@ V15–V20 là roadmap dự kiến, không phải đặc tả đã chấp nhận.
 - [PR #26](https://github.com/learn-rust-with-me/caro-lab/pull/26) Remove Move Evaluation đã merge tại 3c868a0; post-merge Rust/Lean PASS. Đây là quyết định bắt buộc giữ khi tích hợp các nhánh cũ.
 - [PR #27](https://github.com/learn-rust-with-me/caro-lab/pull/27) SEAF consolidated integration, draft; hợp nhất chuỗi #5, #7, #9–#25. Tại lần kiểm tra trước, Lean 4 và standalone SDK PASS, Rust workspace chạy; cần xác minh lại đúng HEAD, cập nhật tương thích master sau #26, independent security review, sandbox/runtime UAT. Không merge từng PR stacked đã được consolidation thay thế một cách tự động. Không tự đóng các PR cũ trước quyết định nghiệm thu.
 - PR #4 (adaptive bot learning) và #6 (deep bot/replay) là thử nghiệm riêng; cần kiểm tra sức mạnh, CI, conflict và no-move-evaluation trước merge. 
-- 22 PR open/draft tại lần rà soát gần nhất. Đây là snapshot, không phải danh sách vĩnh viễn; kiểm tra trực tiếp GitHub trong phiên mới.
+- 23 PR mở tại lần rà soát 2026-12-09: 22 draft và [PR #28](https://github.com/learn-rust-with-me/caro-lab/pull/28) README handoff (không draft). PR #28 head 628f5096: Lean push/PR PASS, Rust push/PR đang chạy tại thời điểm kiểm tra; chưa merge. Đây là snapshot; kiểm tra lại exact HEAD/CI trước quyết định.
 
 ## 5. Thứ tự ưu tiên từ checkpoint
 
 | Ưu tiên | Việc |
 |---|---|
 | P0 | Kiểm tra exact HEAD/CI và PR đủ điều kiện; xử lý lỗi nếu có |
-| P1 | Phase 3.5 Async Persistence Worker theo Spec Kit |
+| P1 | Phase 3.5A T002/T003 theo [Spec 018](specs/018-v14-39-async-persistence-worker/), sau exact-head CI mới |
 | P1 | Phase 3.6 Fault Injection |
 | P1 | Phase 3.7 Security Acceptance |
 | P1 | Tích hợp V14.38/V14.39/master và Lean 4 sau khi đủ điều kiện |
