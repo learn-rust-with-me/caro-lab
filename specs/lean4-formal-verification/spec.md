@@ -21,3 +21,8 @@ A clean exact-commit GitHub Actions formal-verification job, retained fixture ar
 ## Phase 2 extension
 FR-007: Model black Renju exact-five precedence, overline, distinct fours and recursively legal three extensions, and white/basic legality. Compare against public legal_for on fixed and symmetric cases.
 FR-008: Model all four Swap2 helper functions, verify transition/actor/color invariants and compare boundary cases with Rust. Distinguish helper conformance from a complete game protocol proof.
+
+## Phase 3 extension
+FR-009: Verify the empty-cell measure and 225-fuel stability in the Lean Renju model, plus basic legality and side constraints.
+FR-010: Model the typed Swap2 opening event protocol and verify actor/ply/phase/color properties against helper semantics.
+FR-011: Run four reproducible generated seeds (64 boards each) with 5632 new Rust-Lean comparisons and Rust metamorphic checks. Retain seed/case identifiers and fixtures; no dependency or production changes.

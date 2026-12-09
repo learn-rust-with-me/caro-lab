@@ -19,3 +19,6 @@ Numeric checkpoint helpers valid_phase, actor, after_placement and choose_color 
 From root run cargo run --locked --quiet -p caro-core --example lean_phase2_fixtures and redirect stdout to a file, then run lake env lean against that file from verification/lean after lake update and lake build. CI runs both fixture sets, axiom audit and negative control. Phase 2 is pending exact-commit CI; do not merge until evidence reviewed.
 
 Next: prove fuel adequacy and stronger legality invariants, add independent tournament-rule fixtures and model the full Swap2 protocol including actor, side and checkpoint invariants. Search proofs and Aeneas remain later phases.
+
+## Acceptance update
+Phase 2 Lean gate passed at commit 198038610070355c61098dd84430708db1180104, PR run 48224216615, artifact 16247605690. 5068 guards and the complete proof/audit/negative-control sequence passed. Workspace CI and branch protection are separate.

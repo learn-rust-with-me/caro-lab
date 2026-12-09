@@ -79,6 +79,19 @@ jobs:
         working-directory: verification/lean
         shell: bash
         run: lake env lean "$RUNNER_TEMP/CaroPhase2Fixtures.lean"
+      - name: Generate and compare seeded property fixtures
+        working-directory: verification/lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          for seed in 17 101 991 65537; do
+            file="$RUNNER_TEMP/CaroProperty-${seed}.lean"
+            cargo run --manifest-path ../../Cargo.toml --locked --quiet -p caro-core --example lean_property_fixtures -- "$seed" > "$file"
+            count="$(grep -c '^#guard ' "$file")"
+            echo "Seed $seed: $count generated differential cases"
+            test "$count" -eq 1408
+            lake env lean "$file"
+          done
       - name: Negative control (a deliberately false check must fail)
         working-directory: verification/lean
         shell: bash
@@ -97,5 +110,6 @@ jobs:
           path: |
             ${{ runner.temp }}/CaroRustFixtures.lean
             ${{ runner.temp }}/CaroPhase2Fixtures.lean
+            ${{ runner.temp }}/CaroProperty-*.lean
           if-no-files-found: warn
           retention-days: 14

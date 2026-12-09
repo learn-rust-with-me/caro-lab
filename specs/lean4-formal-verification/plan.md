@@ -8,3 +8,5 @@
 6. Next: minimax/alpha-beta correctness for fixed trees; evaluate pinned Aeneas extraction of small supported Rust modules; add AI proof assistance only after review and regression controls.
 
 Non-goals: change engine/UI, prove every Rust execution correct, guarantee bot wins, or publish/merge without approval.
+
+Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening and four seeded differential runs; separately review Rust workspace CI. Keep Aeneas and search proofs for the next phase.

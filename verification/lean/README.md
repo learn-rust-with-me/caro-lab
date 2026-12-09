@@ -24,3 +24,6 @@ Use specs/lean4-formal-verification as a Spec Kit-style specification, plan and 
 
 ## Phase 2
 See [Renju and Swap2](PHASE-2.md) for the new model scope and Bootstrap evidence.
+
+## Phase 3
+See [Invariants and generated property tests](PHASE-3.md). Phase 2 Lean evidence: PR run 48224216615 passed 5068 guards at commit 1980386.
