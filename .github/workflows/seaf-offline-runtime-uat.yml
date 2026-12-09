@@ -1,0 +1,56 @@
+name: SEAF offline runtime acceptance
+on:
+  push:
+    branches: ['test/seaf-runtime-uat-1744876']
+    paths:
+      - '.github/workflows/seaf-offline-runtime-uat.yml'
+      - 'scripts/seaf-offline-runtime-uat.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EXPECTED_SHA: 17448762ed07d0f99552062cb90d3a7a89cf682b
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 17448762ed07d0f99552062cb90d3a7a89cf682b
+          path: source
+          persist-credentials: false
+      - name: Install reviewed toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Extract exact source and verify locked SDK
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          bash scripts/seaf-standalone-check.sh "$RUNNER_TEMP/seaf-runtime-extracted"
+      - name: Build reviewed CLI binaries with offline locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/seaf-runtime-extracted/workspace"
+          cargo +1.100.1 build --locked --offline -p seaf-coding-agent --example evolution --example rollback_manager
+          cargo +1.100.1 build --locked --offline -p seaf-sdk --bin seaf-sdk
+      - name: Process-level offline acceptance with synthetic fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I harness/scripts/seaf-offline-runtime-uat.py "$RUNNER_TEMP/seaf-runtime-extracted/workspace" "$RUNNER_TEMP/seaf-runtime-cases" "$RUNNER_TEMP/seaf-runtime-report.json" "$EXPECTED_SHA"
+      - name: Upload report only (never keys or private stores)
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: seaf-offline-runtime-17448762ed07d0f99552062cb90d3a7a89cf682b
+          path: ${{ runner.temp }}/seaf-runtime-report.json
+          if-no-files-found: error
+          retention-days: 14
