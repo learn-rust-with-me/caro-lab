@@ -1,0 +1,3 @@
+# Plan
+
+Fix v0.9 lifetime on its branch. Branch RC from corrected head. Add evolution session with fixed-size exclusive hash-linked events, typed plan and implementation artifact revalidation, full-export identity, explicit operator digest gates, terminal failure/rejection and review handoff. Share the existing provider configuration across examples. Add offline integration fixture and tests for replay, stale export, concurrency, interrupted intent, wrong ticket and terminal rejection. Preserve all dependencies and production application. Use manual independent release gates, no simulated acceptance.

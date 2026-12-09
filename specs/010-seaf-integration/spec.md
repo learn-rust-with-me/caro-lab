@@ -1,0 +1,3 @@
+# SEAF v1.0 RC — controlled integration
+
+Connect existing provider/spec/patch/sandbox modules through an application-scoped durable journal. Bind an immutable full export, explicit plan confirmation and sandbox ticket including exact image/resource configuration. Record intent before side effects, reject repeated or stale stages, preserve partial evidence and stop on failures. Export review artifacts for Dashboard. Handoff only after sandbox command completion, always release-ineligible until independent acceptance. No auto Git, release, production update or rollback execution. Exact-head CI, real sandbox/UI/provider and independent quality gates remain mandatory.
