@@ -369,7 +369,7 @@ pub fn choose_controlled<'a>(
             }
         }
         if let Some(p) = wins.into_iter().min_by_key(|&p| mix(seed ^ p as u64)) {
-            return Some(p).filter(|_| !control.is_some_and(SearchControl::cancelled));
+            return (!control.is_some_and(SearchControl::cancelled)).then_some(p);
         }
     }
     let moves = candidates(&b, s, if level == 3 { 12 } else { 8 }, r, nc, profile, seed);
