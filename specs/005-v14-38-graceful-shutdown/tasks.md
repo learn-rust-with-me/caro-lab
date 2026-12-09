@@ -13,3 +13,5 @@
 - [ ] T011 Real GUI close/cancel/recovery tests and measured latency (Phase 8).
 
 T004–T008 are source-complete; CI execution and real GUI acceptance remain open. No forced close timeout is introduced.
+
+Run 48230702121 failed two Rustfmt differences; branch commit 62d21ec applies both exact corrections. Phase 8 verifies accumulated phases before acceptance.

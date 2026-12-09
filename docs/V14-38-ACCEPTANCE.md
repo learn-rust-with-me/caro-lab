@@ -1,0 +1,73 @@
+# V14.38 manual target-device acceptance (pending)
+
+Use a clean checkout of the exact candidate SHA, pinned Rust toolchain,
+an actual nominal 8 GiB Windows/Linux device, and disposable copies only.
+Record source SHA, lock SHA-256, date, OS, CPU, installed/visible memory,
+power mode and other workloads. Do not use production data or publish
+private history. Hosted runners are not a substitute.
+
+## Automated commands on the target device
+Run strict extended quality gate:
+- Windows: `pwsh -File scripts/quality-gate.ps1 -Extended`
+- Linux: `bash scripts/quality-gate.sh --extended`
+
+Run `cargo run --locked --release -p caro-engine --example expert_benchmark`
+and retain its CSV (stdout only). Validate with:
+`python scripts/validate_expert_benchmark.py validate --csv reports/expert.csv --out reports/expert.json`.
+
+Run each profile into a new output directory:
+```text
+python scripts/uat_v14_37.py stress --games 100 --workers 1 --deadline 1800 --require-target-8g --out reports/v14-38-device-100-1
+python scripts/uat_v14_37.py stress --games 100 --workers 2 --deadline 1800 --require-target-8g --out reports/v14-38-device-100-2
+python scripts/uat_v14_37.py stress --games 1000 --workers 2 --deadline 7200 --require-target-8g --out reports/v14-38-device-1000-2
+```
+Record sampled RSS/available RAM, CPU, elapsed seconds, games/minute and
+dataset audit; compare against the same-host V14.37 baseline if available.
+Soft policy: RSS <2048 MiB, available >=1536 MiB at recorded samples.
+No claim of an OS quota or absence of between-sample spikes.
+
+## Desktop UAT
+Use a disposable project data directory. Record PASS/FAIL/BLOCKED with
+observed times and exact reproduction steps, not expected values.
+
+| Case | Procedure | Actual |
+|---|---|---|
+| GUI-01 | Launch, play PvP and PvE on all three levels; verify rule legality | Pending |
+| GUI-02 | While expert is thinking, undo/new and confirm stale result is ignored | Pending |
+| GUI-03 | Close during Expert search; verify drain, latest session and restart | Pending |
+| GUI-04 | Close during watched Bot × Bot, review and history refresh | Pending |
+| GUI-05 | Stop/close during active headless batch and memory-recovery wait | Pending |
+| GUI-06 | Resume same run and audit journal, worker checkpoint and projected dataset | Pending |
+| GUI-07 | Induce reversible storage write failure on disposable data; verify exit remains blocked | Pending |
+| GUI-08 | Observe RAM recovery/admission hysteresis; no forced process termination | Pending |
+| GUI-09 | Copy V14.37 data, validate upgrade/restart/rollback on copy | Pending |
+
+Measure close/cancel latency with a stopwatch, RAM working set and
+responsiveness while workers run; retain screenshots/logs without personal
+data. Do not intentionally exhaust OS memory or kill an active live-data
+process. Use reversible, controlled test conditions. Record a blocked
+test instead of claiming an induced condition occurred.
+
+## Strength evidence (not automated by the hosted gate)
+Run a documented paired-color match protocol: same legal starting
+positions and rule, Expert II versus legacy at level 3, swap engine colors
+for each opening, record moves, time and terminal outcome. Report W/D/L,
+total games, time budgets, opening fixtures and unfinished-game handling.
+Human gameplay may supplement this with saved loss positions for
+regression tests. Position benchmark and proof tests do not imply Elo or
+unbeatable play. All actual match counts/results are pending.
+
+## Optional 10000-game endurance campaign
+Ten independent audited 1000-game runs with unique output directories
+and two workers (or record unsupported device). Retain all ten evidence
+manifests and report aggregate completed count, failures and timings.
+Do not describe this as a single 10000-game continuous batch. Run only
+by deliberate owner choice; long-duration test, not automatic CI.
+
+## Release decision
+Hosted gate, manual target evidence, strength evaluation and versioned RC
+packaging are separate. Mark waivers explicitly with owner/date/scope;
+a waiver is not PASS. Current builds still carry 0.14.37, so do not
+publish as 0.14.38. Obtain explicit authorization, bump version with real
+lockfile consistency, rerun strict gates and independent SHA-256 package
+verification before any release or master merge.

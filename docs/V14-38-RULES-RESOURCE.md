@@ -312,3 +312,30 @@ dependency or persistent schema. Four new lifecycle tests, plus existing
 engine cancellation tests, require strict CI. Desktop shutdown tests,
 actual cancel latency and benchmark remain Phase 8 acceptance. No CPU
 quota, new PR, master merge or release.
+
+## Phase 8 — benchmark and release acceptance infrastructure
+
+See [Phase 8 spec](../specs/006-v14-38-benchmark-acceptance/spec.md).
+Phase 7 run 48230702121 passed resolve and security checks but failed
+at two Rustfmt differences before compilation. The current branch
+already contained the exact corrections in 62d21ec (verified).
+No previous failed or cancelled run is treated as acceptance.
+
+Enable extended strict Windows/Linux gates and independent strict-source
+diagnostics on the V14.38 branch. Add dependent optimized Expert/legacy
+position benchmarks and desktop build/--version smoke on both OSes.
+The validator checks all six measured CSV rows, node/depth/table bounds,
+and records source and lock SHA-256 identity. Three hosted Windows
+actual-engine profiles (100/1, 100/2, 1000/2) use the existing isolated
+stress harness with dataset audit and sampled memory validation.
+A final hosted gate requires success of all seven prerequisite job
+groups; missing, skipped or cancelled groups are not success.
+No workflow write permissions or automatic code fixes/pushes added.
+
+See [manual device protocol](V14-38-ACCEPTANCE.md) for actual 8 GiB GUI,
+recovery, cancellation, paired-color gameplay and optional 10000-game
+endurance measurements. Endurance means ten separate audited 1000-game
+runs, not a single continuous batch. No actual win rate, RAM reduction,
+or target-device result claimed yet. Desktop builds retain current
+0.14.37 pre-RC identity. Versioned RC, package verification and release
+remain separately authorized. No new PR, master merge or CPU quota.

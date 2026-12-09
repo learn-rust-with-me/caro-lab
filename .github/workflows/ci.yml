@@ -99,7 +99,7 @@ jobs:
       STRICT: ${{ inputs.strict == true || github.ref == 'refs/heads/dev/v14.38-rules-resource' || github.head_ref == 'dev/v14.38-rules-resource' }}
       # Acceptance branch runs the existing extended gate automatically.
       # Other branches retain the manual extended input.
-      EXTENDED: ${{ inputs.extended == true || (github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery') }}
+      EXTENDED: ${{ inputs.extended == true || (github.event_name == 'push' && (github.ref == 'refs/heads/dev/v14.37-storage-recovery' || github.ref == 'refs/heads/dev/v14.38-rules-resource')) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -198,9 +198,9 @@ jobs:
           overwrite: true
 
   strict_source:
-    # Independent from extended runtime evidence: formatting failure must not
-    # prevent crash/stress benchmarks from running. No write token or auto-push.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.37-storage-recovery'
+    # Independent source diagnostics retain original strict failures.
+    # No write token or auto-push.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev/v14.37-storage-recovery' || github.ref == 'refs/heads/dev/v14.38-rules-resource')
     needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -221,6 +221,13 @@ jobs:
       - name: Strict source gate and review-only repair proposal
         shell: bash
         run: bash scripts/source-quality-proposal.sh
+      - name: Show original strict failures
+        if: failure()
+        shell: bash
+        run: |
+          for log in reports/source-quality/original-format.log reports/source-quality/original-clippy.log; do
+            if [[ -f "$log" ]]; then tail -n 100 "$log"; fi
+          done
       - name: Upload source quality evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -412,5 +419,131 @@ jobs:
         with:
           name: uat-review-${{ github.sha }}-a${{ github.run_attempt }}
           path: reports/uat/evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  v14_38_benchmarks:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
+    needs: [verify, strict_source, dependency-audit, secret-scan]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libfontconfig1-dev libvulkan-dev
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Expert benchmark and optimized desktop smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports/v14-38
+          python scripts/validate_expert_benchmark.py self-test
+          cargo run --locked --quiet -p caro-engine --example expert_benchmark --release > reports/v14-38/expert.csv 2> reports/v14-38/expert.log || {
+            tail -n 80 reports/v14-38/expert.log
+            exit 1
+          }
+          python scripts/validate_expert_benchmark.py validate --csv reports/v14-38/expert.csv --out reports/v14-38/expert.json
+          cargo build --locked --release -p caro-lab --bin caro-lab > reports/v14-38/desktop-build.log 2>&1 || {
+            tail -n 80 reports/v14-38/desktop-build.log
+            exit 1
+          }
+          python scripts/validate_expert_benchmark.py desktop --out reports/v14-38/desktop.json
+          git diff --exit-code -- Cargo.lock Cargo.toml
+      - name: Upload exact-source benchmark and build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v14-38-benchmark-${{ matrix.os }}-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/v14-38/
+          if-no-files-found: warn
+          retention-days: 30
+
+  v14_38_engine_stress:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
+    needs: [verify, strict_source, dependency-audit, secret-scan]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - games: 100
+            workers: 1
+            deadline: 1800
+          - games: 100
+            workers: 2
+            deadline: 1800
+          - games: 1000
+            workers: 2
+            deadline: 7200
+    runs-on: windows-2022
+    timeout-minutes: 165
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run isolated actual-engine stress and audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/uat_v14_37.py stress --games ${{ matrix.games }} --workers ${{ matrix.workers }} --deadline ${{ matrix.deadline }} --out reports/v14-38-stress
+      - name: Upload actual-engine evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v14-38-stress-${{ matrix.games }}-${{ matrix.workers }}-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/v14-38-stress/evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  v14_38_hosted_acceptance:
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev/v14.38-rules-resource'
+    needs: [resolve, verify, strict_source, dependency-audit, secret-scan, v14_38_benchmarks, v14_38_engine_stress]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every hosted gate to succeed
+        env:
+          GATE_RESULTS: ${{ toJSON(needs) }}
+        shell: bash
+        run: |
+          mkdir -p reports/v14-38-acceptance
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          required = {"resolve", "verify", "strict_source", "dependency-audit", "secret-scan", "v14_38_benchmarks", "v14_38_engine_stress"}
+          results = {key: item["result"] for key, item in json.loads(os.environ["GATE_RESULTS"]).items()}
+          passed = set(results) == required and all(value == "success" for value in results.values())
+          report = {
+              "source_commit": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "hosted_technical_gate": "pass" if passed else "fail",
+              "target_device_acceptance": "not_evaluated",
+              "release_authorized": False,
+              "jobs": results,
+          }
+          content = json.dumps(report, indent=2) + "\n"
+          Path("reports/v14-38-acceptance/summary.json").write_text(content, encoding="utf-8")
+          print(content)
+          raise SystemExit(0 if passed else 1)
+          PY
+      - name: Upload hosted gate summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v14-38-hosted-gate-${{ github.sha }}-a${{ github.run_attempt }}
+          path: reports/v14-38-acceptance/
           if-no-files-found: error
           retention-days: 30
