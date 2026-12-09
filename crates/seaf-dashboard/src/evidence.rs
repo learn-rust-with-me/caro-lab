@@ -10,7 +10,7 @@ pub const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_REPORTS: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind { Registry, Experiment, Learning, Agent, Specification, Implementation, Sandbox }
+pub enum Kind { Registry, Experiment, Learning, Agent, Specification, Implementation, Sandbox, EvolutionSession }
 
 impl Kind {
     pub fn label(self) -> &'static str {
@@ -18,7 +18,7 @@ impl Kind {
             Self::Registry => "Experiment registry", Self::Experiment => "Experiment",
             Self::Learning => "Learning session", Self::Agent => "Coding agent",
             Self::Specification => "Specification", Self::Implementation => "Patch proposal",
-            Self::Sandbox => "Sandbox report",
+            Self::Sandbox => "Sandbox report", Self::EvolutionSession => "Evolution session",
         }
     }
 }
@@ -177,6 +177,38 @@ fn validate_sandbox(v: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_evolution(v: &Value) -> Result<(), String> {
+    let allowed = ["initialized","planning","planned","clarification_required","implementing",
+        "proposed","revision_required","sandboxing","sandbox_completed","sandbox_failed","blocked","rejected","handoff"];
+    let history=arr(v,"history",10)?;
+    require(v["schema"]=="seaf-evolution/1" && v["version"]=="1.0.0-rc.1"
+        && v["production_changed"]==false && v["release_eligible"]==false
+        && v["independent_acceptance_verified"]==false && bounded(v,"application",64)
+        && digest_field(v,"source_revision_claimed",40) && digest_field(v,"baseline_sha256",64)
+        && digest_field(v,"head_sha256",64) && !history.is_empty()
+        && number(v,"event_count")?==history.len() as u64 && one_of(v,"stage",&allowed),"evolution_session")?;
+    let mut previous=""; 
+    for (i,row) in history.iter().enumerate() {
+        let stage=row["stage"].as_str().unwrap_or_default();
+        let transition=match previous {
+            ""=>stage=="initialized",
+            "initialized"=>matches!(stage,"planning"|"rejected"),
+            "planning"=>matches!(stage,"planned"|"clarification_required"|"blocked"),
+            "planned"=>matches!(stage,"implementing"|"rejected"),
+            "implementing"=>matches!(stage,"proposed"|"revision_required"|"blocked"),
+            "proposed"=>matches!(stage,"sandboxing"|"rejected"),
+            "sandboxing"=>matches!(stage,"sandbox_completed"|"sandbox_failed"|"blocked"),
+            "sandbox_completed"=>matches!(stage,"handoff"|"rejected"),
+            _=>false
+        };
+        require(transition && row["seq"]==i as u64 && digest_field(row,"sha256",64),"evolution_history")?;
+        previous=stage;
+    }
+    let last=history.last().expect("nonempty history");
+    require(last["stage"]==v["stage"] && last["sha256"]==v["head_sha256"]
+        && v["unfinished_intent"]==matches!(previous,"planning"|"implementing"|"sandboxing"),"evolution_head")
+}
+
 impl Evidence {
     pub fn parse(name: String, bytes: &[u8]) -> Result<Self, String> {
         if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES { return Err("Evidence file size limit".into()); }
@@ -186,7 +218,9 @@ impl Evidence {
         let v: Value = serde_json::from_str(raw).map_err(|_| "Invalid JSON or incomplete report".to_string())?;
         require(v.is_object(),"object_required")?;
         let mut canonical_digest = None;
-        let kind = if v.get("experimental_champion").is_some() && v.get("runs").is_some() {
+        let kind = if v["schema"]=="seaf-evolution/1" {
+            validate_evolution(&v)?; Kind::EvolutionSession
+        } else if v.get("experimental_champion").is_some() && v.get("runs").is_some() {
             validate_registry(&v)?; Kind::Registry
         } else if v.get("inspection").is_some() && v.get("baseline").is_some() {
             validate_sandbox(&v)?; Kind::Sandbox
@@ -313,6 +347,18 @@ mod tests {
         rows[0]["replacement"]=json!("changed");
         assert!(validate_patch_rows(&rows).is_err());
         assert_eq!(display("A\u{202e}B",10,false),"A\u{fffd}B");
+    }
+    #[test]
+    fn evolution_snapshot_is_advisory_and_validates_order() {
+        let h="a".repeat(64);
+        let mut v=json!({"schema":"seaf-evolution/1","version":"1.0.0-rc.1","application":"caro-lab",
+            "source_revision_claimed":"a".repeat(40),"baseline_sha256":h,"stage":"planning","head_sha256":h,
+            "unfinished_intent":true,"event_count":2,"production_changed":false,"release_eligible":false,
+            "independent_acceptance_verified":false,"history":[{"seq":0,"stage":"initialized","sha256":h},
+                {"seq":1,"stage":"planning","sha256":h}]});
+        assert_eq!(parse(&v).unwrap().kind,Kind::EvolutionSession);
+        v["release_eligible"]=json!(true);assert!(parse(&v).is_err());
+        v["release_eligible"]=json!(false);v["history"][1]["stage"]=json!("handoff");assert!(parse(&v).is_err());
     }
     #[test]
     fn catalog_enforces_count_limit() {

@@ -9,7 +9,7 @@ The new evolution module in seaf-coding-agent connects existing v0.5 AI
 provider routing/budget, v0.6 source/patch validation, v0.7 typed plans and
 v0.8 isolated sandbox. It records each step in an exclusive append-only,
 SHA-256-linked local journal. v0.9 imports the exported plan, implementation
-and sandbox report; the UI does not drive execution. Caro's separate
+sandbox report and v1.0 session status (application, stage and journal timeline); the UI does not drive execution. Caro's separate
 Champion/Challenger registry remains an independently replayable experiment
 track; no automatic algorithm-to-code feedback or production promotion.
 
@@ -31,7 +31,8 @@ Built-in deterministic fixture only; stops at proposed, never invokes Podman
 or a real AI. No automatic confirmation in operator workflow. The synthetic
 revision is not a real Git commit. Export individual JSON artifacts to new
 operator-chosen UTF-8 files if desired (shell redirection can overwrite).
-Import these into SEAF Studio with its existing Import JSON control.
+Import these into SEAF Studio with its existing Import JSON control. Export
+status as JSON to see the application and journal timeline in Evolution History.
 
 ## Real operator workflow
 

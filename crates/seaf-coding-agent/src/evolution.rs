@@ -135,6 +135,13 @@ fn write_event(root: &Path,event: Event) -> Result<Entry> {
     Ok(Entry{event,sha:hash(&bytes)})
 }
 
+fn completed_steps(report:&Value,key:&str)->bool {
+    report[key].as_array().is_some_and(|rows|rows.len()==3
+        && rows.iter().zip(["scan","build","test"]).all(|(r,step)|
+            r["step"]==step && r["success"]==true && r["exit_code"]==0
+            && r["timed_out"]==false && r["cleanup_confirmed"]==true))
+}
+
 fn budget_view(b:&Budget)->Value {
     let r=b.remaining();
     json!({"remaining_calls":r.calls,"remaining_tokens":r.tokens,
@@ -257,8 +264,24 @@ impl Session {
                         && report["independent_acceptance_verified"]==false
                         && (report["status"]=="sandbox_commands_completed_review_required")==
                             (entry.event.stage==Stage::SandboxCompleted),"sandbox_report_binding")?;
+                    if entry.event.stage==Stage::SandboxCompleted {
+                        check(completed_steps(report,"baseline") && completed_steps(report,"candidate"),"missing_completed_steps")?;
+                    } else {
+                        check(matches!(report["status"].as_str(),Some("blocked"|"baseline_failed"|"candidate_failed")),"sandbox_failure_status")?;
+                    }
+                }
+                Stage::Rejected=>{
+                    check(entry.event.data["reviewed_head_sha256"]==entry.event.previous_sha256.as_deref().unwrap_or("")
+                        && entry.event.data["reason"].as_str().is_some_and(|s|label(s,1024)),"rejection_binding")?;
                 }
                 Stage::Handoff=>{
+                    let report=self.artifact("sandbox")?;
+                    check(entry.event.data["plan_sha256"]==self.plan()?.digest()?
+                        && entry.event.data["implementation_sha256"]==self.implementation()?.digest()?
+                        && entry.event.data["sandbox_report_sha256"]==hash(report.to_string().as_bytes())
+                        && entry.event.data["candidate_sha256"]==report["inspection"]["candidate_sha256"]
+                        && entry.event.data["rollback_baseline_sha256"]==self.manifest.baseline_sha256
+                        && entry.event.data["production_changed"]==false,"handoff_artifacts")?;
                     check(entry.event.data["reviewed_head_sha256"]==entry.event.previous_sha256.as_deref().unwrap_or("")
                         && entry.event.data["release_eligible"]==false
                         && entry.event.data["rollback_revision_claimed"]==self.manifest.source_revision_claimed,
@@ -373,7 +396,12 @@ impl Session {
                 let stage=if report.status=="sandbox_commands_completed_review_required"{
                     Stage::SandboxCompleted
                 }else{Stage::SandboxFailed};
-                self.append(stage,json!({"report":report}))?;
+                let evidence=serde_json::to_value(report)?;
+                if stage==Stage::SandboxCompleted && !(completed_steps(&evidence,"baseline") && completed_steps(&evidence,"candidate")) {
+                    self.append(Stage::Blocked,json!({"phase":"sandbox","error":"missing_completed_steps"}))?;
+                    return Err(Error::Invalid("missing_completed_steps"));
+                }
+                self.append(stage,json!({"report":evidence}))?;
                 Ok(self.status())
             }
             Err(e)=>{
@@ -479,6 +507,17 @@ mod tests {
         assert_eq!(b.remaining().calls,4);
         fs::remove_file(event_path(&d.0.join("run"),0)).unwrap();
         assert!(Session::open(&d.0.join("run")).is_err());
+    }
+    #[test]
+    fn success_requires_all_six_real_step_records() {
+        let report=json!({"baseline":[],"candidate":[],"status":"sandbox_commands_completed_review_required"});
+        assert!(!completed_steps(&report,"baseline"));
+        let rows:Vec<_>=["scan","build","test"].into_iter().map(|step|json!({
+            "step":step,"success":true,"exit_code":0,"timed_out":false,"cleanup_confirmed":true})).collect();
+        let mut report=json!({"baseline":rows,"candidate":rows});
+        assert!(completed_steps(&report,"baseline")&&completed_steps(&report,"candidate"));
+        report["candidate"][1]["cleanup_confirmed"]=json!(false);
+        assert!(!completed_steps(&report,"candidate"));
     }
     #[test]
     fn reject_is_terminal_and_requires_head(){
