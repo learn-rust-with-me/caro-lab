@@ -80,6 +80,11 @@ fn inspect_tree(tree: &Tree, plan: &PlanBundle, implementation: &Implementation)
     })
 }
 
+/// Digest an explicitly selected, trusted immutable export without executing code.
+pub fn baseline_digest(export: &Path) -> Result<String> {
+    Ok(Tree::capture(export)?.digest())
+}
+
 pub fn inspect(export: &Path, plan: &PlanBundle, implementation: &Implementation) -> Result<Inspection> {
     inspect_tree(&Tree::capture(export)?, plan, implementation)
 }

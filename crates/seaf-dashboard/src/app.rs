@@ -19,7 +19,7 @@ impl Page {
         match self {
             Self::Overview|Self::Review=>true,
             Self::Experiments=>matches!(kind,Kind::Registry|Kind::Experiment|Kind::Learning),
-            Self::Evolution=>kind==Kind::Registry,
+            Self::Evolution=>matches!(kind,Kind::Registry|Kind::EvolutionSession),
             Self::Specs=>matches!(kind,Kind::Specification|Kind::Implementation),
             Self::Code=>matches!(kind,Kind::Implementation|Kind::Agent),
             Self::Agents=>kind==Kind::Agent,
@@ -31,7 +31,7 @@ impl Page {
         match kind {
             Kind::Registry|Kind::Experiment|Kind::Learning=>Self::Experiments,
             Kind::Agent=>Self::Agents,Kind::Specification=>Self::Specs,
-            Kind::Implementation=>Self::Code,Kind::Sandbox=>Self::Sandbox
+            Kind::Implementation=>Self::Code,Kind::Sandbox=>Self::Sandbox,Kind::EvolutionSession=>Self::Evolution
         }
     }
 }
@@ -222,7 +222,7 @@ impl App {
             let v=e.value.as_ref();
             c=c.push(match self.page {
                 Page::Experiments=>self.experiments(e.kind,v),
-                Page::Evolution=>self.evolution(v),
+                Page::Evolution=>if e.kind==Kind::EvolutionSession { self.session(v) } else { self.evolution(v) },
                 Page::Specs=>self.specs(e),
                 Page::Code=>self.code(v),
                 Page::Agents=>self.agents(v),
@@ -283,6 +283,18 @@ impl App {
         }
         if approvals.is_empty(){c=c.push(note("No experimental promotions in this snapshot."));}
         panel("Evolution lineage",c)
+    }
+
+    fn session(&self,v:&Value)->Element<'_,Message> {
+        let mut c=column![line("Application",field(v,"application")),line("Current stage",field(v,"stage")),
+            line("Unfinished intent",field(v,"unfinished_intent")),line("Journal head",field(v,"head_sha256")),
+            line("Release eligibility","Blocked — independent acceptance required"),
+            note("Local session status only. Import does not authenticate the journal or grant permission to continue.")].spacing(8);
+        for row in values(&v["history"]) {
+            c=c.push(d::panel(format!("Event {} · {}",field(row,"seq"),field(row,"stage")),
+                line("SHA-256",field(row,"sha256"))));
+        }
+        panel("Controlled evolution session",c)
     }
 
     fn specs(&self,e:&Evidence)->Element<'_,Message> {
@@ -385,6 +397,7 @@ impl App {
                 .push(line("Plan SHA-256",field(v,"plan_sha256")));},
             Kind::Experiment=>{c=c.push(line("Reported decision",field(v,"decision")));},
             Kind::Agent|Kind::Sandbox=>{c=c.push(line("Reported status",field(v,"status")));},
+            Kind::EvolutionSession=>{c=c.push(line("Current stage",field(v,"stage"))).push(line("Release eligibility","Blocked"));},
             Kind::Learning=>{c=c.push(line("Candidate seed",field(v,"candidate_seed_for_review")));},
             Kind::Specification=>{c=c.push(note("Review the typed plan and independently confirm its digest using the CLI."));},
         }

@@ -5,6 +5,7 @@ mod patch;
 mod snapshot;
 pub mod spec;
 pub mod sandbox;
+pub mod evolution;
 #[doc(hidden)]
 pub mod spec_fixture;
 pub use patch::FilePatch;

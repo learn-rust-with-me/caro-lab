@@ -1,0 +1,11 @@
+# Tasks
+- [x] Confirm v0.8 exact-head push/PR baseline CI; read v0.9 failed build logs.
+- [x] Fix v0.9 owned experiment-detail lifetime on its own branch.
+- [x] Add application-scoped session journal and bounded state machine.
+- [x] Connect plan, implementation, full-export and sandbox confirmation gates.
+- [x] Add artifact export, rejection, review-only handoff and rollback reference.
+- [x] Share operator provider configuration, add offline integration CLI and tests.
+- [ ] Verify corrected v0.9 and RC exact-head CI.
+- [ ] Real Ubuntu sandbox acceptance and visual GUI QA.
+- [ ] Live provider and independent quality/strength acceptance.
+- [ ] Protected Git integration, signed release, install and rollback acceptance.
