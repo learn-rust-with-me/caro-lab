@@ -1,0 +1,2 @@
+# Plan
+Extract a common independent pair summary from quality.rs. Add a host-owned referee with deterministic paired seeds and rootless Podman adapter. Reuse existing runtime preflight and bounded input/output; persist complete pairs and failure intent. Add portable release manifest verifier using existing ring SHA-256/Ed25519 and strict typed JSON. Preserve dependencies, test with synthetic cases, and document operator trust boundaries and missing gates.

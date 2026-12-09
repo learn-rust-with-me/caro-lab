@@ -1,0 +1,2 @@
+# Phase 15
+Provide an independently operated paired Free-rule match runner using verified binary hashes and isolated Linux workers. Reject invalid/partial games. Produce unsigned match evidence only. Provide offline Ed25519 verification of externally signed release manifests, exact artifacts and evidence hashes, application/platform/channel and monotonic numeric versions relative to supplied trusted state. No deployment, signing, automatic approval or rollback. Real VM and evaluator acceptance remain open.
