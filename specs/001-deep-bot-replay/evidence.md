@@ -25,3 +25,18 @@ cargo run --locked --release -p caro-engine --example expert_tournament -- 0 50 
 - Aggregate: 100 games / 50 pairs, 72 wins, 28 losses, 0 draws, score 72.00%; mean completed selective depth 6.92 ply, max 15; max VCF proof 15 ply. Shared 150 ms budget; logged max turn 150 ms, zero recorded over-budget turns (millisecond resolution).
 - 8-second position sample: opening p99, depth 14, 350000 nodes, 5216 ms; midgame p84 and forced-four p109, VCF 3 ply, 2 nodes each, elapsed 0 ms at integer-millisecond resolution.
 - Strength artifact ID 16242893576, GitHub metadata digest sha256:810634eb7af17f1879f92ca07323c8d457811d1f3c2a1ff35075ae2718e7e141. Depth artifact ID 16244575310. Results transcribed from job logs; ZIP bytes not independently downloaded or hashed. These results apply only to the exact baseline commit, not future changes.
+
+## Phase 2 observed results (9f13c84d3ccf71da33f4eb80aabe4aaeaaac2066)
+
+- [Expert run 48218661194](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48218661194): all 200 games completed; tactical 8 core + 34 engine tests passed. Strict source job failed rustfmt and Clippy (expert visit 8 arguments); overall expert workflow is not green.
+- VCT vs legacy: 77/23/0, 77% score; Renju 91.67%, Exact 75%, Blocked 73.08%, Free 69.23%. Mean completed selective depth 6.99, max 15, max VCF proof 15, VCT proofs 2 turns, max 5 ply.
+- VCT vs VCF-only: 49/51/0, 49% score; target >=50% NOT MET. Free 46.15%, other rules 50%. Mean completed depth 7.63, max 15, max VCF 15, VCT proof turns 3, max 5. Both matches had logged max 150ms and zero integer-ms overruns. No demonstrated improvement vs VCF-only; 77 vs 72 across separate runs is not causal evidence.
+- Interactive sample: opening depth 14, 350000 nodes, 5152ms; double-three position 112, VCT 5 ply, 222 nodes, 2ms. Both other positions VCF 3 ply.
+- Workspace run 48218661024: security/resolve/Linux successful; Windows still in progress at time of inspection. Baseline mode only; strict source separate.
+- Applied exact-head CI rustfmt/Clippy patch with verified context in six Rust files; fixed remaining Clippy argument-count error by grouping depth and ply. Revalidation required on new commit.
+
+## Phase 2 optimization experiment
+
+- Filter double-three candidates before sorting; preserve original ordering for root candidates. Skip irrelevant fork candidates before legality checks; witness order has no bearing on proof validity.
+- Replace per-defender-reply cache rebuild with local counter scan for Free/Exact only. The no-existing-counter precondition is checked before reply enumeration. Any new win must include the new defender stone in a five-cell window. Rule verification still mandatory; all legal replies still checked. Compare local scan to full scan on seeded boards and edge/gap fixtures. No assumption of performance or strength gains until rerun.
+- Keep budget and fallback, no new rule support or PNS claim. VCT remains experimental until ablation shows no regression. Repeat 200 games and strict CI.

@@ -3,7 +3,8 @@
 //! cannot create/remove a winning line for the attacker except by occupying
 //! its planned move or winning cell. Blocked and Renju require a different
 //! proof of that monotonicity and intentionally fall back to existing search.
-use super::{legal_for, ranked, win, wins, Board, Cache, Expert, Rule, N};
+use super::{legal_for, win, wins, wins_after, Board, Cache, Expert, Rule, N};
+use caro_core::{at, DIR};
 use std::time::{Duration, Instant};
 
 struct Budget {
@@ -60,12 +61,15 @@ fn find_with_budget(
     let r = search.rule;
     // Heuristic candidate filtering is incomplete by design; a failure to find
     // a proof means unknown. Every accepted proof covers all defender replies.
-    let candidates = ranked(b, cache, s, r, nc, N * N, false);
-    for p in candidates
-        .into_iter()
-        .filter(|&p| cache.get(p, s).threes >= 2)
-        .take(4)
-    {
+    let mut candidates: Vec<_> = (0..N * N)
+        .filter(|&p| cache.get(p, s).threes >= 2 && legal_for(b, p, s, r, nc))
+        .collect();
+    candidates.sort_unstable_by_key(|&p| {
+        let center = 14 - ((p % N).abs_diff(7) + (p / N).abs_diff(7)) as i64;
+        let value = 12 * cache.get(p, s).rank + 11 * cache.get(p, 3 - s).rank + center * 100;
+        (std::cmp::Reverse(value), p)
+    });
+    for p in candidates.into_iter().take(4) {
         if !budget.enter(search) {
             return None;
         }
@@ -106,9 +110,8 @@ fn prove_candidate(
     // An attack witness is a future placement f with two distinct legal
     // winning cells a,b. Store all such finishing cells, not a heuristic count.
     let mut witnesses = Vec::new();
-    for f in ranked(&next, &after, s, r, false, N * N, true)
-        .into_iter()
-        .filter(|&f| after.get(f, s).fours >= 2)
+    for f in (0..N * N)
+        .filter(|&f| after.get(f, s).fours >= 2 && legal_for(&next, f, s, r, false))
     {
         if !budget.enter(search) {
             return false;
@@ -141,8 +144,7 @@ fn prove_candidate(
         }
         // A counter-four can force an immediate defense. Verify actual
         // winning cells, rather than accepting the fork through counterplay.
-        let rc = after.after(&reply, q, r);
-        let counters = wins(&reply, &rc, enemy, r, false);
+        let counters = new_winning_cells(&reply, q, enemy, r);
         let covered = witnesses.iter().any(|(f, finishes)| {
             *f != q
                 && finishes.iter().filter(|&&a| a != q).count() >= 2
@@ -156,6 +158,30 @@ fn prove_candidate(
     // of the two remaining winning cells. It has no immediate win of its
     // own: the counter-cell set was empty or entirely blocked by f.
     checked > 0 && !search.stopped() && Instant::now() < budget.until
+}
+
+// Precondition: before the placement at q, this side had no legal immediate
+// win. Free/Exact only: any newly created winning cell shares a five-cell
+// window with q. Other cells are unchanged; verify the actual rule at each
+// candidate. This avoids rebuilding the entire pattern cache for every reply.
+fn new_winning_cells(b: &Board, q: usize, side: u8, rule: Rule) -> Vec<usize> {
+    debug_assert!(matches!(rule, Rule::Free | Rule::Exact));
+    let (x, y) = ((q % N) as i32, (q / N) as i32);
+    let mut cells = Vec::new();
+    for (dx, dy) in DIR {
+        for k in [-4, -3, -2, -1, 1, 2, 3, 4] {
+            let (cx, cy) = (x + dx * k, y + dy * k);
+            if at(b, cx, cy) != Some(0) {
+                continue;
+            }
+            let p = cy as usize * N + cx as usize;
+            if wins_after(b, p, side, rule, false) {
+                cells.push(p);
+            }
+        }
+    }
+    cells.sort_unstable();
+    cells
 }
 
 #[cfg(test)]
@@ -217,6 +243,51 @@ mod tests {
     #[test]
     fn exhaustion_never_certifies_a_partial_proof() {
         assert!(!proof(&cross(), Rule::Free, 112, 2));
+    }
+
+    #[test]
+    fn local_counter_scan_matches_full_scan() {
+        for rule in [Rule::Free, Rule::Exact] {
+            for side in [1, 2] {
+                let mut seed = 0x1234_5678_u64;
+                for _ in 0..48 {
+                    let mut b = [0; N * N];
+                    for _ in 0..40 {
+                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                        let p = (seed >> 32) as usize % (N * N);
+                        if b[p] == 0 {
+                            b[p] = 1 + ((seed >> 24) & 1) as u8;
+                        }
+                    }
+                    let cache = Cache::new(&b, rule);
+                    if !wins(&b, &cache, side, rule, false).is_empty() {
+                        continue;
+                    }
+                    for q in (0..N * N).filter(|&p| b[p] == 0).step_by(13) {
+                        let mut next = b;
+                        next[q] = side;
+                        if win(&next, q, side, rule) {
+                            continue;
+                        }
+                        let expected = wins(&next, &Cache::new(&next, rule), side, rule, false);
+                        assert_eq!(new_winning_cells(&next, q, side, rule), expected);
+                    }
+                }
+                // Gap and edge fixtures ensure this tests actual counters.
+                for stones in [[0, 1, 3], [N + 1, N + 3, N + 4]] {
+                    let mut b = [0; N * N];
+                    for p in stones {
+                        b[p] = side;
+                    }
+                    assert!(wins(&b, &Cache::new(&b, rule), side, rule, false).is_empty());
+                    let q = if stones[0] == 0 { 4 } else { N + 2 };
+                    b[q] = side;
+                    let expected = wins(&b, &Cache::new(&b, rule), side, rule, false);
+                    assert!(!expected.is_empty());
+                    assert_eq!(new_winning_cells(&b, q, side, rule), expected);
+                }
+            }
+        }
     }
 
     #[test]

@@ -21,3 +21,10 @@
 - [ ] T015 Run exact-head tests, repeat paired comparison against legacy and VCF-only ablation, measure latency and proof frequency.
 - [ ] T016 Enable and converge strict source proposal; no auto-push by workflow.
 - [ ] T017 General VCT and Proof Number Search (future work, not implemented).
+
+## Phase 2 follow-up
+- [x] T018 Record exact-head 200-game evidence and failure of >=50% VCF ablation target.
+- [x] T019 Apply reviewed source-quality patch and fix remaining Clippy visit argument count.
+- [x] T020 Optimize VCT candidate shortlist and local counter-win scan; add differential tactical tests.
+- [ ] T021 Re-run strict CI and paired benchmarks on exact new head; fix failures and assess ablation before promotion.
+- [ ] T022 Start general VCT/PNS only after conservative VCT quality/strength gates are reviewed.
