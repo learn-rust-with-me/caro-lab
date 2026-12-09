@@ -1,0 +1,116 @@
+name: Expert engine strength evidence
+on:
+  push:
+    branches: [feat/001-deep-bot-replay]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: expert-evidence-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_BUILD_JOBS: '2'
+jobs:
+  tactical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run tactical tests
+        run: cargo test --locked -p caro-engine -p caro-core
+      - name: Measure actual depth at interactive budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports/expert
+          cargo run --locked --release -p caro-engine --example expert_benchmark | tee reports/expert/depth.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: expert-depth
+          path: reports/expert/depth.txt
+          if-no-files-found: error
+          retention-days: 14
+  tournament:
+    needs: tactical
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Run 10 paired openings (20 games)
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports/expert
+          cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 10 150 > "reports/expert/shard-$SHARD.csv"
+          test "$(wc -l < "reports/expert/shard-$SHARD.csv")" -eq 21
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: expert-tournament-${{ matrix.shard }}
+          path: reports/expert/shard-${{ matrix.shard }}.csv
+          if-no-files-found: error
+          retention-days: 14
+  aggregate:
+    needs: tournament
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: expert-tournament-*
+          path: reports/expert
+      - name: Validate pairing and report observed strength
+        shell: bash
+        run: |
+          set -euo pipefail
+          awk -F, '
+            FNR == 1 { next }
+            NF != 18 { bad=1; next }
+            {
+              n++
+              if ($1 !~ /^[0-9]+$/ || $1 < 0 || $1 > 49 || ($5 != 1 && $5 != 2) || $17 != 150 || $8 < 1 || $8 > 225) bad=1
+              if (++seen[$1,$5] != 1) bad=1
+              fingerprint=$2 "," $3 "," $4 "," $18
+              if (($1 in paired) && paired[$1] != fingerprint) bad=1
+              paired[$1]=fingerprint
+              expected=($6 == 0 ? "draw" : ($6 == $5 ? "win" : "loss"))
+              if ($6 !~ /^[012]$/ || $7 != expected) bad=1
+              if ($7 == "win") w++
+              else if ($7 == "loss") l++
+              else if ($7 == "draw") d++
+              else bad=1
+              turns+=$9; depth+=$10; over+=$16
+              if ($11 > deepest) deepest=$11
+              if ($12 > proof) proof=$12
+              if ($15 > latency) latency=$15
+            }
+            END {
+              for (i=0; i<50; i++) if (seen[i,1] != 1 || seen[i,2] != 1) bad=1
+              if (bad || n != 100 || w+l+d != n || turns == 0) exit 1
+              score=(w+0.5*d)/n
+              printf "Expert vs legacy: %d games / 50 pairs\n", n
+              printf "Win=%d Loss=%d Draw=%d Score=%.2f%% Target>=60%%: %s\n", w,l,d,score*100,(score>=0.6?"MET":"NOT MET")
+              printf "Completed-depth mean over expert turns=%.2f max=%d; forcing proof max=%d ply\n",depth/turns,deepest,proof
+              printf "Shared budget=150ms; max observed turn=%dms; over-budget turns=%d\n",latency,over
+            }
+          ' reports/expert/expert-tournament-*/shard-*.csv | tee reports/expert/summary.txt
+          cat reports/expert/summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: expert-strength-summary
+          path: reports/expert/
+          if-no-files-found: error
+          retention-days: 14
