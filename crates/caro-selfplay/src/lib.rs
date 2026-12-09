@@ -78,7 +78,10 @@ pub fn run_batch_recovering(
     };
     if let Some(message) = invalid {
         progress.recovery.set_state(RecoveryState::Failed);
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, message));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            message,
+        ));
     }
     recovery::run_with_recovery(
         options.resume,
