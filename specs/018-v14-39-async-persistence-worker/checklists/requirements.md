@@ -30,3 +30,15 @@ Transport candidate covers one-flight, nonblocking admission/poll, checked trans
 
 
 Run 48271028985 at 699e296 failed strict_source and Ubuntu/Windows Verify due to one Rustfmt hunk (serial_writer.rs:184). Resolve, Audit, Gitleaks and independent original Clippy passed (original_clippy_exit=0). Verify stopped before tests. Apply exact formatting hunk only; new HEAD CI required, T002/T003 remain unverified. No logic or gate changes. Phase 3.5B remains blocked until acceptance.
+
+- [x] Phase 3.5A exact-head 15f8b0c run 48271971910 accepted (six applicable, ten skips).
+- [ ] Phase 3.5B candidate exact-head CI accepted.
+
+| Requirement | Phase 3.5B candidate test trace (not yet verified) |
+|---|---|
+| FR-001 | oversized_snapshot_is_rejected_before_admission; normal_preferences_first_and_saved_only_after_ack |
+| FR-003 | wrong_kind_and_generation_do_not_advance_saved; stale_id_and_duplicate_ack_never_release_new_flight; generation_exhaustion_keeps_desired_unchanged; panic_preserves_unknown_flight_and_disallows_restart |
+| FR-004 | clock_coalescing_keeps_inflight_snapshot_immutable; tombstone_must_be_acknowledged_before_new_live_session; structural_changes_gate_even_during_clock_write; normal_preferences_first_and_saved_only_after_ack; async_snapshot_scheduler_uses_desktop_types_and_fake_store |
+| FR-007/009 | retry_is_bounded_and_reuses_identical_command; permanent_preferences_failure_does_not_starve_session; force_session_first_does_not_override_backoff; panic_preserves_unknown_flight_and_disallows_restart |
+
+Phase 3.5B is a scheduler foundation only: no actual GUI activation, pre-mutation input wiring, history barrier/batch exclusion, shutdown/lock lifetime or UAT. Preserve open FR-002/005/006/008/010 runtime acceptance.

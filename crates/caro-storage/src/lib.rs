@@ -12,6 +12,7 @@ pub mod history_index;
 mod path_guard;
 pub mod runtime_paths;
 pub mod serial_writer;
+pub mod snapshot_writer;
 #[cfg(test)]
 #[path = "../../../tests/support/process_crash.rs"]
 mod test_process;

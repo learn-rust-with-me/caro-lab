@@ -1,11 +1,11 @@
 # Tasks
 
 - [x] T001 Confirm exact baseline f220ff0 (run 48267725947 success); author spec/plan/tasks/checklist and ownership map; confirm spec 018 available.
-- [ ] T002 Source candidate: bounded command/ACK, one-flight admission, Full/Disconnected retention tests (FR-001,003). Exact-head CI pending.
-- [ ] T003 Source candidate: generic single writer and explicit join foundation; shared path/batch/catalog audit (FR-002,006). Exact-head CI pending; actual runtime lock and exclusion remain T007/T008.
-- [ ] T004 Checked request IDs, generation, matching ACK and saved snapshot tests (FR-003,004).
-- [ ] T005 Bounded retry, fake clock, permanent errors, disconnect/panic (FR-007,009).
-- [ ] T006 Preferences/session scheduling, structural gating, clock coalescing and tombstones (FR-004).
+- [x] T002 Bounded command/ACK, one-flight admission and retention foundation verified at 15f8b0c (48271971910).
+- [x] T003 Generic serial writer and explicit join foundation verified at 15f8b0c (48271971910); actual lock and shared-path exclusion remain T007/T008.
+- [ ] T004 Typed command, checked generation, ID/Arc/kind/generation ACK and saved snapshot candidate; exact-head CI pending.
+- [ ] T005 Per-kind bounded retry, fake clock, permanent errors, disconnect/panic candidate; exact-head CI pending.
+- [ ] T006 Snapshot scheduling, structural gating, clock coalescing and tombstone candidate; exact-head CI pending; Game runtime wiring deferred to T007/T008.
 - [ ] T007 History prepare/commit, immutable retry, Phase 3.4 barrier and completion routing; batch/refresh exclusivity (FR-005,006).
 - [ ] T008 Shutdown state machine, actual tickets, close ACK, flush order, worker exit/join and lock (FR-002,008).
 - [ ] T009 Deterministic isolated fault and restart tests, including ambiguous stage/projection (FR-001–010).
@@ -20,3 +20,8 @@ Planning HEAD c213d46 passed run 48269151512 (six applicable, ten skips): Rust d
 
 
 Run 48271028985 at 699e296 failed strict_source and Ubuntu/Windows Verify due to one Rustfmt hunk (serial_writer.rs:184). Resolve, Audit, Gitleaks and independent original Clippy passed (original_clippy_exit=0). Verify stopped before tests. Apply exact formatting hunk only; new HEAD CI required, T002/T003 remain unverified. No logic or gate changes. Phase 3.5B remains blocked until acceptance.
+
+
+## Phase 3.5B — snapshot scheduling candidate (T004–T006)
+
+Baseline 15f8b0c exact run 48271971910 completed success: resolve 148191853053; Gitleaks secret scan 148191853656; Rust dependency audit 148191853704; strict_source 148192110060; verify (windows-2022) 148192110174; verify (ubuntu-24.04) 148192110179; 10 conditional skips. T002/T003 foundation accepted, not runtime lock acceptance. Added caro-storage::snapshot_writer with typed session/preferences commands, transport ID plus kind/generation stamp and Arc identity validation, checked structural generation, distinct desired/in-flight/saved snapshots. Conservative serialized payload bounds reserve 128 bytes for the version/generation envelope (session 1 MiB, preferences 64 KiB). Structural transition gate rejects conflicting proposed changes before mutation; same-generation clock changes may coalesce; five-second clock policy from last ACK, tombstone must ACK before new live session. Retry slots are bounded per kind, same immutable command, five attempts including initial, 250/500/1000/2000 ms delays (5 s ceiling), only Interrupted/WouldBlock/TimedOut automatic, others blocked until explicit retry; unknown transport/protocol outcomes fail closed and never auto-restart. Normal eligible preferences first then session; blocked preferences need not starve session; final force session first and does not bypass retry. Diagnostics are error kind and bounded counters, not raw payload/errors. Worker adapter for existing desktop Store and structural comparison for actual Session; 12 scheduler regression tests plus one desktop-typed fake-store test authored. No local Rust toolchain, candidate CI pending; tests not claimed passed. No runtime activation, no dual writer, no schema/dependency/lockfile/version/workflow/engine changes. T007 must enforce history barrier, actual batch/catalog exclusivity, and pre-mutation gating in Game; T008 must wire worker ownership, shutdown and lock lifetime. Until these pass keep existing synchronous GUI behavior. Payload caps bound serialized representation, not total memory; snapshot capture/serialization remain CPU work. No UAT/performance/release acceptance.

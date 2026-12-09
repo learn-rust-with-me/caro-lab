@@ -33,6 +33,18 @@ impl Store for DiskStore {
     }
 }
 
+// Adapter for the future async path; do not spawn it while the synchronous
+// runtime still owns desktop writes. T007/T008 perform the actual handoff.
+impl caro_storage::snapshot_writer::SnapshotStore<Session, Preferences> for DiskStore {
+    fn write_session(&mut self, value: &Option<Session>) -> io::Result<()> {
+        Store::save_session(self, value.clone())
+    }
+
+    fn write_preferences(&mut self, value: &Preferences) -> io::Result<()> {
+        Store::save_preferences(self, value)
+    }
+}
+
 pub(super) struct PersistenceController {
     pending_history: Option<Value>,
     preferences: Preferences,
@@ -328,6 +340,86 @@ mod tests {
             |game| game.retry_pending_history_with(store),
             |_| {},
         );
+    }
+
+
+    #[test]
+    fn async_snapshot_scheduler_uses_desktop_types_and_fake_store() {
+        use caro_storage::snapshot_writer::{DriveEvent, SnapshotKind, SnapshotScheduler};
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone)]
+        struct SharedStore(Arc<Mutex<FakeStore>>);
+
+        impl caro_storage::snapshot_writer::SnapshotStore<Session, Preferences> for SharedStore {
+            fn write_session(&mut self, value: &Option<Session>) -> io::Result<()> {
+                self.0.lock().unwrap().save_session(value.clone())
+            }
+
+            fn write_preferences(&mut self, value: &Preferences) -> io::Result<()> {
+                self.0.lock().unwrap().save_preferences(value)
+            }
+        }
+
+        let original = sample_session();
+        let prefs = Preferences::default();
+        let store = SharedStore(Arc::new(Mutex::new(FakeStore::default())));
+        let (mut scheduler, worker) = SnapshotScheduler::spawn(
+            Some(original.clone()),
+            prefs.clone(),
+            Duration::ZERO,
+            store.clone(),
+        )
+        .unwrap();
+        let mut changed = original;
+        changed.remaining[0] -= 1;
+        scheduler.offer_session(&Some(changed.clone())).unwrap();
+        assert_eq!(scheduler.generation(), 0);
+        assert_eq!(scheduler.drive(Duration::ZERO, false), DriveEvent::Idle);
+        let desired = Preferences {
+            light: !prefs.light,
+            ..prefs
+        };
+        scheduler.offer_preferences(&desired).unwrap();
+        assert_eq!(
+            scheduler.drive(Duration::ZERO, false),
+            DriveEvent::Submitted(SnapshotKind::Preferences)
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match scheduler.drive(Duration::ZERO, false) {
+                DriveEvent::Saved(SnapshotKind::Preferences) => break,
+                DriveEvent::Pending => {
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+                _ => panic!("unexpected preference result"),
+            }
+        }
+        assert_eq!(scheduler.saved_preferences(), &desired);
+        let now = Duration::from_secs(5);
+        assert_eq!(
+            scheduler.drive(now, false),
+            DriveEvent::Submitted(SnapshotKind::Session)
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match scheduler.drive(now, false) {
+                DriveEvent::Saved(SnapshotKind::Session) => break,
+                DriveEvent::Pending => {
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+                _ => panic!("unexpected session result"),
+            }
+        }
+        assert_eq!(scheduler.saved_session(), &Some(changed.clone()));
+        assert!(scheduler.close_admission());
+        worker.join().unwrap();
+        let recorded = store.0.lock().unwrap();
+        assert_eq!(recorded.calls, ["preferences", "session"]);
+        assert_eq!(recorded.sessions, [Some(changed)]);
+        assert_eq!(recorded.settings, [desired]);
     }
 
     #[test]

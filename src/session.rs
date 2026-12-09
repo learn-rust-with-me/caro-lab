@@ -143,6 +143,14 @@ impl Session {
         true
     }
 }
+impl caro_storage::snapshot_writer::SnapshotSession for Session {
+    fn same_structure(&self, other: &Self) -> bool {
+        let mut a = self.clone();
+        a.remaining = other.remaining;
+        &a == other
+    }
+}
+
 const MAX_SESSION_BYTES: usize = 1024 * 1024;
 
 fn read_slot(p: &Path) -> Option<Envelope> {
