@@ -146,7 +146,7 @@ theorem scan_sound (key : Nat) (slots : List Slot) (i : Nat) (slot : Slot)
       by_cases hk : key = k
       · subst k
         have he : (0, (some (key,e) : Slot)) = (i,slot) :=
-          Option.some.inj (by simpa only [scan, if_pos rfl] using h)
+          Option.some.inj (by simpa [scan] using h)
         cases he
         simp
       · cases hs : scan key tl with
@@ -155,18 +155,18 @@ theorem scan_sound (key : Nat) (slots : List Slot) (i : Nat) (slot : Slot)
           rcases pair with ⟨j,v⟩
           have he : (j+1,v) = (i,slot) := Option.some.inj
             (by simpa only [scan, if_neg hk, hs, Option.map] using h)
-          cases he
           have hh := ih j v hs
+          cases he
           exact ⟨by simpa using hh.1, hh.2⟩
 
 /-- Conditional lookup completeness: a key reachable through only occupied
     different-key slots is found at its exact offset. No empty-hole assumption
     is hidden in the theorem. -/
-theorem scan_reaches (key : Nat) (prefix suffix : List Slot) (e : Payload)
-    (h : ∀ s ∈ prefix, ∃ k v, s = some (k,v) ∧ key ≠ k) :
-    scan key (prefix ++ some (key,e) :: suffix) =
-      some (prefix.length, some (key,e)) := by
-  induction prefix with
+theorem scan_reaches (key : Nat) (pre suffix : List Slot) (e : Payload)
+    (h : ∀ s ∈ pre, ∃ k v, s = some (k,v) ∧ key ≠ k) :
+    scan key (pre ++ some (key,e) :: suffix) =
+      some (pre.length, some (key,e)) := by
+  induction pre with
   | nil => simp [scan]
   | cons s ss ih =>
     obtain ⟨k,v,he,hk⟩ := h s (by simp)

@@ -51,3 +51,11 @@ Four Rust tests (three substantive plus explicit exporter), six fixed
 Lean guards and positive/negative slot collision controls. Expected
 cumulative: 21090 + 2933 + 4456 = 28479. No production dependency,
 behavior, storage schema or master changes. Full exact CI is required.
+
+## Initial CI repair
+Initial source ea466d8, Lean run 48282095764, failed kernel elaboration
+in scan_sound and scan_reaches: reflexive branch simplification, a
+variable substituted by equality elimination, and reserved identifier
+prefix. Repair simplification, derive the induction fact before
+equality elimination, and rename the binder. All theorem propositions,
+axiom gates and fixture counts are preserved. Exact repaired CI pending.

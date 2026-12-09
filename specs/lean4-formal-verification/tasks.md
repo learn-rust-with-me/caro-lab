@@ -107,3 +107,6 @@ Phase 6A accepted on 90b276a (Lean 48265600455, Rust 48265600383). No master mer
 - [x] T067 Author count, saturation and memory contracts and actual allocation tests.
 - [x] T068 Wire 4456 new guards, all 2933 adapted TT guards, prior Expert gates and negative control (28479 cumulative expected).
 - [ ] T069 Verify exact candidate CI, evidence and compatibility; only then accept. No cross-branch engine merge.
+
+- [x] T070 Diagnose initial 7B kernel failure 48282095764; repair scan proof elaboration and reserved binder, preserving propositions and tests.
+- [ ] T071 Verify repaired exact candidate before acceptance.
