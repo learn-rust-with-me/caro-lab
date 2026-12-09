@@ -74,3 +74,26 @@ independent of win/loss measurement. A successful diagnostic proves only
 that the small campaign was executed and validated, not stronger play or Elo.
 Actual human gameplay, other openings/rules, longer matches and 8 GiB UAT
 remain open. No CPU quota or release changes.
+
+## Tactical regression candidate extraction
+
+After the six-game transcript has passed independent replay, analyze every
+Expert turn using the same Free/Blocked/Exact rule geometry. Detect missed
+immediate wins and avoidable next-turn opponent wins by enumerating all
+legal empty-cell alternatives; for Blocked include defenses on the far
+end of a run. Distinguish positions with no one-ply defense from actual
+missed defenses. If a lost game has no witness at its last Expert turn,
+retain that last position as loss context only. Save complete prefix,
+board, side, selected move, exact acceptable move set when witnessed,
+opponent immediate replies and deterministic position hash. Record attained
+depth histogram, source SHA, lock digest, transcript and validation hashes
+and analyzer source separately. This is an offline diagnostic, not
+automatic UI move grading, a deep tactical proof, a production regression
+gate, or a training/promotion policy. Renju/Swap2 are explicitly outside
+the scope. A validated report is consistency evidence, not a signature.
+
+Run eight Python self-tests and generate regression-candidates.json in
+the existing matchup artifact after replay; never overwrite input or
+existing analysis. Historical evidence may be analyzed with its explicit
+source SHA and matching validation report. CI requires current-source
+and lock agreement. No new dependencies, engine tuning, or game-data writes.

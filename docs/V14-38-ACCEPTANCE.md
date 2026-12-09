@@ -93,3 +93,15 @@ summary. This is an initial small campaign, not equal-compute testing,
 a win-rate acceptance threshold, or evidence for Renju/Swap2. Results
 remain pending until verified. Larger paired-color and human tests
 remain part of target-device acceptance.
+
+## Offline tactical candidate review
+
+The matchup job now emits regression-candidates.json after replay validation.
+Run `python scripts/analyze_expert_matchup.py self-test` and then
+`python scripts/analyze_expert_matchup.py analyze --input games.jsonl --validation summary.json --source-commit EXACT_40_HEX_SHA --out candidates.json`
+with a clean checkout and fresh output path. Verify GitHub artifact
+provenance separately. For each missed immediate win or avoidable immediate
+loss, replay the prefix, compare the chosen move against acceptable_moves,
+and review before adding a Rust regression. No-one-ply-defense and
+loss-context-only records are not proof of prior engine errors. All results
+remain pending until a real transcript passes. This is not GUI move grading.

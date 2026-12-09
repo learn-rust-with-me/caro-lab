@@ -51,3 +51,16 @@ T011/T012 remain open. A new workflow change requires new exact-head hosted acce
 
 T017–T020 are source-complete, not CI-passed. T015/T016 remain open for
 the exact new candidate; previous pre-RC run 48244876920 is retained.
+
+## Tactical regression candidate addendum
+
+- [x] T023 Define immediate-win and one-reply defense witness semantics.
+- [x] T024 Implement offline extraction, provenance checks and eight Python tests.
+- [x] T025 Run analyzer after validated matchup in existing hosted job.
+- [ ] T026 Verify tests and exact-head regression-candidates.json artifact.
+- [ ] T027 Review actual witnesses and promote individually reviewed cases
+  into a future Rust Expert III regression suite; no strength claim or
+  automatic engine tuning.
+
+T023–T025 source complete; no executed matchup result yet. Preserve earlier
+exact-SHA CI evidence. T011/T012/T015/T016/T021/T022 remain open.

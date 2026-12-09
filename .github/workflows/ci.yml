@@ -615,12 +615,14 @@ jobs:
           set -euo pipefail
           mkdir -p reports/v14-38-matchup
           python scripts/validate_expert_matchup.py self-test
+          python scripts/analyze_expert_matchup.py self-test
           cargo test --locked -p caro-engine --example expert_matchup
           cargo run --locked --release --quiet -p caro-engine --example expert_matchup > reports/v14-38-matchup/games.jsonl 2> reports/v14-38-matchup/run.log || {
             tail -n 80 reports/v14-38-matchup/run.log
             exit 1
           }
           python scripts/validate_expert_matchup.py validate --input reports/v14-38-matchup/games.jsonl --out reports/v14-38-matchup/summary.json
+          python scripts/analyze_expert_matchup.py analyze --input reports/v14-38-matchup/games.jsonl --validation reports/v14-38-matchup/summary.json --source-commit "$GITHUB_SHA" --require-current-source --out reports/v14-38-matchup/regression-candidates.json
           git diff --exit-code -- Cargo.lock Cargo.toml
       - name: Upload matchup transcripts and summary
         if: always()
