@@ -394,19 +394,6 @@ pub(super) fn view(game: &Game, b: Board, last: Option<usize>, cell: f32) -> Ele
             })
             .map(|m| (m.pos, m.rating))
     });
-    let current = if live && game.live_review.enabled && !game.self_play && !game.headless {
-        crate::live_review::latest_player_rating(game)
-    } else {
-        None
-    };
-    let rating = rating.or_else(|| current.map(|r| (r.pos, r.rating)));
-    let recommendation = recommendation.or_else(|| {
-        current
-            .filter(|r| {
-                game.live_review.arrows && last == Some(r.pos) && r.best < N * N && b[r.best] == 0
-            })
-            .map(|r| (r.pos, r.best))
-    });
     let size = 27. + N as f32 * cell;
     Canvas::new(BoardView {
         b,

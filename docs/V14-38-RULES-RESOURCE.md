@@ -83,3 +83,20 @@ certified RIF compliance. Root version remains 0.14.37 until V14.38 acceptance;
 no dependency, schema, engine version or lockfile changes. Resource management
 phases are not implemented by this commit. Do not merge or release V14.38
 before acceptance.
+
+## UI change — plain move journal (owner request)
+
+Remove automatic live move evaluation from the arena and replay journal.
+The journal retains move count, number, side, coordinate, latest visible
+move highlight and replay controls. Remove the automatic evaluation worker,
+messages, state, heuristic chart, live rating badges and recommendation
+arrows; the separate user-initiated tactical/deep review pages and their
+explicit replay overlays remain available. Bot search, manual hints, heatmap,
+Elo, session checkpoints, match history and self-play datasets are unchanged.
+No persisted data deletion, new dependency or schema change.
+
+The Phase 2 test fixtures first failed strict CI at rustfmt only
+([push 48207284592](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48207284592)).
+An independent style-only commit applies the exact reported correction;
+this UI change is a separate commit. Revalidate the combined head with both
+strict platform jobs. Interactive desktop UI verification remains pending.

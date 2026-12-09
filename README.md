@@ -151,7 +151,7 @@ History summary and Elo are cached in SQLite with a sequence cursor. Full catalo
 
 ### V14.27: Live Move Evaluation
 
-In the match arena, use **Live: bật/tắt** in the move log. Hover the rating icon for an explanation. Optional **Biểu đồ** and **Mũi tên** show the heuristic score trend and alternative to the last move. Timed matches are rated after completion; self-play is excluded. See `docs/V14-27-STATUS.md` for limitations and testing status.
+Historical feature (removed in V14.38): automatic move rating, heuristic trend, and recommendation arrows in the match arena have been removed. The **Nhật ký** panel now shows move number, X/O and coordinate only, including during replay. Explicit History / Analysis and Deep review remain available separately. See `docs/V14-27-STATUS.md` for the former implementation.
 
 ## V14.28 Studio UI
 

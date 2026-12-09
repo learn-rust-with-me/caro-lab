@@ -8,7 +8,6 @@ mod deep_review;
 mod diversity;
 mod engine;
 mod history_view;
-mod live_review;
 mod preferences;
 mod selfplay;
 mod session;
@@ -25,11 +24,6 @@ enum Msg {
     WatchStart,
     WatchSpeed(u64),
     WatchAuto,
-    LiveToggle,
-    LiveArrows,
-    LiveChart,
-    LiveChartSelect,
-    LiveRated(live_review::Key, Option<live_review::Rated>),
     HistoryReady(u64, Result<history_view::Snapshot, String>),
     Workers(usize),
     ConfirmNew,
@@ -84,7 +78,6 @@ struct Game {
     watch_stopped: bool,
     watch_results: [u64; 3],
     batch_count: u32,
-    live_review: live_review::Live,
     pending_history: Option<Value>,
     preferences_retry: std::time::Instant,
     workers: usize,
@@ -171,7 +164,6 @@ impl Default for Game {
             watch_stopped: false,
             watch_results: [0; 3],
             batch_count: 10,
-            live_review: live_review::Live::new(),
             pending_history: None,
             preferences_retry: std::time::Instant::now(),
             workers: caro_selfplay::workers(),
@@ -652,10 +644,6 @@ impl Game {
     fn update(&mut self, m: Msg) -> Task<Msg> {
         // Completion must not be swallowed by confirmation or pending-write guards.
         let m = match m {
-            Msg::LiveRated(key, result) => {
-                self.live_review.finish(key, result);
-                return live_review::schedule(self);
-            }
             Msg::HistoryReady(revision, result) => {
                 self.finish_history(revision, result);
                 return Task::none();
@@ -725,7 +713,7 @@ impl Game {
                 }
             }
         }
-        Task::batch([task, live_review::schedule(self)])
+        task
     }
     fn update_inner(&mut self, m: Msg) -> Task<Msg> {
         self.tick();
@@ -827,13 +815,6 @@ impl Game {
                 self.page = 0;
                 self.replay = Some((i, n));
             }
-            Msg::LiveToggle => {
-                self.live_review.enabled = !self.live_review.enabled;
-                self.live_review.error = false;
-            }
-            Msg::LiveArrows => self.live_review.arrows = !self.live_review.arrows,
-            Msg::LiveChart => self.live_review.chart = !self.live_review.chart,
-            Msg::LiveChartSelect => {}
             Msg::Workers(n) => self.workers = n.clamp(1, caro_selfplay::worker_limit()),
             Msg::ThemeToggle => self.light = !self.light,
             Msg::Settings => self.settings_open = !self.settings_open,
@@ -1181,83 +1162,19 @@ impl Game {
             }
         }
         let board = board_view::view(self, b, moves.last().copied(), cell_size);
-        let show_live =
-            self.live_review.enabled && self.replay.is_none() && !self.self_play && !self.headless;
         let mut log = column![].spacing(3).width(Length::Fill);
-        if show_live && self.live_review.chart {
-            let samples = self
-                .live_review
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| ui::chart::Sample {
-                    label: format!("{} {}", i + 1, coord(r.pos)),
-                    value: r.score as f64,
-                    id: None,
-                })
-                .collect();
-            log = log.push(ui::chart::line(samples, |_| Msg::LiveChartSelect));
-        }
         log = log.push(
             row![
-                muted("#").width(30),
-                muted("Quân").width(38),
-                muted("Ô").width(32),
-                muted("Đánh giá")
+                muted("#").width(42),
+                muted("Quân").width(54),
+                muted("Ô").width(Length::Fill)
             ]
             .spacing(4),
         );
-        let rated_position = if show_live {
-            live_review::latest_player_rating(self).map(|r| r.pos)
-        } else {
-            None
-        };
         for (i, p) in moves.iter().enumerate().rev() {
-            let rating: Element<'_, Msg> = if show_live {
-                if !live_review::visible_ply(self, i) {
-                    muted("–").into()
-                } else if let Some(r) = self.live_review.rows.get(i) {
-                    iced::widget::tooltip(
-                        row![
-                            r.rating.icon(),
-                            text(if self.english {
-                                r.rating.label()
-                            } else {
-                                r.rating.label_vi()
-                            })
-                            .size(12)
-                        ]
-                        .spacing(4)
-                        .align_y(Alignment::Center),
-                        text(format!("{}: {}", r.rating.label(), r.note)).size(12),
-                        iced::widget::tooltip::Position::Left,
-                    )
-                    .into()
-                } else {
-                    muted("…").into()
-                }
-            } else if let Some((id, _)) = self.replay {
-                if let Some(r) = self
-                    .analysis
-                    .as_ref()
-                    .filter(|(k, _)| *k == id)
-                    .and_then(|(_, a)| a.rows.get(i))
-                {
-                    iced::widget::tooltip(
-                        r.rating.icon(),
-                        text(r.note.clone()).size(12),
-                        iced::widget::tooltip::Position::Left,
-                    )
-                    .into()
-                } else {
-                    muted("–").into()
-                }
-            } else {
-                muted("–").into()
-            };
             log = log.push(ui::log_row(
                 row![
-                    muted(format!("{:03}", i + 1)).width(30),
+                    muted(format!("{:03}", i + 1)).width(42),
                     text(mark((i % 2 + 1) as u8))
                         .color(if i % 2 == 0 {
                             if self.light {
@@ -1272,13 +1189,12 @@ impl Game {
                                 Color::from_rgb8(251, 113, 133)
                             }
                         })
-                        .width(38),
-                    text(coord(*p)).size(14).width(32),
-                    rating
+                        .width(54),
+                    text(coord(*p)).size(14).width(Length::Fill)
                 ]
                 .spacing(4)
                 .align_y(Alignment::Center),
-                rated_position == Some(*p),
+                i + 1 == moves.len(),
             ));
         }
 
@@ -1586,44 +1502,10 @@ impl Game {
         }
         let tracker = panel(
             column![
-                row![Icon::Chart.view(), text("Nhật ký & đánh giá").size(18)]
+                row![Icon::Clock.view(), text("Nhật ký").size(18)]
                     .spacing(8)
                     .align_y(Alignment::Center),
                 muted(format!("{} lượt", moves.len())),
-                control(
-                    if self.self_play {
-                        "Live rating: không áp dụng"
-                    } else if self.live_review.enabled {
-                        "Live: bật"
-                    } else {
-                        "Live: tắt"
-                    },
-                    self.live_review.enabled && !self.self_play
-                )
-                .on_press_maybe((!self.self_play).then_some(Msg::LiveToggle)),
-                if show_live {
-                    column![
-                        active_panel(
-                            column![
-                                muted(if self.pvp {
-                                    "Đánh giá cả hai người chơi"
-                                } else {
-                                    "Chỉ đánh giá nước đi của bạn"
-                                }),
-                                live_review::bar(self)
-                            ]
-                            .spacing(8),
-                            true
-                        ),
-                        row![
-                            control("Biểu đồ", self.live_review.chart).on_press(Msg::LiveChart),
-                            control("Mũi tên", self.live_review.arrows).on_press(Msg::LiveArrows)
-                        ]
-                        .spacing(4)
-                    ]
-                } else {
-                    column![]
-                },
                 scrollable(container(log).padding([0, 2]))
                     .width(Length::Fill)
                     .height(Length::Fill),
