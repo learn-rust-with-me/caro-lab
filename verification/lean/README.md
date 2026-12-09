@@ -30,3 +30,6 @@ See [Invariants and generated property tests](PHASE-3.md). Phase 2 Lean evidence
 
 ## Phase 4
 See [Finite-tree minimax correctness](PHASE-4.md). The formal strategy model and reference differential fixtures are pending exact-commit verification. The production engine is unchanged.
+
+## Phase 5
+See [Fail-hard alpha-beta pruning](PHASE-5.md). Phase 4 passed on e61fab4. Phase 5 proofs and reference comparisons await exact-commit CI.

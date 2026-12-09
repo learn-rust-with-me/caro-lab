@@ -61,3 +61,11 @@ not accepted until exact-commit CI passes. Do not merge master or promote
 an engine based on this reference model. Phase 5 will formalize alpha-beta
 on the same tree model, proving exactness for a sufficiently wide window
 and valid bound behavior for narrower windows.
+
+## Exact-commit acceptance
+
+`e61fab44d0bc4300bf8c18371806ca963e8dfc2d` passed Lean CI 48257645696 and Rust workspace CI
+48257645586. Axiom audit covered 487 declarations, 12748 generated guards,
+four minimax example tests and both negative controls. Five baseline
+workspace/security jobs passed; extended gates skipped. Artifact
+16262330133. Phase 4 reference model accepted, not production engine proof.

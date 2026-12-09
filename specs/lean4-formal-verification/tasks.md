@@ -20,8 +20,20 @@
 - [x] T011 Author binary-tree minimax and strategy correctness theorems.
 - [x] T012 Author independent Rust reference and 2048 generated guards plus four tests.
 - [x] T013 Extend pinned formal CI, imports, negative control and artifacts.
-- [ ] T014 Verify exact-head Lean kernel, axiom allowlist and all 12748 generated guards; repair any proof or fixture failure.
-- [ ] T015 Verify exact-head Rust workspace/security gates and record Phase 4 acceptance.
+- [x] T014 Verify Phase 4 Lean kernel, axiom allowlist and all 12748 generated guards (e61fab4; run 48257645696).
+- [x] T015 Verify Phase 4 Rust workspace/security gates and record acceptance (e61fab4; run 48257645586).
 - [ ] T016 Extend AlphaBeta and later Aeneas with separately reviewed scope.
 
 T011–T013 are source-complete; new kernel/Rust execution is pending. T007c3 remains open; no production implementation proof or automatic merge.
+
+## Phase 5 — fail-hard alpha-beta reference
+- [x] T017 Record Phase 4 exact-commit PASS and artifact identity.
+- [x] T018 Author clipping refinement, bound, cutoff and leaf-count proofs.
+- [x] T019 Author Rust reference, 8192 generated guards, five tests.
+- [x] T020 Extend CI and positive/negative guard pair; preserve baseline.
+- [ ] T021 Verify exact-head Lean proof/axiom and all 20940 guards.
+- [ ] T022 Verify exact-head Rust workspace/security, example tests and retained evidence.
+- [ ] T023 Phase 6 threat certificate specification; later TT and Aeneas.
+
+Phase 5 source is complete; proofs and Rust comparisons are not yet executed.
+T016 remains open for later extraction. No production engine proof or merge.

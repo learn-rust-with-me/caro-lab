@@ -17,3 +17,10 @@ Phase 3: obtain exact-commit evidence for fuel stability, typed Swap2 opening an
 3. Implement an independent Rust reference example with fixed extremes, ties, asymmetric trees and deterministic seeds. Add four unit tests, four guards per tree, and negative minimax control.
 4. Import the model into CaroVerify, extend pinned CI and retain fixtures. Require exact candidate proof/differential and workspace evidence. Repair failures without weakening proof scope.
 5. Proceed to alpha-beta full-window correctness and narrow-window bound semantics after Phase 4 acceptance; no production engine claim or master merge.
+
+## Phase 5 — alpha-beta reference
+1. Record exact-commit Phase 4 acceptance and artifact identity.
+2. Prove clipping lemmas and max/min composition, then induct on SearchTree to prove alpha-beta refinement, endpoint bounds and actual leaf-count properties.
+3. Generate deterministic Rust reference comparisons with a full-tree min/max oracle, ordered/equal windows and extreme integer fixtures. Add five tests and 8192 differential guards.
+4. Extend kernel/axiom and Rust CI, retain fixtures and require the deliberate wrong guard to fail for the expected reason. Review the new exact commit before acceptance.
+5. Next formalize VCF/VCT threat certificates and later TT/window policies, without conflating the binary reference with production search.
