@@ -53,3 +53,10 @@
 - [x] T037 Fail closed on illegal/missing/duplicate replies, counter-wins, depth/work/cancellation; require independent depth match before a PNS result is published.
 - [x] T038 Add five-ply replay, tamper and manual negative tests, certificate diagnostics.
 - [ ] T039 Verify exact-head CI and measure verification overhead before opt-in gameplay ablation.
+
+## Phase 3.2 — Opt-in PNS integration
+- [x] T040 Record exact-head 56-test/certificate and 300-game regression evidence; apply the remaining rustfmt hunk.
+- [x] T041 Add bounded one-attempt experimental PNS stage with legal fallback, shared cancellation/node/deadline, and certificate telemetry; preserve default engine.
+- [x] T042 Wire explicit environment opt-in only to interactive level 3; add stage and unsupported/low-budget fallback tests.
+- [x] T043 Extend paired tournaments with two PNS-vs-Expert groups and deterministic repeat checks; document opt-in and promotion criteria.
+- [ ] T044 Verify strict source, locked workspace, 500-game regression/ablation and PNS-specific metrics on exact head; review before any default promotion.

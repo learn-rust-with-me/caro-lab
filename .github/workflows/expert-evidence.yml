@@ -43,7 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4]
-        opponent: [legacy, vcf, vcf-nodes]
+        opponent: [legacy, vcf, vcf-nodes, pns, pns-nodes]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -61,13 +61,18 @@ jobs:
           set -euo pipefail
           mkdir -p reports/expert
           nodes=0
-          if [[ "$OPPONENT" == vcf-nodes ]]; then nodes=8000; fi
-          cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 10 150 "$OPPONENT" "$nodes" > "reports/expert/shard-$SHARD.csv"
+          budget=150
+          case "$OPPONENT" in
+            vcf-nodes) nodes=8000 ;;
+            pns) budget=300 ;;
+            pns-nodes) nodes=40000 ;;
+          esac
+          cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 10 "$budget" "$OPPONENT" "$nodes" > "reports/expert/shard-$SHARD.csv"
           test "$(wc -l < "reports/expert/shard-$SHARD.csv")" -eq 21
-          if [[ "$OPPONENT" == vcf-nodes ]]; then
-            cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 1 150 "$OPPONENT" "$nodes" > reports/expert/repeat.csv
-            head -n 3 "reports/expert/shard-$SHARD.csv" | cut -d, -f1-12,17-23 > reports/expert/first-stable.csv
-            cut -d, -f1-12,17-23 reports/expert/repeat.csv > reports/expert/repeat-stable.csv
+          if [[ "$nodes" != 0 ]]; then
+            cargo run --locked --release -p caro-engine --example expert_tournament -- "$((SHARD * 10))" 1 "$budget" "$OPPONENT" "$nodes" > reports/expert/repeat.csv
+            head -n 3 "reports/expert/shard-$SHARD.csv" | cut -d, -f1-12,17-23,25-29 > reports/expert/first-stable.csv
+            cut -d, -f1-12,17-23,25-29 reports/expert/repeat.csv > reports/expert/repeat-stable.csv
             diff -u reports/expert/first-stable.csv reports/expert/repeat-stable.csv
             echo "Node-only opening pair replay is deterministic."
           fi
@@ -82,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        opponent: [legacy, vcf, vcf-nodes]
+        opponent: [legacy, vcf, vcf-nodes, pns, pns-nodes]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -98,11 +103,18 @@ jobs:
           set -euo pipefail
           awk -F, -v opponent="$OPPONENT" '
             FNR == 1 { next }
-            NF != 24 { bad=1; next }
+            NF != 29 { bad=1; next }
             {
               n++
               if ($1 !~ /^[0-9]+$/ || $1 < 0 || $1 > 49 || ($5 != 1 && $5 != 2) || $8 < 1 || $8 > 225) bad=1
-              if (opponent=="vcf-nodes" ? ($17 != 0 || $22 != 8000 || $16 != 0) : ($17 != 150 || $22 != 0)) bad=1
+              node_cap=(opponent=="vcf-nodes"?8000:(opponent=="pns-nodes"?40000:0))
+              wall_cap=(opponent=="pns"?300:150)
+              experimental=(opponent=="pns" || opponent=="pns-nodes")
+              if (node_cap ? ($17 != 0 || $22 != node_cap || $16 != 0) : ($17 != wall_cap || $22 != 0)) bad=1
+              if (experimental && $2 != "Free" && $2 != "Exact") bad=1
+              if ($25 < 0 || $25 > $9 || $26 < 0 || $26 > $25 || $27 < 0 || $27 > 15 || $28 < 0 || $28 > 8192*$25 || $29 < 0 || $29 > 1000000*$26) bad=1
+              if (($26 == 0 && ($27 != 0 || $29 != 0)) || ($26 > 0 && ($27 == 0 || $29 == 0))) bad=1
+              if (!experimental && ($25 != 0 || $26 != 0 || $27 != 0 || $28 != 0 || $29 != 0)) bad=1
               if (split($23,moves,":") != $8) bad=1
               delete occupied
               for (i=1; i<=$8; i++) {
@@ -124,6 +136,8 @@ jobs:
               if ($12 > proof) proof=$12
               if ($20 > vct) vct=$20
               vct_count+=$21
+              pns_attempts+=$25; pns_proofs+=$26; pns_nodes+=$28; pns_checks+=$29
+              if ($27 > pns_depth) pns_depth=$27
               by_rule[$2]++
               rule_score[$2]+=($7=="win"?1:($7=="draw"?0.5:0))
               if ($24 > latency_us) latency_us=$24
@@ -136,10 +150,11 @@ jobs:
               target=(opponent=="legacy"?0.60:0.50)
               printf "Win=%d Loss=%d Draw=%d Score=%.2f%% Target>=%.0f%%: %s\n", w,l,d,score*100,target*100,(score>=target?"MET":"NOT MET")
               printf "VCT proof max=%d ply, proof turns=%d\n",vct,vct_count
+              printf "PNS attempts=%d certified=%d max_proven_ply=%d allocated_nodes=%d certified_checks=%d\n",pns_attempts,pns_proofs,pns_depth,pns_nodes,pns_checks
               for (r in by_rule) printf "%s: %d games, score=%.2f%%\n",r,by_rule[r],100*rule_score[r]/by_rule[r]
               printf "Completed-depth mean over expert turns=%.2f max=%d; forcing proof max=%d ply\n",depth/turns,deepest,proof
-              if (opponent=="vcf-nodes") printf "Shared budget=8000 nodes; max observed turn=%d us; no wall deadline\n",latency_us
-              else printf "Shared budget=150ms; max observed turn=%d us; precise over-budget turns=%d\n",latency_us,over
+              if (node_cap) printf "Shared budget=%d nodes; max observed turn=%d us; no wall deadline\n",node_cap,latency_us
+              else printf "Shared budget=%dms; max observed turn=%d us; precise over-budget turns=%d\n",wall_cap,latency_us,over
             }
           ' reports/expert/expert-tournament-*/shard-*.csv | tee reports/expert/summary.txt
           cat reports/expert/summary.txt >> "$GITHUB_STEP_SUMMARY"

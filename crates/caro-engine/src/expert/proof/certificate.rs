@@ -75,9 +75,7 @@ impl Verifier<'_> {
         no_center: bool,
     ) -> Option<u8> {
         self.tick()?;
-        if remaining == 0
-            || !legal_for(board, cert.position, self.attacker, self.rule, no_center)
-        {
+        if remaining == 0 || !legal_for(board, cert.position, self.attacker, self.rule, no_center) {
             return None;
         }
         let mut b = *board;

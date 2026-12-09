@@ -4,6 +4,8 @@ use super::{
 };
 use caro_core::{at, DIR};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 
 pub mod proof;
 mod threat;
@@ -37,6 +39,19 @@ pub struct Result {
     pub forcing_depth: Option<u8>,
     /// Verified five-ply double-three/fork threat proof (separate from VCF).
     pub threat_depth: Option<u8>,
+    /// Certified PNS depth, distinct from selective alpha-beta and VCF/VCT.
+    pub pns_depth: Option<u8>,
+    pub pns_attempted: bool,
+    /// PNS allocations charged against the shared search node cap.
+    pub pns_nodes: u64,
+    pub pns_verification_checks: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    VcfOnly,
+    Expert,
+    ExperimentalPns,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -493,7 +508,20 @@ pub fn choose(
     limits: Limits,
     control: Option<&SearchControl<'_>>,
 ) -> Result {
-    choose_impl(b, side, rule, nc, limits, control, true)
+    choose_impl(b, side, rule, nc, limits, control, Mode::Expert)
+}
+
+/// Opt-in experiment. Keep the normal expert fallback and only select
+/// a PNS move after independent certificate verification.
+pub fn choose_with_pns(
+    b: Board,
+    side: u8,
+    rule: Rule,
+    nc: bool,
+    limits: Limits,
+    control: Option<&SearchControl<'_>>,
+) -> Result {
+    choose_impl(b, side, rule, nc, limits, control, Mode::ExperimentalPns)
 }
 
 /// Ablation baseline: previous expert search, without the double-three proof.
@@ -505,7 +533,60 @@ pub fn choose_vcf_only(
     limits: Limits,
     control: Option<&SearchControl<'_>>,
 ) -> Result {
-    choose_impl(b, side, rule, nc, limits, control, false)
+    choose_impl(b, side, rule, nc, limits, control, Mode::VcfOnly)
+}
+
+// Run at most once after a completed alpha-beta iteration. A failed
+// local proof never discards the existing legal fallback.
+fn run_pns(
+    search: &mut Expert<'_>,
+    b: &Board,
+    cache: &Cache,
+    nc: bool,
+    depth_limit: u8,
+) -> Option<proof::Result> {
+    if depth_limit < 5 || !matches!(search.rule, Rule::Free | Rule::Exact) || search.stopped() {
+        return None;
+    }
+    let cap = (search.max_nodes.saturating_sub(search.nodes) / 5).min(8_192);
+    if cap < 512 {
+        return None;
+    }
+    let tactical = (0..N * N).any(|p| {
+        let pattern = cache.get(p, search.root);
+        (pattern.fours > 0 || pattern.threes >= 2)
+            && legal_for(b, p, search.root, search.rule, nc)
+    });
+    if !tactical {
+        return None;
+    }
+    let now = Instant::now();
+    let deadline = search.control.and_then(|c| c.deadline).map(|end| {
+        now + (end.saturating_duration_since(now) / 8).min(Duration::from_millis(250))
+    });
+    if deadline.is_some_and(|d| d.saturating_duration_since(now) < Duration::from_millis(2)) {
+        return None;
+    }
+    let local_cancel = AtomicBool::new(false);
+    let control = SearchControl {
+        cancel: search.control.map_or(&local_cancel, |c| c.cancel),
+        deadline,
+    };
+    let result = proof::solve(
+        *b,
+        search.root,
+        search.rule,
+        nc,
+        proof::Limits {
+            max_depth: depth_limit,
+            max_nodes: cap as usize,
+        },
+        Some(&control),
+    );
+    // Separate accounting units: PNS tree allocations plus normal visits.
+    // Certificate checks have their own bounded verifier budget.
+    search.nodes += result.nodes as u64;
+    Some(result)
 }
 
 fn choose_impl(
@@ -515,7 +596,7 @@ fn choose_impl(
     nc: bool,
     limits: Limits,
     control: Option<&SearchControl<'_>>,
-    enable_threats: bool,
+    mode: Mode,
 ) -> Result {
     if !(1..=2).contains(&side) || control.is_some_and(|c| c.stopped()) {
         return Result::default();
@@ -562,7 +643,7 @@ fn choose_impl(
         result.nodes = search.nodes;
         return result;
     }
-    if enable_threats {
+    if mode != Mode::VcfOnly {
         if let Some(p) = threat::find(&mut search, &b, &cache, nc, depth_limit) {
             result.position = Some(p);
             result.threat_depth = Some(5);
@@ -610,6 +691,22 @@ fn choose_impl(
             result.completed_depth = depth;
             if let Some(i) = moves.iter().position(|&q| q == p) {
                 moves.swap(0, i);
+            }
+        }
+        if depth == 2 && mode == Mode::ExperimentalPns {
+            if let Some(pns) = run_pns(&mut search, &b, &cache, nc, depth_limit) {
+                result.pns_attempted = true;
+                result.pns_nodes = pns.nodes as u64;
+                result.pns_verification_checks = pns.verification_checks;
+                if let (Some(p), Some(proven_depth), Some(_)) =
+                    (pns.position, pns.proven_depth, pns.certificate)
+                {
+                    if legal_for(&b, p, side, rule, nc) {
+                        result.position = Some(p);
+                        result.pns_depth = Some(proven_depth);
+                        break;
+                    }
+                }
             }
         }
     }
@@ -781,6 +878,67 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn bounded_pns_stage_returns_only_certified_wins() {
+        let mut b = [0; N * N];
+        for p in [111, 113, 97, 127] {
+            b[p] = 1;
+        }
+        for p in [0, 14, 210, 224] {
+            b[p] = 2;
+        }
+        let cache = Cache::new(&b, Rule::Free);
+        let mut search = Expert {
+            root: 1,
+            rule: Rule::Free,
+            control: None,
+            max_nodes: 40_960,
+            nodes: 0,
+            proof_left: 0,
+            table: HashMap::new(),
+        };
+        let r = run_pns(&mut search, &b, &cache, false, 15).expect("attempt");
+        assert_eq!(r.proven_depth, Some(5));
+        assert!(r.certificate.is_some());
+        assert!(r.verification_checks > 0);
+        assert_eq!(search.nodes, r.nodes as u64);
+        assert!(search.nodes <= 8_192);
+        search.max_nodes = search.nodes + 100;
+        assert!(run_pns(&mut search, &b, &cache, false, 15).is_none());
+        search.max_nodes = 40_960;
+        search.rule = Rule::Blocked;
+        assert!(run_pns(&mut search, &b, &cache, false, 15).is_none());
+    }
+
+    #[test]
+    fn pns_opt_in_preserves_unsupported_rule_and_legal_fallback() {
+        let mut b = [0; N * N];
+        b[112] = 1;
+        b[113] = 2;
+        b[97] = 1;
+        b[127] = 2;
+        let limits = Limits {
+            max_depth: 15,
+            max_nodes: 800,
+        };
+        let baseline = choose(b, 1, Rule::Blocked, false, limits, None);
+        let experiment = choose_with_pns(b, 1, Rule::Blocked, false, limits, None);
+        assert_eq!(baseline.position, experiment.position);
+        assert_eq!(baseline.completed_depth, experiment.completed_depth);
+        assert_eq!(baseline.nodes, experiment.nodes);
+        assert!(!experiment.pns_attempted);
+        let experiment = choose_with_pns(b, 1, Rule::Free, false, limits, None);
+        assert!(legal_for(
+            &b,
+            experiment.position.expect("legal fallback"),
+            1,
+            Rule::Free,
+            false
+        ));
+        assert!(experiment.nodes <= limits.max_nodes);
+        assert!(!experiment.pns_attempted);
     }
 
     #[test]

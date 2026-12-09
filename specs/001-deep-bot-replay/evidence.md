@@ -83,3 +83,15 @@ Keep existing interactive expert path unchanged. VCT is not established as stron
 
 - Original strict source job 148023988928: Clippy exit 0, rustfmt exit 1; proposed patch had two formatting-only hunks in proof.rs. Both exact hunks applied to the descendant with matching source context. Also compacted the new verifier legality call; current-head rustfmt and Clippy remain to be checked.
 - Prior 300-game regression had not finished when the certificate commit was pushed; several jobs were cancelled by concurrency. Do not reuse prior partial jobs as completed evidence. The current workflow will re-run the full regression.
+
+## Phase 3.1 observed certificate results (f751c646f50f132c57aed9b42cf6b06e3a1881d1)
+
+- [Expert CI 48222312752](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48222312752): 8 core + 48 engine tests passed, including all 11 PNS/certificate tests. Free/Exact open-three certified at 3 ply, 13 nodes, 670 verification checks, 212/334us; double-three certified at 5 ply, 5197 nodes, 144523 checks, 36948/36554us; quiet Unknown, 8185 nodes, 574715/552411us. Expert opening sample depth 14, 350000 nodes, 4828ms. Strict Clippy exit 0; rustfmt exit 1, one formatting-only hunk in certificate.rs. Applied exact hunk.
+- All 300 regression games and five repeat-pair checks completed. Legacy 72W/28L/0D (72%); VCF wall 50W/50L/0D (50%); VCF 8000 nodes 49W/49L/2D (50%). Node-only result matches Phase 2.3. Wall max/overruns: legacy 151037us/1220, VCF 150936us/2313. No new comparative strength conclusion.
+- [Workspace CI 48222312523](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48222312523): resolution, security and Linux verify passed; Windows still in progress at inspection. No manual GUI UAT.
+
+## Phase 3.2 opt-in PNS experiment
+
+- Preserve default Expert and VCF-only API; explicit choose_with_pns and CARO_EXPERT_PNS=1 opt-in only in the existing interactive level-3 path (no self-play, no unfinished Swap2 opening).
+- Existing VCF/VCT first; if no proof, complete two alpha-beta iterations before one gated PNS attempt. Free/Exact and depth >=5, tactical candidate required. Cap PNS allocations at 8192 and one fifth of remaining shared node allowance; charge allocations against overall node cap. Time-limited calls reserve at most one eighth of remaining deadline or 250ms, whichever is lower; skip below 2ms. Separate bounded certificate check counter. Node-only mode has no clock deadline. Preserve completed fallback if Unknown; only accept legal independently certified move.
+- Retain 300 regression games; add 100 paired PNS-vs-Expert games at shared 300ms and 100 at shared 40000 nodes, Free/Exact only, repeat five node-only pairs. New PNS metrics separate from VCF/VCT/selective depth. Strength promotion requires observed evidence and strict source; experiment remains off by default.

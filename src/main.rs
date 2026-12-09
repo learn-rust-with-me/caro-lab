@@ -533,15 +533,13 @@ impl Game {
                                     + std::time::Duration::from_millis(budget),
                             ),
                         };
-                        engine::expert::choose(
-                            b,
-                            s,
-                            r,
-                            nc,
-                            engine::expert::Limits::default(),
-                            Some(&control),
-                        )
-                        .position
+                        let limits = engine::expert::Limits::default();
+                        let result = if std::env::var("CARO_EXPERT_PNS").is_ok_and(|v| v == "1") {
+                            engine::expert::choose_with_pns(b, s, r, nc, limits, Some(&control))
+                        } else {
+                            engine::expert::choose(b, s, r, nc, limits, Some(&control))
+                        };
+                        result.position
                     } else {
                         engine::choose(b, s, l, r, nc)
                     }

@@ -1,6 +1,6 @@
 //! Paired-opening strength comparison: expert vs legacy level 3.
 //! Usage: expert_tournament [first_pair=0] [pairs=50] [budget_ms=150]
-//!                           [opponent=legacy|vcf|vcf-nodes] [nodes=0]
+//!                   [opponent=legacy|vcf|vcf-nodes|pns|pns-nodes] [nodes=0]
 //! Node mode compares VCT and VCF with equal node limits and no clock cutoff.
 //! CSV is written to stdout. The shared deadline is a best-effort wall-clock
 //! limit; actual times and achieved depth are reported, not assumed.
@@ -31,6 +31,11 @@ struct MatchStats {
     over_budget: u64,
     max_turn_us: u128,
     trace: Vec<usize>,
+    pns_attempts: u64,
+    pns_proofs: u64,
+    max_pns_depth: u8,
+    pns_nodes: u64,
+    pns_checks: usize,
 }
 
 fn play(
@@ -69,14 +74,27 @@ fn play(
             }
         };
         let pos = if side == expert_side {
-            let result = expert::choose(b, side, rule, nc, limits, Some(&control));
+            let result = if matches!(opponent, "pns" | "pns-nodes") {
+                expert::choose_with_pns(b, side, rule, nc, limits, Some(&control))
+            } else {
+                expert::choose(b, side, rule, nc, limits, Some(&control))
+            };
             assert!(result.nodes <= limits.max_nodes);
+            stats.pns_attempts += u64::from(result.pns_attempted);
+            stats.pns_proofs += u64::from(result.pns_depth.is_some());
+            stats.max_pns_depth = stats.max_pns_depth.max(result.pns_depth.unwrap_or(0));
+            stats.pns_nodes += result.pns_nodes;
+            stats.pns_checks += result.pns_verification_checks;
             stats.expert_turns += 1;
             stats.depth_sum += u64::from(result.completed_depth);
             stats.max_depth = stats.max_depth.max(result.completed_depth);
             stats.max_proof = stats.max_proof.max(result.forcing_depth.unwrap_or(0));
             stats.max_threat = stats.max_threat.max(result.threat_depth.unwrap_or(0));
             stats.threat_proofs += u64::from(result.threat_depth.is_some());
+            result.position
+        } else if matches!(opponent, "pns" | "pns-nodes") {
+            let result = expert::choose(b, side, rule, nc, limits, Some(&control));
+            assert!(result.nodes <= limits.max_nodes);
             result.position
         } else if opponent != "legacy" {
             let result = expert::choose_vcf_only(b, side, rule, nc, limits, Some(&control));
@@ -142,17 +160,24 @@ fn main() {
     let nodes = args
         .next()
         .map_or(0, |s| s.parse::<u64>().expect("node budget"));
-    assert!(matches!(opponent.as_str(), "legacy" | "vcf" | "vcf-nodes"));
-    assert!(if opponent == "vcf-nodes" {
+    assert!(matches!(
+        opponent.as_str(),
+        "legacy" | "vcf" | "vcf-nodes" | "pns" | "pns-nodes"
+    ));
+    assert!(if matches!(opponent.as_str(), "vcf-nodes" | "pns-nodes") {
         (1..=350_000).contains(&nodes)
     } else {
         nodes == 0
     });
     let budget_label = if nodes == 0 { budget } else { 0 };
     assert!((1..=1000).contains(&count) && (10..=8000).contains(&budget) && first <= 1_000_000);
-    println!("pair,rule,no_center,seed,expert_side,winner,outcome,plies,expert_turns,depth_sum,max_depth,max_proof,expert_ms,legacy_ms,max_turn_ms,over_budget,budget_ms,opening,opponent,max_threat,threat_proofs,node_budget,trace,max_turn_us");
+    println!("pair,rule,no_center,seed,expert_side,winner,outcome,plies,expert_turns,depth_sum,max_depth,max_proof,expert_ms,legacy_ms,max_turn_ms,over_budget,budget_ms,opening,opponent,max_threat,threat_proofs,node_budget,trace,max_turn_us,pns_attempts,pns_proofs,max_pns_depth,pns_nodes,pns_checks");
     for pair in first..first + count {
-        let rule = RULES[(pair % RULES.len() as u64) as usize];
+        let rule = if matches!(opponent.as_str(), "pns" | "pns-nodes") {
+            [Rule::Free, Rule::Exact][(pair % 2) as usize]
+        } else {
+            RULES[(pair % RULES.len() as u64) as usize]
+        };
         let nc = pair % 3 == 1;
         let seed = mix(SEED ^ pair);
         let opening = Plan::new(seed, pair * 2, rule, nc).opening;
@@ -176,7 +201,7 @@ fn main() {
             } else {
                 "loss"
             };
-            println!("{pair},{rule:?},{nc},{seed},{side},{},{outcome},{},{},{},{},{},{},{},{},{},{budget_label},{opening_text},{opponent},{},{},{nodes},{trace},{}", r.winner, r.plies, r.expert_turns, r.depth_sum, r.max_depth, r.max_proof, r.expert_ms, r.legacy_ms, r.max_turn_ms, r.over_budget, r.max_threat, r.threat_proofs, r.max_turn_us);
+            println!("{pair},{rule:?},{nc},{seed},{side},{},{outcome},{},{},{},{},{},{},{},{},{},{budget_label},{opening_text},{opponent},{},{},{nodes},{trace},{},{},{},{},{},{}", r.winner, r.plies, r.expert_turns, r.depth_sum, r.max_depth, r.max_proof, r.expert_ms, r.legacy_ms, r.max_turn_ms, r.over_budget, r.max_threat, r.threat_proofs, r.max_turn_us, r.pns_attempts, r.pns_proofs, r.max_pns_depth, r.pns_nodes, r.pns_checks);
         }
     }
 }
