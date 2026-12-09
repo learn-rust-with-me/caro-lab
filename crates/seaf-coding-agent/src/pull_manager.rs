@@ -21,7 +21,7 @@ impl GitHub{
         let token=std::env::var("SEAF_GITHUB_INSTALLATION_TOKEN")?;
         ensure(!token.is_empty()&&token.len()<=4096&&token.bytes().all(|b|b.is_ascii_graphic()),"invalid token")?;
         let client=Client::builder().https_only(true).redirect(reqwest::redirect::Policy::none())
-            .no_proxy().timeout(Duration::from_secs(30)).build().map_err(|_|"HTTP client setup failed")?;
+            .no_proxy().retry(reqwest::retry::never()).timeout(Duration::from_secs(30)).build().map_err(|_|"HTTP client setup failed")?;
         Ok(Self{client,token})
     }
     async fn request(&self,method:Method,path:&str,query:&[(&str,&str)],body:Option<&Value>,expected:StatusCode)->Result<Value>{

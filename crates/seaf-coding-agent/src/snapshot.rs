@@ -21,7 +21,8 @@ pub(crate) fn hash(text: &str) -> String {
 }
 
 pub(crate) fn valid_text(s: &str) -> bool {
-    !s.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    !s.chars().any(|c| (c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
 fn valid_component(s: &str) -> bool {
@@ -36,12 +37,22 @@ fn valid_component(s: &str) -> bool {
             && s.as_bytes()[3].is_ascii_digit())
 }
 
+fn sensitive_component(s: &str) -> bool {
+    ["secret", "credential", "auth", "security", "policy", "token", "build", "signing", "release", "seaf"]
+        .iter().any(|&word| s.contains(word))
+}
+
+fn single_link(meta: &fs::Metadata) -> bool {
+    #[cfg(unix)] { use std::os::unix::fs::MetadataExt; meta.nlink() == 1 }
+    #[cfg(not(unix))] { let _ = meta; true }
+}
+
 pub(crate) fn allowed_path(path: &str) -> bool {
     if path.len() > 240 { return false; }
     let parts: Vec<_> = path.split('/').collect();
     let relative = match parts.as_slice() {
         ["src", tail @ ..] => tail,
-        ["crates", name, "src", tail @ ..] if valid_component(name) && !name.starts_with("seaf") => tail,
+        ["crates", name, "src", tail @ ..] if valid_component(name) && !sensitive_component(name) => tail,
         _ => return false,
     };
     let Some((file, dirs)) = relative.split_last() else { return false; };
@@ -51,9 +62,7 @@ pub(crate) fn allowed_path(path: &str) -> bool {
     }
     // Explicitly exclude common policy/credential/build-related components.
     // This is a narrow allowlist, not semantic secret detection.
-    !dirs.iter().copied().chain(std::iter::once(stem)).any(|s|
-        ["secret", "credential", "auth", "security", "policy", "token", "build", "signing", "release", "seaf"]
-            .iter().any(|&word| s.contains(word)))
+    !dirs.iter().copied().chain(std::iter::once(stem)).any(sensitive_component)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +123,9 @@ impl Snapshot {
         {
             return Err(AgentError::InvalidSnapshot);
         }
+        if !fs::symlink_metadata(root).map_err(|_| AgentError::SourceRead)?.is_dir() {
+            return Err(AgentError::PathDenied);
+        }
         let root = fs::canonicalize(root).map_err(|_| AgentError::SourceRead)?;
         if !root.is_dir() { return Err(AgentError::SourceRead); }
         let mut files = Vec::new();
@@ -127,7 +139,7 @@ impl Snapshot {
                 let meta = fs::symlink_metadata(&current).map_err(|_| AgentError::SourceRead)?;
                 if meta.file_type().is_symlink()
                     || (components.peek().is_some() && !meta.is_dir())
-                    || (components.peek().is_none() && !meta.is_file())
+                    || (components.peek().is_none() && (!meta.is_file() || !single_link(&meta)))
                 {
                     return Err(AgentError::PathDenied);
                 }
@@ -136,7 +148,7 @@ impl Snapshot {
             if !actual.starts_with(&root) { return Err(AgentError::PathDenied); }
             let file = File::open(actual).map_err(|_| AgentError::SourceRead)?;
             let meta = file.metadata().map_err(|_| AgentError::SourceRead)?;
-            if !meta.is_file() || meta.len() > MAX_FILE_BYTES as u64 {
+            if !meta.is_file() || !single_link(&meta) || meta.len() > MAX_FILE_BYTES as u64 {
                 return Err(AgentError::InvalidSnapshot);
             }
             let mut bytes = Vec::new();
@@ -170,6 +182,7 @@ mod tests {
         for path in ["../src/a.rs", "/src/a.rs", "src/../a.rs", "src\\a.rs", "src/a.rs:stream",
             "src/con.rs", "src/lpt1.rs", "src/A.rs", "src/.hidden.rs", "src/credentials.rs",
             "src/security/policy.rs", "src/build.rs", "crates/seaf-core/src/lib.rs",
+            "crates/security/src/lib.rs", "crates/auth-service/src/lib.rs", "crates/release-manager/src/lib.rs",
             ".github/workflows/ci.yml", "Cargo.toml", "crates/x/src/x.rs/extra"]
         {
             assert!(!allowed_path(path), "{path}");
@@ -184,6 +197,28 @@ mod tests {
         let s = Snapshot::from_files(REV, vec![("src/z.rs".into(), "z".into()), ("src/a.rs".into(), "a".into())]).unwrap();
         assert_eq!(s.observations()[0].path, "src/a.rs");
         assert!(Snapshot::from_files(REV, vec![("src/a.rs".into(), "a".into()), ("src/a.rs".into(), "b".into())]).is_err());
+    }
+
+    #[test]
+    fn reject_bidi_override_in_source() {
+        let text = "fn value() {} // \u{202e} hidden";
+        assert!(Snapshot::from_files(REV, vec![("src/math.rs".into(), text.into())]).is_err());
+        assert!(valid_text("Tiếng Việt \n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reject_hard_link_and_root_alias() {
+        use std::os::unix::fs::symlink;
+        let root = crate::tests::TempDir::new();
+        let export = root.0.join("export");
+        fs::create_dir_all(export.join("src")).unwrap();
+        fs::write(root.0.join("outside.rs"), "fn private() {}").unwrap();
+        fs::hard_link(root.0.join("outside.rs"), export.join("src/copy.rs")).unwrap();
+        assert!(matches!(Snapshot::capture(&export, REV, &["src/copy.rs".into()]), Err(AgentError::PathDenied)));
+        fs::write(export.join("src/ordinary.rs"), "fn ordinary() {}").unwrap();
+        symlink(&export, root.0.join("alias")).unwrap();
+        assert!(matches!(Snapshot::capture(&root.0.join("alias"), REV, &["src/ordinary.rs".into()]), Err(AgentError::PathDenied)));
     }
 
     #[cfg(unix)]

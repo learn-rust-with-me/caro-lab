@@ -61,7 +61,7 @@ fn enroll(hub:&mut Hub,root:&Path,index:usize)->(PathBuf,PathBuf,String){
 }
 
 struct Fixture{
-    path:&'static str,objective:String,calls:Arc<AtomicUsize>,fail:bool,
+    path:&'static str,objective:String,calls:Arc<AtomicUsize>,fail:bool,edit_path:&'static str,
 }
 impl AiProvider for Fixture{
     fn kind(&self)->Kind{Kind::Mock}
@@ -79,7 +79,7 @@ impl AiProvider for Fixture{
                 Task::Clarify=>json!({"questions":[]}),
                 Task::SpecPlan=>json!({"summary":"Use saturating addition","targets":[{"path":self.path,"requirements":["R1"]}]}),
                 Task::SpecTasks=>json!({"tasks":[{"id":"T1","path":self.path,"requirements":["R1"],"depends_on":[],"description":"Replace the increment expression"}]}),
-                Task::Develop=>json!({"edits":[{"path":self.path,"before":"value + 1","after":"value.saturating_add(1)"}]}),
+                Task::Develop=>json!({"edits":[{"path":self.edit_path,"before":"value + 1","after":"value.saturating_add(1)"}]}),
                 Task::SpecVerify=>json!({"checks":[{"requirement":"R1","test":"Check boundary","expected":"Saturating increment"}]}),
                 Task::Review=>json!({"verdict":"reviewable"}),
                 _=>return Err(ProviderError::InvalidRequest)
@@ -92,8 +92,11 @@ impl AiProvider for Fixture{
     }
 }
 fn router(index:usize,objective:&str,calls:&Arc<AtomicUsize>,fail:bool)->Router{
+    router_with_target(index,objective,calls,fail,APPS[index].2)
+}
+fn router_with_target(index:usize,objective:&str,calls:&Arc<AtomicUsize>,fail:bool,edit_path:&'static str)->Router{
     Router::new(Task::SPEC.into_iter().map(|task|Route{
-        task,provider:Box::new(Fixture{path:APPS[index].2,objective:objective.into(),calls:calls.clone(),fail}),
+        task,provider:Box::new(Fixture{path:APPS[index].2,objective:objective.into(),calls:calls.clone(),fail,edit_path}),
         price:Price::default(),
     }).collect()).unwrap()
 }
@@ -185,4 +188,42 @@ fn unknown_usage_in_one_domain_blocks_shared_budget_for_the_other(){
     assert_eq!(Session::open(&session).unwrap().stage(),Stage::Blocked);
     assert_eq!(Session::open(&other).unwrap().stage(),Stage::Initialized);
     assert!(Ledger::open(&budget).unwrap().reserve("prepare:translator",Budget::new(4,100_000,0)).is_err());
+}
+
+#[test]
+fn out_of_scope_model_edits_cannot_cross_apps_or_touch_framework(){
+    for forbidden in [APPS[1].2,"crates/seaf-core/src/lib.rs","../src/escape.rs"]{
+        let d=Temp::new();let root=&d.0;let budget=root.join("budget");
+        Ledger::create(&budget,Units{calls:8,tokens:200_000,micro_usd:0}).unwrap();
+        let mut hub=Hub::init(&root.join("hub"),&serde_json::to_vec(&registry()).unwrap()).unwrap();
+        let (session,export,objective)=enroll(&mut hub,root,0);
+        let (other,other_export,_)=enroll(&mut hub,root,1);
+        let before=sandbox::baseline_digest(&export).unwrap();
+        let other_before=sandbox::baseline_digest(&other_export).unwrap();
+        let calls=Arc::new(AtomicUsize::new(0));
+        let router=router_with_target(0,&objective,&calls,false,forbidden);
+        let runtime=rt();
+        let mut session_state=Session::open(&session).unwrap();
+        let mut h=reserve(&budget,"prepare:scope",4);
+        let plan=runtime.block_on(session_state.prepare(&export,&router,h.budget_mut(),Options::default())).unwrap();
+        h.finish().unwrap();
+        let mut h=reserve(&budget,"implement:scope",3);
+        assert!(runtime.block_on(session_state.implement(&export,&router,h.budget_mut(),
+            plan["plan_sha256"].as_str().unwrap(),Options::default())).is_err());
+        let settled=h.finish().unwrap();
+        // The bad proposal used one known-usage call. Verification and review
+        // must not run; the unused calls are refunded, not silently spent.
+        assert_eq!(calls.load(Ordering::SeqCst),5);
+        assert_eq!(settled["remaining"]["calls"],3);
+        assert_eq!(settled["frozen"],false);
+        let mut blocked=Session::open(&session).unwrap();
+        assert_eq!(blocked.stage(),Stage::Blocked);
+        assert!(blocked.artifact("implementation").is_err());
+        let head=blocked.head_sha256().to_owned();
+        assert!(blocked.handoff(&head,"synthetic-review").is_err());
+        assert!(!session.join("sandbox").exists());
+        assert_eq!(Session::open(&other).unwrap().stage(),Stage::Initialized);
+        assert_eq!(sandbox::baseline_digest(&export).unwrap(),before);
+        assert_eq!(sandbox::baseline_digest(&other_export).unwrap(),other_before);
+    }
 }

@@ -122,7 +122,8 @@ impl Proposal {
         let p: Self = serde_json::from_str(text).map_err(|_| Error::InvalidProposal)?;
         fn field(s: &str, max: usize) -> bool {
             !s.trim().is_empty() && s.len() <= max
-                && !s.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+                && !s.chars().any(|c| (c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+                    || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         }
         if !field(&p.title, 256) || !field(&p.rationale, 8192) || !field(&p.change, 8192)
             || !(1..=16).contains(&p.tests.len()) || !(1..=16).contains(&p.risks.len())
@@ -378,6 +379,13 @@ mod tests {
         });
         assert!(b.blocked());
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn proposal_rejects_bidi_control_in_decoded_fields() {
+        let p=Proposal{title:"review \u{202e}hidden".into(),rationale:"reason".into(),change:"change".into(),
+            tests:vec!["test".into()],risks:vec!["risk".into()]};
+        assert!(Proposal::parse(&serde_json::to_string(&p).unwrap()).is_err());
     }
 
     #[test]

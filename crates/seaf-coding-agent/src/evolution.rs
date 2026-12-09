@@ -122,6 +122,12 @@ fn read_event(path: &Path) -> Result<Option<Entry>> {
     Ok(Some(Entry{event,sha:hash(&bytes)}))
 }
 
+fn sync_directory(path: &Path) -> Result<()> {
+    #[cfg(unix)] { File::open(path)?.sync_all()?; }
+    #[cfg(not(unix))] { let _ = path; }
+    Ok(())
+}
+
 fn write_event(root: &Path,event: Event) -> Result<Entry> {
     let bytes=serde_json::to_vec(&event)?;
     check(bytes.len() <= MAX_EVENT_BYTES,"event_size")?;
@@ -132,6 +138,9 @@ fn write_event(root: &Path,event: Event) -> Result<Entry> {
     let mut file=options.open(event_path(root,event.seq))?;
     file.write_all(&bytes)?;
     file.sync_all()?;
+    // Persist the directory entry before any provider or sandbox side effect.
+    // A failed sync leaves an uncertain event; do not overwrite it.
+    sync_directory(root)?;
     Ok(Entry{event,sha:hash(&bytes)})
 }
 
@@ -170,6 +179,7 @@ impl Session {
         let root=parent.join(root.file_name().ok_or(Error::Invalid("session_path"))?);
         check(!root.starts_with(&base),"session_inside_export")?;
         sandbox::private_dir(&root)?;
+        sync_directory(&parent)?;
         let event=Event{schema:1,seq:0,previous_sha256:None,stage:Stage::Initialized,data:serde_json::to_value(&manifest)?};
         let entry=write_event(&root,event)?;
         Ok(Self{root,manifest,entries:vec![entry]})
@@ -177,6 +187,21 @@ impl Session {
 
     pub fn open(root:&Path)->Result<Self>{
         check(fs::symlink_metadata(root)?.is_dir(),"session_directory")?;
+        // Detect malformed or out-of-range event names rather than ignoring
+        // records beyond the normal replay window. Non-journal artifacts
+        // (sandbox directory, exported status) are not part of this chain.
+        let mut count=0;
+        for item in fs::read_dir(root)? {
+            count+=1;
+            check(count<=1024,"session_entry_limit")?;
+            let name=item?.file_name();
+            let name=name.to_str().ok_or(Error::Invalid("session_entry_name"))?;
+            if name.starts_with("event-") {
+                let seq=name.strip_prefix("event-").and_then(|s|s.strip_suffix(".json"))
+                    .and_then(|s|s.parse::<usize>().ok()).ok_or(Error::Invalid("event_name"))?;
+                check(seq<MAX_EVENTS && name==format!("event-{seq:02}.json"),"event_name")?;
+            }
+        }
         let mut entries:Vec<Entry>=Vec::new();
         let mut missing=false;
         for i in 0..=MAX_EVENTS {
@@ -507,6 +532,19 @@ mod tests {
         assert_eq!(b.remaining().calls,4);
         fs::remove_file(event_path(&d.0.join("run"),0)).unwrap();
         assert!(Session::open(&d.0.join("run")).is_err());
+    }
+    #[test]
+    fn malformed_or_out_of_range_events_block_replay(){
+        let d=TempDir::new();let e=export(&d.0);
+        let s=init(&d.0,&e);drop(s);
+        let root=d.0.join("run");
+        for name in ["event-99.json","event-1.json","event-foo.json"]{
+            let p=root.join(name);
+            fs::write(&p,b"{}").unwrap();
+            assert!(Session::open(&root).is_err(),"{name}");
+            fs::remove_file(p).unwrap();
+        }
+        assert_eq!(Session::open(&root).unwrap().stage(),Stage::Initialized);
     }
     #[test]
     fn success_requires_all_six_real_step_records() {
