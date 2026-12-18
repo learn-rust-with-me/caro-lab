@@ -4,6 +4,8 @@
 
 ## 1. Checkpoint — tiếp tục công việc
 
+**Sprint 0, 2026-12-18:** Trên nhánh `fix/sprint-0-stabilization` dựa trên `868508e`, đã sửa bốn vị trí Rustfmt trong `snapshot_writer.rs`. `cargo fmt --all -- --check` đạt tại máy Windows. Kiểm thử workspace và Clippy đang được thực hiện, chưa có kết quả CI cho thay đổi này. T004–T006 vẫn chờ nghiệm thu và T007 chưa bắt đầu. Các kết quả ở bảng dưới mô tả baseline trước khi sửa.
+
 **Cập nhật:** 2026-12-09 (Asia/Bangkok, UTC+7).
 
 | Trường | Giá trị |
