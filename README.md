@@ -1,52 +1,90 @@
-# CARO LAB — Project README
+# CARO LAB
 
-## START HERE — Kế hoạch phát triển và tiếp tục công việc
+Ứng dụng Caro/Gomoku trên desktop viết bằng Rust và Iced. Bạn có thể chơi với người hoặc bot, xem lại ván đấu và cho bot tự đấu khi ngoại tuyến. Dự án dùng SQLite và JSONL để lưu dữ liệu, cùng Lean 4 để kiểm chứng một số quy tắc và đối chiếu với mã Rust.
 
-**[Đọc README kế hoạch hiện hành trên nhánh phát triển chính](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.39-architecture-ui/README.md).**
+**Mục tiêu gần nhất là V14.39 Stable.** Ưu tiên hoàn thiện việc lưu dữ liệu mà không làm treo giao diện, tích hợp các nhánh và nghiệm thu trên máy RAM 8 GiB. Sau đó, V15 tập trung vào sức mạnh bot với bộ đo đối chứng.
 
-README của nhánh `dev/v14.39-architecture-ui` là nguồn điều phối công việc hiện hành: roadmap V14.38–V20, checkpoint, thứ tự ưu tiên, spec/plan/tasks, kết quả CI theo SHA, trạng thái PR, blocker và hướng dẫn tiếp tục. README trên master là điểm vào ổn định; khi checkpoint tiến triển, đọc bản hiện hành tại liên kết trên, không dùng snapshot cũ của master.
+[Trạng thái](#trạng-thái-ngày-18122026) · [Kế hoạch 12 tuần](#kế-hoạch-12-tuần-đề-xuất) · [V15–V20](#định-hướng-v15v20) · [Lịch sử](#lịch-sử-phát-triển)
 
-### Tóm tắt tại thời điểm thiết lập handoff (2026-12-09)
+## Trạng thái ngày 18/12/2026
 
-| Hạng mục | Trạng thái snapshot |
-|---|---|
-| Master | PR #8 Lean 4 và PR #26 Remove Move Evaluation đã merge; Rust/Lean CI sau merge tại 3c868a0 PASS |
-| V14.38 | Hosted acceptance tại 48b9ff4 PASS; UAT 8 GiB, sức mạnh mở rộng và versioned RC còn mở |
-| V14.39 | Phase 3.4 Task Completion Safety tại 152281a PASS |
-| Checkpoint | V14.39_PHASE_3_4_CI_PASS_NEXT_3_5 |
-| Tiếp theo | Phase 3.5 — Async Persistence Worker |
-| SEAF | PR #27 consolidation draft; cần kiểm tra CI, review độc lập và UAT |
+| Nhánh | Bằng chứng tại commit đã kiểm tra | Việc còn mở |
+|---|---|---|
+| `master` · `3c868a0` | V14.37, Lean 4 và replay thuần đã tích hợp. [Rust](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172662) và [Lean](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48265172676) đạt | Bảo toàn các thay đổi này khi tích hợp |
+| [V14.38](https://github.com/learn-rust-with-me/caro-lab/tree/dev/v14.38-rules-resource) · `48b9ff4` | [CI trên GitHub](https://github.com/learn-rust-with-me/caro-lab/actions/runs/48254293743) đạt cho luật chơi và quản lý tài nguyên | Nghiệm thu GUI trên máy 8 GiB, mở rộng benchmark và chuẩn bị bản ứng viên phát hành (RC) có số phiên bản |
+| [V14.39](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.39-architecture-ui/README.md) · `0f59032` | [PR #30](https://github.com/learn-rust-with-me/caro-lab/pull/30) đã tích hợp. T004–T006 được nghiệm thu theo chỉ đạo chủ dự án, bỏ qua yêu cầu CI còn lại | T007–T011 và nghiệm thu toàn phase còn mở. GUI chưa dùng worker ghi dữ liệu mới |
 
-### Roadmap tổng thể
+### Việc tiếp theo trên `dev/v14.39-architecture-ui`
 
-| Version | Mục tiêu |
-|---|---|
-| V14.38 | Rules Engine & Resource Management |
-| V14.39 | Modular Architecture, Security, UI/UX, Board, History & Replay, Performance, Release Acceptance |
-| V15.0 | Advanced Search Engine (VCF/VCT/PVS, proactive defense, move ordering, benchmark) |
-| V16.0 | MultiPV nội bộ, engine rating và tactical puzzles |
-| V17.0 | Self-learning, champion/challenger, promotion gates và rollback |
-| V18.0 | Dataset & Training Pipeline |
-| V19.0 | AI Coach Studio |
-| V20.0 | Production Deployment |
+Theo [Spec 018 và danh sách tác vụ](https://github.com/learn-rust-with-me/caro-lab/blob/dev/v14.39-architecture-ui/specs/018-v14-39-async-persistence-worker/tasks.md), T001–T006 đã hoàn thành trong phạm vi nền tảng. Bản sửa `f61d75a` đạt kiểm thử workspace, Rustfmt và Clippy strict trên Windows local. [CI 50225066345](https://github.com/learn-rust-with-me/caro-lab/actions/runs/50225066345) đạt verify strict Windows/Linux, resolve, audit và Gitleaks; job `strict_source` bị bỏ qua. Chủ dự án cho phép bỏ qua yêu cầu CI còn lại khi nghiệm thu T004–T006.
 
-### Handoff trong hội thoại mới
+Tiếp theo là T007, xử lý ghi lịch sử, retry và loại trừ ghi đồng thời với self-play theo lô. T008 sẽ nối worker vào GUI và quản lý shutdown cùng vòng đời lock.
 
-> Kết nối GitHub learn-rust-with-me/caro-lab, đọc README.md trên nhánh phát triển chính được chỉ dẫn ở README master, kiểm tra HEAD/CI/PR hiện tại rồi thực hiện công việc ưu tiên tiếp theo theo Spec Kit. Sau mỗi lát cắt phát triển, cập nhật README của nhánh chính với checkpoint, evidence, blocker và việc tiếp theo.
+```sh
+cargo fmt --all -- --check
+cargo check --locked --workspace --all-targets
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+```
 
-Nếu có clone local: `git fetch origin`, `git show origin/master:README.md`, `git show origin/dev/v14.39-architecture-ui:README.md`. Không ghi đè working tree hoặc đoán trạng thái GitHub từ snapshot này. Khi nhánh phát triển chính thay đổi, cập nhật liên kết trên master qua PR tài liệu phù hợp.
+## Kế hoạch 12 tuần đề xuất
 
-Quy tắc chủ dự án: không tái tích hợp đánh giá từng nước đi hoặc Deep Review trên GUI/nhật ký; giữ replay, engine evaluator và kiểm thử nội bộ. Rust + Iced + Spec Kit; offline-first, RAM mục tiêu 8 GiB, không hard CPU quota. Chỉ merge PR đã vượt toàn bộ gate áp dụng trên đúng HEAD và đáp ứng yêu cầu nghiệm thu. Không tự phát hành, xóa dữ liệu hoặc nới lỏng CI.
+Các tuần là ước lượng cho một luồng phát triển chính. Chỉ chuyển sang giai đoạn phụ thuộc khi đã đạt tiêu chí nghiệm thu. Lịch này chưa ấn định ngày phát hành.
 
----
+| Tuần | Ưu tiên | Công việc | Kết quả cần kiểm chứng |
+|---|---|---|---|
+| 1 | P0 → P1 | Sửa CI, nghiệm thu T004–T006, triển khai T007 | Ghi lịch sử không trùng khi thử lại. Desktop và batch không cùng ghi vào một kho lịch sử |
+| 2 | P1 | T008–T011, đóng ứng dụng, khởi động lại, đo bộ nhớ và độ trễ | Chỉ báo đã lưu khi nhận đúng xác nhận. Giao diện vẫn phản hồi khi ổ đĩa chậm. Các yêu cầu đang chờ được xử lý khi thoát |
+| 3 | P1 | Phase 3.6–3.7, mô phỏng lỗi và rà soát bảo mật | Kiểm thử SQLite đầy, journal lỗi, worker dừng, hàng đợi đầy, xác nhận trùng hoặc sai thứ tự và phục hồi sau khi tiến trình bị ngắt |
+| 4 | P1 | Tích hợp thử `master`, V14.38 và V14.39 trên nhánh riêng | Chạy lại Rust, Lean, kiểm thử luật, lưu trữ và replay trên mã đã hợp nhất. Kiểm tra nâng cấp bằng bản sao dữ liệu |
+| 5 | P2 | Phase 4, hệ thống thiết kế Iced | Thống nhất màu, chữ, khoảng cách, chế độ sáng/tối, điều hướng bàn phím và bố cục khi đổi kích thước |
+| 6 | P2 | Phase 5, bàn cờ | Kiểm tra hiển thị X/O, tọa độ đặt quân, lượt chơi và nước cuối ở nhiều mức DPI |
+| 7 | P2 | Phase 6, lịch sử và replay | Tìm và mở đúng ván theo ID, tiến/lùi, về đầu/cuối và tự phát lại với tốc độ tùy chọn |
+| 8 | P2 | Phase 7, tối ưu hiệu năng | Báo cáo độ trễ, RAM, hủy tìm kiếm và tải self-play theo cấu hình máy và số worker |
+| 9 | P2 | Phase 8, nghiệm thu thực tế và đóng gói | RC V14.39 cho Windows/Linux, checksum SHA-256, hướng dẫn nâng cấp, sao lưu và khôi phục |
+| 10 | P3 | V15, cố định engine đối chứng và bộ thế cờ | Tái lập kết quả theo luật, khai cuộc, seed và ngân sách thời gian |
+| 11 | P3 | Nhận diện đe dọa, VCF/VCT và phòng thủ chủ động | So sánh từng thay đổi với bộ thế chiến thuật và lưu các ca thất bại để kiểm thử lại |
+| 12 | P3 | Đấu đối chứng giữa hai phiên bản engine | Báo cáo sức mạnh, tài nguyên và quyết định giữ hoặc thay engine mặc định |
 
-## Lịch sử dự án
+### Tiêu chí nghiệm thu V14.39
 
-Các phần dưới đây là tài liệu của những mốc cũ. Trạng thái hiện hành và công việc tiếp theo luôn lấy từ README kế hoạch ở đầu file.
+- **Dữ liệu** — Giữ lịch sử và checkpoint hiện có. Kiểm tra phục hồi sau crash dựa trên phần đã ghi bền vững. Dùng dữ liệu thử hoặc bản sao khi mô phỏng lỗi.
+- **Desktop** — Giữ replay, thống kê và Elo toàn ván, Hint và Coach cho thế cờ hiện tại. [Quyết định về đánh giá nước đi](docs/REMOVE-MOVE-EVALUATION.md) loại bỏ chấm điểm từng nước và Deep Review khỏi GUI và nhật ký. Engine vẫn dùng hàm đánh giá nội bộ.
+- **Hiệu năng** — Mục tiêu đề xuất trên máy 8 GiB là RAM riêng của engine ≤ 512 MiB, độ trễ tương tác p95 < 100 ms và thời gian tìm kiếm vượt ngân sách ở p95 ≤ 100 ms. Điều chỉnh số worker theo tài nguyên, không áp hạn mức CPU cứng.
+- **Kiểm thử** — Mục tiêu ít nhất 1.000 ván self-play và 0 nước sai luật. Báo cáo riêng ván engine thực và dữ liệu mô phỏng. Ghi rõ cấu hình, số ván dở dang, lỗi và kết quả khôi phục.
+- **Phát hành** — Kiểm tra tất cả bước CI áp dụng trên đúng commit RC, ghi riêng các bước bị bỏ qua và kết quả nghiệm thu người dùng (UAT). Chỉ phát hành sau khi được phê duyệt.
+
+## Định hướng V15–V20
+
+| Phiên bản | Trọng tâm | Điều kiện tiến tiếp |
+|---|---|---|
+| V15 | Đo sức mạnh trước khi tối ưu tìm kiếm. Thử VCF/VCT, PVS, sắp thứ tự nước đi, bảng chuyển vị, tìm sâu dần và sách khai cuộc | Từng thay đổi có đối chứng, kiểm thử chiến thuật và số đo tài nguyên |
+| V16 | MultiPV nội bộ, xếp hạng engine và bài tập chiến thuật | Hiệu chỉnh độ khó, theo dõi tiến bộ và tách rating theo luật |
+| V17 | Tự học từ self-play, tối ưu trọng số và đấu với engine đương nhiệm | Chuẩn bị sớm phần quản lý và kiểm tra dữ liệu của V18. Tách tập huấn luyện và kiểm định, loại thế trùng kể cả đối xứng, lưu phiên bản để quay lui |
+| V18 | Hoàn thiện quy trình huấn luyện, trích xuất đặc trưng, quản lý dataset và mô hình cục bộ | Có thể tái tạo mô hình từ phiên bản dữ liệu và cấu hình đã lưu |
+| V19 | AI Coach Studio, giải thích chiến thuật và bài tập cá nhân hóa | Dùng biến đã được engine xác nhận, ưu tiên ngoại tuyến và cho phép chọn dịch vụ đám mây |
+| V20 | Vận hành đa nền tảng, cập nhật, sao lưu và phục hồi | Kiểm thử nâng cấp, quay lui và rà soát bảo mật trước phát hành |
+
+### Cách quyết định thay engine mặc định
+
+V14.38 ghi nhận Expert II thắng 5 và thua 1 trước Legacy Level 3. Mẫu nhỏ và ngân sách tìm kiếm khác nhau chưa đủ để suy ra Elo. Đề xuất kế thừa [mục tiêu P2](docs/P2-ROADMAP.md) cho V15 như sau.
+
+- Chơi ít nhất 400 ván ghép cặp đổi màu, cùng khai cuộc, ngân sách thời gian và tài nguyên. Báo cáo riêng theo từng luật.
+- Đặt mục tiêu tỷ lệ điểm trên 55%, tính bằng `(thắng + 0,5 × hòa) / số ván hoàn tất`. Báo cáo khoảng tin cậy và số ván chưa hoàn tất.
+- Chỉ thay engine khi không có nước sai luật, không làm hỏng các thế bắt buộc đã kiểm chứng và có thể quay lại phiên bản trước.
+
+### Hai hướng phát triển song song
+
+- **[Lean 4](verification/lean/README.md)** — Mở rộng kiểm chứng luật, Swap2, replay và chứng cứ chiến thuật. Ghi rõ phạm vi từng định lý và ca đối chiếu với Rust.
+- **[SEAF · PR #27](https://github.com/learn-rust-with-me/caro-lab/pull/27)** — Đề xuất nghiệm thu framework thử nghiệm độc lập, tích hợp qua adapter và duy trì lịch phát hành riêng để V14.39 không phụ thuộc vào SEAF.
+
+## Lịch sử phát triển
+
+Các ghi chú bên dưới mô tả từng phiên bản tại thời điểm viết. Xem phần đầu README để biết công việc hiện tại.
 
 ### CARO LAB — V14.37 (0.14.37)
 
-**Historical V14.37 status:** RC1 automated acceptance passed 12/12 jobs in run 48041305674. Version 0.14.37 is prepared for final exact-version CI, not yet published. Personal Windows target-machine UAT is waived by the project owner; hosted Windows/Linux checks remain required. See the release gate record for limitations.
+RC1 automated acceptance passed 12/12 jobs in run 48041305674. At that checkpoint, version 0.14.37 was prepared for final exact-version CI. The project owner waived personal Windows target-machine UAT. Hosted Windows/Linux checks remained required. See the release gate record for limitations.
 
 - [Final acceptance checklist](docs/V14-37-FINAL-ACCEPTANCE.md)
 - [Draft V14.37 release notes and upgrade instructions](docs/V14-37-RELEASE-NOTES.md)
