@@ -418,7 +418,9 @@ pub struct SnapshotScheduler<S, P> {
     writer: WriterClient<Command<S, P>, Stamp>,
 }
 
-impl<S: SnapshotSession, P: Clone + Eq + Serialize + Send + Sync + 'static> SnapshotScheduler<S, P> {
+impl<S: SnapshotSession, P: Clone + Eq + Serialize + Send + Sync + 'static>
+    SnapshotScheduler<S, P>
+{
     /// Initial values are restored, acknowledged snapshots, not new writes.
     pub fn spawn(
         session: Option<S>,
@@ -506,12 +508,9 @@ impl<S: SnapshotSession, P: Clone + Eq + Serialize + Send + Sync + 'static> Snap
             }
             WriterPoll::Pending => return DriveEvent::Pending,
             WriterPoll::Completed(done) => {
-                return self.state.complete(
-                    done.id.get(),
-                    &done.command,
-                    done.result,
-                    now,
-                );
+                return self
+                    .state
+                    .complete(done.id.get(), &done.command, done.result, now);
             }
             WriterPoll::Idle => {}
         }
@@ -570,24 +569,14 @@ mod tests {
         TestState::new(Some(Sample(1, 100)), "initial".into(), ZERO).unwrap()
     }
 
-    fn begin(
-        s: &mut TestState,
-        id: u64,
-        now: Duration,
-        force: bool,
-    ) -> Arc<TestCommand> {
+    fn begin(s: &mut TestState, id: u64, now: Duration, force: bool) -> Arc<TestCommand> {
         let operation = s.next(now, force).expect("eligible operation");
         let command = Arc::clone(&operation.command);
         s.submitted(id, operation);
         command
     }
 
-    fn ack(
-        s: &mut TestState,
-        id: u64,
-        command: &Arc<TestCommand>,
-        now: Duration,
-    ) -> DriveEvent {
+    fn ack(s: &mut TestState, id: u64, command: &Arc<TestCommand>, now: Duration) -> DriveEvent {
         s.complete(id, command, Ok(command.stamp()), now)
     }
 

@@ -3,9 +3,9 @@
 - [x] T001 Confirm exact baseline f220ff0 (run 48267725947 success); author spec/plan/tasks/checklist and ownership map; confirm spec 018 available.
 - [x] T002 Bounded command/ACK, one-flight admission and retention foundation verified at 15f8b0c (48271971910).
 - [x] T003 Generic serial writer and explicit join foundation verified at 15f8b0c (48271971910); actual lock and shared-path exclusion remain T007/T008.
-- [ ] T004 Typed command, checked generation, ID/Arc/kind/generation ACK and saved snapshot candidate; exact-head CI pending.
-- [ ] T005 Per-kind bounded retry, fake clock, permanent errors, disconnect/panic candidate; exact-head CI pending.
-- [ ] T006 Snapshot scheduling, structural gating, clock coalescing and tombstone candidate; exact-head CI pending; Game runtime wiring deferred to T007/T008.
+- [x] T004 Typed command, checked generation, ID/Arc/kind/generation ACK and saved snapshot foundation accepted at f61d75a.
+- [x] T005 Per-kind bounded retry, fake clock, permanent errors, disconnect/panic foundation accepted at f61d75a.
+- [x] T006 Snapshot scheduling, structural gating, clock coalescing and tombstone foundation accepted at f61d75a; Game runtime wiring remains T007/T008.
 - [ ] T007 History prepare/commit, immutable retry, Phase 3.4 barrier and completion routing; batch/refresh exclusivity (FR-005,006).
 - [ ] T008 Shutdown state machine, actual tickets, close ACK, flush order, worker exit/join and lock (FR-002,008).
 - [ ] T009 Deterministic isolated fault and restart tests, including ambiguous stage/projection (FR-001–010).
